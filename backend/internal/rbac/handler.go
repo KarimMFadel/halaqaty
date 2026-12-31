@@ -7,6 +7,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 )
 
 // Handler exposes HTTP endpoints for circle role-management flows.
@@ -53,6 +54,10 @@ func (h *Handler) CreateCircle(w http.ResponseWriter, r *http.Request) {
 
 	var req CreateCircleRequest
 	if !phttp.DecodeJSONBody(w, r, &req) {
+		return
+	}
+
+	if req.IdempotencyKey, ok = phttp.OptionalIdempotencyKey(w, r); !ok {
 		return
 	}
 
@@ -398,6 +403,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageCircleMemberNotFound, http.StatusNotFound)
 	case errors.Is(err, ErrAlreadyMember):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleAlreadyMember, http.StatusConflict)
+	case errors.Is(err, idempotency.ErrReplayConflict):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageIdempotencyKeyConflict, http.StatusConflict)
 	case errors.Is(err, ErrCircleArchived):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleArchived, http.StatusConflict)
 	case errors.Is(err, ErrCircleSessionActive):

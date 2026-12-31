@@ -1603,7 +1603,8 @@ existing F-005 media/activation/admission flow in one transaction; cancellation
 and series edit take the same lock. `planned_session_details` carries local clock
 inputs, resolved end, zone, recurrence key and separate cancellation; one-offs
 have no schedule key. F-005's `scheduled → active → ended` status and raw presence
-facts remain unchanged. `schedule_request_replays` provides scoped idempotency;
+facts remain unchanged. `schedule_request_replays` provides scoped idempotency,
+also for attendance corrections and for creating circles and ad-hoc sessions (ADR-048);
 unique occurrence/attendance keys and schedule-version CAS protect retries.
 The migration remains unapplied until its paired up/down scripts and tests exist.
 The migration indexes revisions by `(schedule_id, effective_local_date DESC,

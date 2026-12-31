@@ -97,6 +97,50 @@ void main() {
     expect(controller.state.failure, isNull);
   });
 
+  test('one session keeps one key until the server answers', () async {
+    final options = RequestOptions(path: '/circles/circle-1/sessions');
+    final api = _FakeSessionApi()
+      ..createResult = _session('session-created', status: 'scheduled')
+      ..createError = DioException(requestOptions: options);
+    final controller = _controller(api);
+    addTearDown(controller.dispose);
+
+    await controller.create();
+    api
+      ..createError = null
+      ..listResult = [_session('session-created', status: 'scheduled')];
+    await controller.load();
+    await controller.create();
+    expect(api.createKeys.toSet(), hasLength(1));
+    expect(controller.state.sessions.map((session) => session.id),
+        ['session-created'],
+        reason: 'the list already showed the session of the lost answer');
+
+    await controller.create();
+    expect(api.createKeys.toSet(), hasLength(2),
+        reason: 'the answer ended the first action');
+  });
+
+  test('the key of a session that ended is replaced in the same press',
+      () async {
+    final options = RequestOptions(path: '/circles/circle-1/sessions');
+    final api = _FakeSessionApi()
+      ..createResult = _session('session-new', status: 'scheduled')
+      ..createError = DioException(requestOptions: options);
+    final controller = _controller(api);
+    addTearDown(controller.dispose);
+    await controller.create();
+
+    api
+      ..createError = null
+      ..refusedKey = api.createKeys.single;
+    final created = await controller.create();
+
+    expect(created?.id, 'session-new');
+    expect(api.createKeys, hasLength(3));
+    expect(api.createKeys.toSet(), hasLength(2));
+  });
+
   test('create failure keeps the list and exposes a failure', () async {
     final api = _FakeSessionApi()
       ..listResult = [_session('session-1')]
@@ -166,6 +210,8 @@ class _FakeSessionApi extends SessionApiClient {
   Object? createError;
   int listCalls = 0;
   int createCalls = 0;
+  final createKeys = <String>[];
+  String? refusedKey;
   String? lastCircleId;
   String? lastToken;
   String? lastSessionId;
@@ -190,13 +236,22 @@ class _FakeSessionApi extends SessionApiClient {
     required String token,
     required String sessionId,
     required String circleId,
+    required String idempotencyKey,
   }) async {
+    createKeys.add(idempotencyKey);
     createCalls++;
     lastToken = token;
     lastSessionId = sessionId;
     lastCircleId = circleId;
     final error = createError;
     if (error != null) throw error;
+    if (idempotencyKey == refusedKey) {
+      final options = RequestOptions(path: '/circles/$circleId/sessions');
+      throw DioException(
+        requestOptions: options,
+        response: Response<void>(requestOptions: options, statusCode: 409),
+      );
+    }
     return createResult!;
   }
 }

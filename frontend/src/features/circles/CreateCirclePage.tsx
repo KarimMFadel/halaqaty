@@ -6,6 +6,7 @@ import { api, unwrap, type Schema } from '@/api/client'
 import { fieldErrorText } from '@/api/errors'
 import { useLocale } from '@/i18n/locale'
 import { personName } from '@/lib/personName'
+import { useRetryKey } from '@/lib/useRetryKey'
 import { Button, Card, IconButton, PageHeader, PersonInitial, toast } from '@/ui'
 import { CircleForm } from './CircleForm'
 import { PersonSearch, type FoundPerson } from './PersonSearch'
@@ -16,13 +17,15 @@ export function CreateCirclePage() {
   const navigate = useNavigate()
   const reload = useReloadCircles()
   const [supervisor, setSupervisor] = useState<FoundPerson | null>(null)
+  const keyFor = useRetryKey()
   const create = useMutation({
-    mutationFn: (body: Schema<'CreateCircleRequest'>) => unwrap(api.POST('/circles', { body })),
+    mutationFn: (body: Schema<'CreateCircleRequest'>) => unwrap(api.POST('/circles', { params: { header: { 'Idempotency-Key': keyFor(body) } }, body })),
     onSuccess: async (circle) => {
       toast(t('تم إنشاء الحلقة', 'Circle created'))
       await navigate(`/circles/${circle.id}`, { replace: true })
       await reload()
     },
+    onError: keyFor.failed,
   })
   const supervisorError = fieldErrorText(create.error, 'backup_supervisor_user_id')
   return (

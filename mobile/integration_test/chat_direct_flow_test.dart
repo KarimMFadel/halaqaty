@@ -149,6 +149,7 @@ Future<CircleResponse> _createCircle(
   String suffix,
 ) =>
     circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: teacher.token,
       sessionId: teacher.sessionId,
       request: CreateCircleRequest(

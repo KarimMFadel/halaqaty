@@ -312,6 +312,9 @@ class _DirectChatState extends ConsumerState<_DirectChat> {
                                   decoration: chatComposerDecoration(context),
                                   onChanged: (value) {
                                     _draftRevision++;
+                                    if (value.trim().isEmpty) {
+                                      _controller.draftEmptied();
+                                    }
                                     final isTyping = value.isNotEmpty;
                                     if (isTyping != _typing) {
                                       _typing = isTyping;

@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/retry_key.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
 enum CircleSessionsStatus { loading, ready, error }
@@ -51,6 +53,7 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
   final SessionApiClient _api;
   final Future<({String token, String sessionId})> Function() _credentials;
   final String circleId;
+  final _retryKey = RetryKey(newChatIdempotencyKey);
 
   Future<void> load() async {
     state = state.copyWith(
@@ -81,15 +84,14 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
     if (state.isCreating) return null;
     state = state.copyWith(isCreating: true);
     try {
-      final credentials = await _credentials();
-      final created = await _api.create(
-        token: credentials.token,
-        sessionId: credentials.sessionId,
-        circleId: circleId,
-      );
+      final created = await _createOnce();
+      // A repeated request returns a session that the list may already show.
       state = state.copyWith(
         isCreating: false,
-        sessions: [created, ...state.sessions],
+        sessions: [
+          created,
+          ...state.sessions.where((session) => session.id != created.id),
+        ],
       );
       return created;
     } catch (error) {
@@ -101,6 +103,28 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
       );
       return null;
     }
+  }
+
+  /// Sends one key until the server answers. A 409 means that the session of an
+  /// older lost answer has ended since, so the person wants a new one.
+  Future<SessionModel> _createOnce() async {
+    final credentials = await _credentials();
+    Future<SessionModel> send() => _api.create(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          circleId: circleId,
+          idempotencyKey: _retryKey.forContent(circleId),
+        );
+    SessionModel created;
+    try {
+      created = await send();
+    } on DioException catch (error) {
+      if (error.response?.statusCode != 409) rethrow;
+      _retryKey.answered();
+      created = await send();
+    }
+    _retryKey.answered();
+    return created;
   }
 
   static CircleSessionsFailure _classify(Object error) {

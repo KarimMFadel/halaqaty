@@ -164,6 +164,7 @@ class _SessionServer extends FakeRoomApi {
     required String token,
     required String sessionId,
     required String circleId,
+    required String idempotencyKey,
   }) async {
     isListed = true;
     return _session;

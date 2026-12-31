@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
@@ -106,6 +107,7 @@ type Store interface {
 	TeacherCandidateIDs(ctx context.Context, circleID, excludingID string) ([]string, error)
 	InsertCircle(ctx context.Context, name, ownerID, inviteCode string, settings CircleSettings) (Circle, error)
 	InsertMember(ctx context.Context, circleID, userID, role string) error
+	CreateOnce(ctx context.Context, actorID, key, operation string, content any, create func() (string, error)) (id string, replayed bool, err error)
 	FindCircleByInviteCode(ctx context.Context, inviteCode string) (Circle, error)
 	FindCircleByID(ctx context.Context, circleID string) (Circle, error)
 	FindCircleByIDForUpdate(ctx context.Context, circleID string) (Circle, error)
@@ -360,6 +362,7 @@ func (s *Service) DiscoverPublicCircles(ctx context.Context, query, cursor strin
 }
 
 // CreateCircle creates a circle and its initial memberships in one transaction.
+// A repeated request with the same key answers with the circle it already made.
 func (s *Service) CreateCircle(ctx context.Context, creatorID string, req CreateCircleRequest) (CircleResponse, error) {
 	name, backupSupervisorID, fields := validateCreateCircleRequest(creatorID, req)
 	settings, settingFields := normalizeCircleSettings(req)
@@ -379,6 +382,7 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 	}
 
 	var circle Circle
+	var replayed bool
 	var err error
 	for attempt := 0; attempt < inviteGenerationAttempts; attempt++ {
 		inviteCode, generationErr := generateInviteCode()
@@ -399,37 +403,23 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 			if err := requireCompleteProfile(ctx, tx, creatorID); err != nil {
 				return err
 			}
-			if backupSupervisorID != "" {
-				complete, err := tx.ProfileComplete(ctx, backupSupervisorID)
-				if err != nil {
-					return fmt.Errorf("check backup supervisor profile: %w", err)
-				}
-				if !complete {
-					// Same answer as an unknown account: the creator learns
-					// nothing about another person's profile.
-					return &ValidationError{Fields: map[string]string{httpconst.FieldBackupSupervisor: httpconst.ErrorMessageCircleAssigneeUnknown}}
-				}
+			create := func() (string, error) {
+				var createErr error
+				circle, createErr = insertCircleWithMembers(ctx, tx, creatorID, backupSupervisorID, name, inviteCode, settings)
+				return circle.ID, createErr
 			}
-			for _, userID := range userIDs {
-				count, err := tx.CountActiveMemberships(ctx, userID)
-				if err != nil {
-					return fmt.Errorf("count circle assignee memberships: %w", err)
-				}
-				if count >= maxActiveMemberships {
-					return ErrCircleLimit
-				}
+			if req.IdempotencyKey == "" {
+				_, err := create()
+				return err
 			}
-			created, insertErr := tx.InsertCircle(ctx, name, creatorID, inviteCode, settings)
-			if insertErr != nil {
-				return insertErr
+			var id string
+			var err error
+			id, replayed, err = tx.CreateOnce(ctx, creatorID, req.IdempotencyKey, "create-circle", req, create)
+			if err != nil || !replayed {
+				return err
 			}
-			circle = created
-			if backupSupervisorID != "" {
-				if insertErr := tx.InsertMember(ctx, circle.ID, backupSupervisorID, RoleSupervisor); insertErr != nil {
-					return insertErr
-				}
-			}
-			return tx.InsertMember(ctx, circle.ID, creatorID, RoleTeacher)
+			circle, err = replayedCircle(ctx, tx, creatorID, id)
+			return err
 		})
 		if !isUniqueViolation(err) {
 			break
@@ -437,6 +427,10 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 	}
 	if err != nil {
 		return CircleResponse{}, fmt.Errorf("create circle: %w", err)
+	}
+
+	if replayed {
+		return circleResponse(circle), nil
 	}
 
 	s.audit.Log(ctx, logging.CircleCreateEvent(creatorID, circle.ID, 1, backupSupervisorID != ""))
@@ -457,6 +451,63 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 		IsArchived:        circle.IsArchived,
 		CreatedAt:         circle.CreatedAt,
 	}, nil
+}
+
+// insertCircleWithMembers checks the people of a new circle, whose accounts the
+// caller has locked, and inserts the circle with them.
+func insertCircleWithMembers(ctx context.Context, tx Store, creatorID, backupSupervisorID, name, inviteCode string, settings CircleSettings) (Circle, error) {
+	userIDs := []string{creatorID}
+	if backupSupervisorID != "" {
+		userIDs = append(userIDs, backupSupervisorID)
+		complete, err := tx.ProfileComplete(ctx, backupSupervisorID)
+		if err != nil {
+			return Circle{}, fmt.Errorf("check backup supervisor profile: %w", err)
+		}
+		if !complete {
+			// Same answer as an unknown account: the creator learns
+			// nothing about another person's profile.
+			return Circle{}, &ValidationError{Fields: map[string]string{httpconst.FieldBackupSupervisor: httpconst.ErrorMessageCircleAssigneeUnknown}}
+		}
+	}
+	for _, userID := range userIDs {
+		count, err := tx.CountActiveMemberships(ctx, userID)
+		if err != nil {
+			return Circle{}, fmt.Errorf("count circle assignee memberships: %w", err)
+		}
+		if count >= maxActiveMemberships {
+			return Circle{}, ErrCircleLimit
+		}
+	}
+	circle, err := tx.InsertCircle(ctx, name, creatorID, inviteCode, settings)
+	if err != nil {
+		return Circle{}, err
+	}
+	if backupSupervisorID != "" {
+		if err := tx.InsertMember(ctx, circle.ID, backupSupervisorID, RoleSupervisor); err != nil {
+			return Circle{}, err
+		}
+	}
+	return circle, tx.InsertMember(ctx, circle.ID, creatorID, RoleTeacher)
+}
+
+// replayedCircle loads the circle an earlier request made. Its creator may have
+// left or archived it since; then the key is refused instead of showing it.
+func replayedCircle(ctx context.Context, tx Store, creatorID, circleID string) (Circle, error) {
+	member, err := tx.IsMember(ctx, circleID, creatorID)
+	if err != nil {
+		return Circle{}, err
+	}
+	if !member {
+		return Circle{}, idempotency.ErrReplayConflict
+	}
+	circle, err := tx.FindCircleByID(ctx, circleID)
+	if err != nil {
+		return Circle{}, err
+	}
+	if circle.IsArchived {
+		return Circle{}, idempotency.ErrReplayConflict
+	}
+	return circle, nil
 }
 
 // UpdateCircle applies a partial settings update. Teachers may change every

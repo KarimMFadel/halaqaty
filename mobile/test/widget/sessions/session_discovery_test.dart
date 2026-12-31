@@ -47,6 +47,7 @@ void main() {
     final client = SessionApiClient(dio);
 
     final session = await client.create(
+      idempotencyKey: 'key-1',
       token: 'firebase-token',
       sessionId: 'backend-session',
       circleId: 'circle-1',
@@ -54,6 +55,7 @@ void main() {
 
     expect(requests.single.path, '/circles/circle-1/sessions');
     expect(requests.single.method, 'POST');
+    expect(requests.single.headers['Idempotency-Key'], 'key-1');
     expect(session.id, 'session-1');
   });
 

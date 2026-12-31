@@ -2,8 +2,6 @@ package scheduling
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -375,11 +374,10 @@ func (s *ScheduleService) mutate(ctx context.Context, actor, circle, key, operat
 	if strings.TrimSpace(key) == "" || len(key) > 200 {
 		return ErrInvalidScheduleCommand
 	}
-	encoded, err := json.Marshal(input)
+	fingerprint, err := idempotency.Fingerprint(operation, input)
 	if err != nil {
-		return fmt.Errorf("encode schedule command: %w", err)
+		return err
 	}
-	fingerprint := fmt.Sprintf("%s:%x", operation, sha256.Sum256(encoded))
 	mutate := s.repo.withTx
 	if serializable {
 		mutate = s.repo.withSerializableTx
@@ -389,7 +387,7 @@ func (s *ScheduleService) mutate(ctx context.Context, actor, circle, key, operat
 			return err
 		}
 		repo := &Repository{tx: q}
-		record, replayed, err := ReplayOrExecute(ctx, q, actor, key, fingerprint, func(context.Context) (int, *string, error) {
+		record, replayed, err := idempotency.ReplayOrExecute(ctx, q, actor, key, fingerprint, func(context.Context) (int, *string, error) {
 			id, err := execute(repo)
 			status := http.StatusOK
 			if operation == "create" {

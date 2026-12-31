@@ -47,6 +47,10 @@ func (s *sessionStoreStub) CreateAdHocSession(_ context.Context, circleID, creat
 	return sess, nil
 }
 
+func (s *sessionStoreStub) CreateAdHocSessionOnce(ctx context.Context, circleID, createdBy, _ string) (sessions.Session, error) {
+	return s.CreateAdHocSession(ctx, circleID, createdBy)
+}
+
 func (s *sessionStoreStub) StartSession(_ context.Context, sessionID string, roomRef sessions.MediaRoomRef) (sessions.Session, error) {
 	sess, ok := s.sessions[sessionID]
 	if !ok {

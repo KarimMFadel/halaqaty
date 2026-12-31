@@ -547,6 +547,52 @@ void main() {
       'https://media.example/1',
     );
   });
+
+  group('a direct message sent again after a lost answer', () {
+    late _FakeDirectApi api;
+    late DirectChatController controller;
+
+    setUp(() async {
+      api = _FakeDirectApi()
+        ..pages.add(const ChatMessagePage(messages: [], hasMore: false));
+      controller = DirectChatController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      addTearDown(controller.dispose);
+      await controller.open(_peerId);
+      api.sendError = StateError('no answer');
+      await controller.sendText('سلام');
+    });
+
+    test('keeps its key until the server accepts it', () async {
+      await controller.sendText('سلام');
+      api.sendError = null;
+      expect(await controller.sendText('سلام'), isTrue);
+      expect(api.sentKeys.toSet(), hasLength(1));
+
+      expect(await controller.sendText('سلام'), isTrue);
+      expect(api.sentKeys.toSet(), hasLength(2),
+          reason: 'the same words after an answer are a new message');
+    });
+
+    test('gets a new key for other words or another reply', () async {
+      await controller.sendText('سلام عليكم');
+      controller.selectReplyTarget(const ChatReplyPreview(
+          id: 'quoted', senderName: 'A', preview: 'p', deleted: false));
+      await controller.sendText('سلام عليكم');
+      expect(api.sentKeys.toSet(), hasLength(3));
+
+      await controller.sendText('سلام عليكم');
+      expect(api.sentKeys.toSet(), hasLength(3), reason: 'replies keep it too');
+    });
+
+    test('is over once the draft was emptied', () async {
+      controller.draftEmptied();
+      await controller.sendText('سلام');
+      expect(api.sentKeys.toSet(), hasLength(2));
+    });
+  });
 }
 
 class _FakeDirectRealtimeClient
@@ -596,6 +642,7 @@ class _FakeDirectApi extends ChatApiClient {
   Object? openError;
   Object? sendError;
   final replyTargets = <String>[];
+  final sentKeys = <String>[];
   final readIds = <String>[];
   Object? readFailure;
 
@@ -608,6 +655,8 @@ class _FakeDirectApi extends ChatApiClient {
     required String replyToId,
     required String idempotencyKey,
   }) async {
+    sentKeys.add(idempotencyKey);
+    if (sendError != null) throw sendError!;
     sentPeerIds.add(userId);
     replyTargets.add(replyToId);
     return _directMessage('server-reply');
@@ -654,6 +703,7 @@ class _FakeDirectApi extends ChatApiClient {
     required String content,
     required String idempotencyKey,
   }) async {
+    sentKeys.add(idempotencyKey);
     if (sendError != null) throw sendError!;
     sentPeerIds.add(userId);
     return _directMessage('server-message');

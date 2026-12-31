@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -394,6 +395,12 @@ func (r *Repository) InsertCircle(ctx context.Context, name, ownerID, inviteCode
 		return Circle{}, fmt.Errorf("insert circle: %w", err)
 	}
 	return circle, nil
+}
+
+// CreateOnce runs create once for each key of the actor. It must be called
+// inside WithinTransaction.
+func (r *Repository) CreateOnce(ctx context.Context, actorID, key, operation string, content any, create func() (string, error)) (string, bool, error) {
+	return idempotency.CreateOnce(ctx, r.q, actorID, key, operation, content, create)
 }
 
 // InsertMember adds one membership; existing memberships keep their role. It

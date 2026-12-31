@@ -1,4 +1,4 @@
-package scheduling
+package idempotency
 
 import (
 	"context"
@@ -12,10 +12,35 @@ import (
 )
 
 // fakeReplayQuerier fakes the pgx boundary for schedule_request_replays:
-// LoadReplay selects and SaveReplay inserts against an in-memory map keyed by
+// LoadReplay selects and ReplayOrExecute inserts against an in-memory map keyed by
 // (actor_id, idempotency_key), mirroring the table's primary key scope.
 type fakeReplayQuerier struct {
 	rows map[replayScope]ReplayRecord
+}
+
+// fakeRow is a minimal pgx.Row fake returning canned values or an error.
+type fakeRow struct {
+	values []any
+	err    error
+}
+
+func (r fakeRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	for i, value := range r.values {
+		switch target := dest[i].(type) {
+		case *string:
+			*target = value.(string)
+		case *int:
+			*target = value.(int)
+		case *sql.NullString:
+			*target = value.(sql.NullString)
+		default:
+			return fmt.Errorf("unsupported scan target %T", dest[i])
+		}
+	}
+	return nil
 }
 
 type replayScope struct {
@@ -28,7 +53,7 @@ func newFakeReplayQuerier() *fakeReplayQuerier {
 }
 
 func (f *fakeReplayQuerier) QueryRow(_ context.Context, query string, args ...any) pgx.Row {
-	if query != getScheduleRequestReplayQuery {
+	if query != getReplayQuery {
 		return fakeRow{err: fmt.Errorf("unexpected query: %s", query)}
 	}
 	record, ok := f.rows[replayScope{actorID: args[0].(string), key: args[1].(string)}]
@@ -43,10 +68,10 @@ func (f *fakeReplayQuerier) QueryRow(_ context.Context, query string, args ...an
 }
 
 func (f *fakeReplayQuerier) Exec(_ context.Context, query string, args ...any) (pgconn.CommandTag, error) {
-	if query == lockScheduleRequestReplayQuery {
+	if query == lockReplayQuery {
 		return pgconn.NewCommandTag("SELECT 1"), nil
 	}
-	if query != insertScheduleRequestReplayQuery {
+	if query != insertReplayQuery {
 		return pgconn.CommandTag{}, fmt.Errorf("unexpected exec: %s", query)
 	}
 	scope := replayScope{actorID: args[0].(string), key: args[1].(string)}

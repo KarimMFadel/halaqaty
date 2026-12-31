@@ -47,6 +47,9 @@ type CreateCircleRequest struct {
 	JoinPolicy             string   `json:"join_policy"`
 	TeacherUserIDs         []string `json:"teacher_user_ids"`
 	BackupSupervisorUserID *string  `json:"backup_supervisor_user_id"`
+	// IdempotencyKey comes from the request header; empty means every request
+	// creates a circle.
+	IdempotencyKey string `json:"-"`
 }
 
 // NullableStringUpdate distinguishes an omitted field from an explicit JSON null.

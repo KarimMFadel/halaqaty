@@ -159,6 +159,8 @@ All limits below were read in the code. The behaviour was measured through the r
 | **Starting an unplanned session twice** | **Two sessions** |
 | Direct message with two different keys | Two messages. The app makes a new key for each press |
 
+The rows in bold and the last one were fixed on 2026-12-31 (finding 11).
+
 **Proposal.** Raise the address limit to 600 and keep 240 per person. The setting exists (`AUTH_RATE_LIMIT_IP_PER_MIN`), but the server setup in the guide does not pass it to the API, so it must be added there too. The address limit then stops floods, and the person limit does its job. This does not open sign-up to abuse: it still needs a valid Firebase sign-in, and the constitution asks for both limits without a number. Give LiveKit's calls their own higher limit; do not remove it, because the path is public. Send the "try again after" time with 429.
 
 **Status 2026-12-26:** the default is now 600, so the guide does not need to pass it. A separate limit for LiveKit and the "try again after" time are not done. Two effects to remember: sign-in has only the address limit, so one address can now sign in 600 times a minute; and the old 4-symbol invite codes, still accepted, can be guessed faster. Refresh any such code before launch.
@@ -224,6 +226,7 @@ Fix: an update page, an "unknown" value in the app's lists, and a written rule: 
 **11. Some actions can happen twice or lose something. S each.**
 A circle, an unplanned session and a direct message can be created twice (section 2). A failed reply in chat is sent again as a normal message, without what it replied to ([`pending_message_store.dart`](../../../mobile/lib/features/chat/data/pending_message_store.dart), *read*).
 Fix: the app keeps one key per action until it has an answer, and the server respects it for circles and sessions, using the way schedules already work. Store what the reply was for. If this needs a table or column, it needs an ADR.
+**Fixed on 2026-12-31.** The server respects the key for circles and unplanned sessions, in the table schedules already use ([ADR-048](../architecture/adr/ADR-048-repeat-safe-create-requests.md)). The mobile app and the web app keep one key per action until an answer arrives, and a failed reply stays a reply.
 
 **12. Some tables only grow. S to M.**
 *Read:* nothing deletes delivered events, queue receipts or ended sign-in sessions. *Measured:* the first two were 41% of the test database. They do not slow the app. The notice cleaner removes at most 12,000 rows a day; about 520 group messages a day in circles of 23 would create more than that (assumed rate).

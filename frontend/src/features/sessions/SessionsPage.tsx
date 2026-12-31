@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors'
 import { useCircle, useCircleRole } from '@/features/circles/useCircle'
 import { useLocale, type Text } from '@/i18n/locale'
 import { useDateTexts } from '@/lib/useDateTexts'
+import { useRetryKey } from '@/lib/useRetryKey'
 import { Button, cx, EmptyState, LoadError, Loading, SectionTitle, toast } from '@/ui'
 import { participantsText } from './labels'
 import { roomPath, summaryPath } from './paths'
@@ -75,13 +76,17 @@ function CreateSession({ circleId }: { circleId: string }) {
   const { t } = useLocale()
   const navigate = useNavigate()
   const client = useQueryClient()
+  const keyFor = useRetryKey()
   const create = useMutation({
-    mutationFn: () => unwrap(api.POST('/circles/{circleId}/sessions', { params: { path: { circleId } }, body: {} })),
+    mutationFn: () => unwrap(api.POST('/circles/{circleId}/sessions', { params: { path: { circleId }, header: { 'Idempotency-Key': keyFor(circleId) } }, body: {} })),
     onSuccess: async (session) => {
       await client.invalidateQueries({ queryKey: ['circle', circleId, 'sessions'] })
       void navigate(roomPath(circleId, session.id))
     },
-    onError: () => toast(t('تعذر إنشاء الجلسة. حاول مرة أخرى', 'Could not create the session. Try again')),
+    onError: (error) => {
+      keyFor.failed(error)
+      toast(t('تعذر إنشاء الجلسة. حاول مرة أخرى', 'Could not create the session. Try again'))
+    },
   })
   return <Button icon={Plus} busy={create.isPending} onClick={() => create.mutate()}>{t('إنشاء جلسة', 'Create session')}</Button>
 }

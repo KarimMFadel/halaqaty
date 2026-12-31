@@ -58,6 +58,7 @@ class RealLiveSession {
     final sessions = SessionApiClient(dio);
     final (:token, :sessionId) = teacher.credentials;
     final circle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: token,
       sessionId: sessionId,
       request: CreateCircleRequest(name: '$prefix circle'),
@@ -72,7 +73,10 @@ class RealLiveSession {
       );
     }
     final session = await sessions.create(
-        token: token, sessionId: sessionId, circleId: circle.id);
+        idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
+        token: token,
+        sessionId: sessionId,
+        circleId: circle.id);
     addTearDown(() async {
       try {
         await sessions.end(

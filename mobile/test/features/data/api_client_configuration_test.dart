@@ -31,11 +31,14 @@ void main() {
     );
   });
 
-  test('CircleApiClient sends the Firebase bearer token', () async {
+  test('CircleApiClient sends the Firebase bearer token and the retry key',
+      () async {
+    Object? sentKey;
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost:8080/api/v1'));
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
+          sentKey = options.headers['Idempotency-Key'];
           expect(options.method, 'POST');
           expect(
             options.uri.toString(),
@@ -56,11 +59,13 @@ void main() {
 
     await expectLater(
       client.createCircle(
+        idempotencyKey: 'key-1',
         sessionId: 'session-id',
         firebaseIdToken: 'firebase-token',
         request: const CreateCircleRequest(name: 'My circle'),
       ),
       throwsA(isA<DioException>()),
     );
+    expect(sentKey, 'key-1');
   });
 }

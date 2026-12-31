@@ -572,8 +572,13 @@ paths:
         The creator must have completed the profile with the date of birth (403).
         A backup supervisor who has not is refused like an unknown account
         (400, field backup_supervisor_user_id).
+        A repeat with the same Idempotency-Key and the same body returns the
+        circle that the first request made. Without a key, every request makes
+        a circle.
       tags: [Circles]
       summary: Create a new circle
+      parameters:
+        - $ref: '#/components/parameters/CreateIdempotencyKey'
       requestBody:
         required: true
         content:
@@ -593,6 +598,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/ProfileIncomplete'
+        '409':
+          description: The circle limit is reached, or the Idempotency-Key is refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /users/search:
@@ -1527,8 +1538,13 @@ paths:
         Create a session. F-005 permits only ad-hoc sessions with `scheduled_at`
         omitted or null; F-006 owns scheduled and recurring session creation.
         Teachers and supervisors may create F-005 ad-hoc sessions.
+        A repeat with the same Idempotency-Key in the same circle returns the
+        session that the first request made, in its current state. Without a
+        key, every request makes a session.
       tags: [Sessions]
       summary: Create an ad-hoc session (teacher or supervisor)
+      parameters:
+        - $ref: '#/components/parameters/CreateIdempotencyKey'
       requestBody:
         required: true
         content:
@@ -4585,6 +4601,19 @@ components:
       in: header
       required: false
       description: Optional opaque retry key; reuse for a different command returns a conflict.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    CreateIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Optional retry key of a create request, private to the caller (ADR-048).
+        409 when the caller already used it for something else, or when the item
+        it made can no longer be returned: a circle that is archived or that the
+        caller left, or a session that ended.
       schema:
         type: string
         minLength: 1

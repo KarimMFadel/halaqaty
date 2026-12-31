@@ -107,6 +107,7 @@ void main() {
 
       // ── World setup via REST (member owns a fresh circle) ────────────────
       final circle = await circles.createCircle(
+        idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
         firebaseIdToken: member.token,
         sessionId: member.sessionId,
         request: const CreateCircleRequest(

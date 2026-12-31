@@ -117,6 +117,12 @@ func (s *stubStore) InsertCircle(_ context.Context, name, ownerID, inviteCode st
 	return circle, nil
 }
 
+// CreateOnce always creates; the integration tests cover repeated keys.
+func (s *stubStore) CreateOnce(_ context.Context, _, _, _ string, _ any, create func() (string, error)) (string, bool, error) {
+	id, err := create()
+	return id, false, err
+}
+
 func TestCreateCircle_RetriesUniqueInviteCollision(t *testing.T) {
 	store := newStubStore()
 	store.insertErrors = []error{&pgconn.PgError{Code: "23505", ConstraintName: "circles_invite_code_key"}}

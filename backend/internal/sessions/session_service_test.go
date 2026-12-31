@@ -55,6 +55,10 @@ func (f *fakeStore) CreateAdHocSession(_ context.Context, circleID, createdBy st
 	return s, nil
 }
 
+func (f *fakeStore) CreateAdHocSessionOnce(ctx context.Context, circleID, createdBy, _ string) (Session, error) {
+	return f.CreateAdHocSession(ctx, circleID, createdBy)
+}
+
 func (f *fakeStore) StartSession(_ context.Context, sessionID string, roomRef MediaRoomRef) (Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 )
 
 // maxIdempotencyKeyLength mirrors the contract Idempotency-Key parameter bound.
@@ -625,7 +626,7 @@ func writeScheduleError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageCircleArchived, http.StatusForbidden)
 	case errors.Is(err, ErrScheduleConflict):
 		writeScheduleConflict(w, httpconst.ErrorMessageScheduleConflict)
-	case errors.Is(err, ErrReplayConflict):
+	case errors.Is(err, idempotency.ErrReplayConflict):
 		writeScheduleConflict(w, httpconst.ErrorMessageScheduleIdempotencyConflict)
 	case errors.Is(err, ErrOccurrenceStarted):
 		writeScheduleConflict(w, httpconst.ErrorMessageScheduleOccurrenceStarted)

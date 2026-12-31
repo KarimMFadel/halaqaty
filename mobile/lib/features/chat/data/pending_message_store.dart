@@ -8,6 +8,7 @@ class PendingMessageEnvelope {
     required this.idempotencyKey,
     required this.circleId,
     required this.content,
+    this.replyToId,
     this.attachmentPaths = const [],
     this.updatedAt,
   });
@@ -15,6 +16,9 @@ class PendingMessageEnvelope {
   final String idempotencyKey;
   final String circleId;
   final String content;
+
+  /// The message this one replies to, if any.
+  final String? replyToId;
   final List<String> attachmentPaths;
   final DateTime? updatedAt;
 
@@ -22,6 +26,7 @@ class PendingMessageEnvelope {
         'idempotency_key': idempotencyKey,
         'circle_id': circleId,
         'content': content,
+        if (replyToId != null) 'reply_to_id': replyToId,
         'attachment_paths': attachmentPaths,
         if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
       };
@@ -31,6 +36,7 @@ class PendingMessageEnvelope {
         idempotencyKey: json['idempotency_key'] as String,
         circleId: json['circle_id'] as String,
         content: json['content'] as String? ?? '',
+        replyToId: json['reply_to_id'] as String?,
         attachmentPaths:
             (json['attachment_paths'] as List<dynamic>? ?? const [])
                 .whereType<String>()
@@ -120,6 +126,7 @@ class PendingMessageStore {
         idempotencyKey: current.idempotencyKey,
         circleId: current.circleId,
         content: content,
+        replyToId: current.replyToId,
         attachmentPaths: current.attachmentPaths,
         updatedAt: DateTime.now().toUtc(),
       ),

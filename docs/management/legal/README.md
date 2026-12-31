@@ -20,7 +20,7 @@ These files are the only copy. Change the Arabic and English texts together, and
 | `{contact_email}`, `{web_deletion_url}` | App name and domain (T153, T155) |
 | `{postal_address}` | Karim and the lawyer. Apple's custom licence terms ask for a name, address, phone and email |
 | `{hosting_provider}`, `{hosting_country}`, `{network_provider}` | The server choice. DEPLOYMENT.md plans Hetzner in Germany and Cloudflare |
-| `{log_retention}` | The server setup. DEPLOYMENT.md 7.5 keeps logs 30 days, then in an archive deleted "after 90 days"; confirm the total |
+| `{log_retention}` | The server setup. By DEPLOYMENT.md 7.5: 30 days for all logs; audit lines are also archived and deleted 90 days after the day they were written, so 90 days is the total |
 | `{governing_law}`, `{courts}`, `{transfer_basis}`, `{request_response_time}` | The lawyer |
 | `{effective_date}` | Publication |
 

@@ -192,7 +192,8 @@ The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-2
 | Home's next session looks only at the month last opened in Calendar | App | Before launch |
 | Creating a circle, starting an unplanned session or sending a direct message can happen twice; a failed reply loses what it replied to | App and server | Before launch |
 | A live room that keeps trying to reconnect: done in the mobile app (OQ-052). The web app still waits for a tap when the audio is lost or reading the room fails, and its retries have no random part | Web app | Before launch |
-| Copies of chat files and of the audit log, and a job that deletes old rows | Server | Before launch |
+| Nightly copies of chat files and of the audit log: written and rehearsed on a development computer; set them up on the real server (`DEPLOYMENT.md` section 8) and choose the service that alerts when a night fails | Server | Before launch |
+| A job that deletes old rows | Server | Before launch |
 | `GET /circles/{id}/sessions` ignores `status` and `limit`, against the contract | Server | Not urgent |
 | Other students get no live event when a turn is graded, and nobody gets one for a role change or a pin | Server | Not urgent |
 | An invitation stays in the list after its sender left, but cannot be accepted | Server | Not urgent |

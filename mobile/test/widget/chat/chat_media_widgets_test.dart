@@ -770,6 +770,40 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('an image that arrives live without a link shows by itself',
+        (tester) async {
+      final access = _FakeAccess();
+      await _pumpMessageBody(
+        tester,
+        direction: TextDirection.rtl,
+        message: _mediaMessage(ChatMessageType.image),
+        access: access,
+      );
+      await tester.pump();
+
+      final image = tester.widget<Image>(find.byType(Image)).image;
+      expect(
+          (image as NetworkImage).url, 'https://media.example.com/v/new?sig=1');
+    });
+
+    testWidgets('an image with a working link does not ask for another one',
+        (tester) async {
+      final access = _FakeAccess();
+      await _pumpMessageBody(
+        tester,
+        direction: TextDirection.rtl,
+        message: _mediaMessage(
+          ChatMessageType.image,
+          mediaUrl: 'https://media.example.com/i/mushaf.png',
+          mediaUrlExpiresAt: DateTime.now().add(const Duration(days: 1)),
+        ),
+        access: access,
+      );
+      await tester.pump();
+
+      expect(access.renewCalls, 0);
+    });
+
     testWidgets(
         'PDF bubble shows the safe filename, downloads through a renewed '
         'link, and confirms non-color-only (RTL + LTR)', (tester) async {

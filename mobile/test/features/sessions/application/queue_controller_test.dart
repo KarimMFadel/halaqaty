@@ -1382,6 +1382,9 @@ class _NoopMediaSession implements MediaSession {
 
   @override
   bool get wasRemoved => false;
+
+  @override
+  bool get isOnOtherDevice => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

@@ -16,6 +16,9 @@ class FakeMicrophoneMedia implements MediaSession {
   @override
   bool wasRemoved = false;
 
+  @override
+  bool isOnOtherDevice = false;
+
   /// Ends the connection as a teacher's removal does.
   Future<void> remove() async {
     wasRemoved = true;

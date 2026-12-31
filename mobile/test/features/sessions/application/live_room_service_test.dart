@@ -165,7 +165,7 @@ void main() {
     test('audio that cannot be connected again removes it', () async {
       media.connectError = StateError('no audio');
       await room.join(roomSessionId);
-      expect(room.state.status, SessionRoomStatus.error);
+      expect(room.state.isAudioLive, isFalse);
       expect(service.shown, isNull);
     });
 

@@ -209,7 +209,7 @@ void main() {
     expect(canAct(), isFalse);
 
     await outlastRealtimeRetries(tester);
-    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.text('Reconnecting...'), findsOneWidget);
     expect(canAct(), isFalse);
 
     fixture.realtime.offline = false;
@@ -1390,6 +1390,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
     realtime: realtime,
     isModerator: isManager,
     queue: queue,
+    random: () => 0,
     microphonePermission: FakeMicrophonePermission(),
   );
   await tester.pumpWidget(
@@ -1698,6 +1699,9 @@ class _NoopMediaSession implements MediaSession {
 
   @override
   bool get wasRemoved => false;
+
+  @override
+  bool get isOnOtherDevice => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

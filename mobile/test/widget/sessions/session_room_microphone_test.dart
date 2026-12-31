@@ -122,7 +122,7 @@ void main() {
     expect(room.permission.settingsOpened, 1);
   });
 
-  testWidgets('stays usable on the error screen when only the socket drops',
+  testWidgets('stays usable while the room keeps trying to reconnect',
       (tester) async {
     await room.enter(tester);
     await tester.tap(find.byKey(_microphone));
@@ -131,7 +131,7 @@ void main() {
     await room.realtime.drop(offline: true);
     await outlastRealtimeRetries(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.text('Reconnecting...'), findsOneWidget);
     expect(find.text('Turn off mic'), findsOneWidget);
 
     await tester.tap(find.byKey(_microphone));

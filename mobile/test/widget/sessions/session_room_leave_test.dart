@@ -502,12 +502,12 @@ void main() {
 
     await media.disconnect();
     await tester.pump();
-    expect(find.text('Connection was interrupted'), findsNothing);
+    expect(find.text('Reconnecting...'), findsNothing);
     api.leaveGate!.complete();
     await tester.pumpAndSettle();
 
     expect(find.byKey(_dialog), findsOneWidget);
-    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.text('Reconnecting...'), findsOneWidget);
   });
 
   testWidgets('leaving names the teacher or supervisor who stays',
@@ -594,10 +594,10 @@ void main() {
 
     await media.disconnect();
     await tester.pump();
-    expect(find.text('Connection was interrupted'), findsNothing);
+    expect(find.text('Reconnecting...'), findsNothing);
     api.endGate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.text('Reconnecting...'), findsOneWidget);
   });
 
   testWidgets('coming back does not wait forever for a silent departure',
@@ -710,7 +710,7 @@ void main() {
     // Still running: the conflict means something else, such as a lock.
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));
     await tester.pumpAndSettle();
-    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.text('Reconnecting...'), findsOneWidget);
 
     api.listedStatus = 'ended';
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));

@@ -651,7 +651,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// Whether live audio belongs to a room this person has already entered.
   /// Before that, a failure shows a page with no room behind it, so it must
   /// have no sound either.
-  bool get _isHeardFromInside => state.isAudioLive && state.connection != null;
+  bool get _isHeardFromInside => state.isAudioLive && _hasEntered;
 
   /// Ends an attempt that took too long, as leaving while connecting does, and
   /// offers Retry (F-019 FR-040). Someone who was inside also keeps trying.

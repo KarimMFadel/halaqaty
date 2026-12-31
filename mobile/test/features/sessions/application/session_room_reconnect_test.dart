@@ -472,6 +472,17 @@ void main() {
     await expectNoAttempts(tester);
   });
 
+  testWidgets('a failed entry after leaving has no sound behind it',
+      (tester) async {
+    await room.join(roomSessionId);
+    unawaited(room.leave());
+    await tester.pump();
+    api.participantsError = _offline;
+    await room.join(roomSessionId);
+    expect(room.state.status, SessionRoomStatus.error);
+    expect(media.isConnected, isFalse);
+  });
+
   group('stops when', () {
     testWidgets('the person leaves', (tester) async {
       await room.join(roomSessionId);

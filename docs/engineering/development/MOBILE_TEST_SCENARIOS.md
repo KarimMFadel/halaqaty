@@ -243,7 +243,7 @@ The full rule-by-rule list for F-007 is its
 |---|---|---|---|---|---|
 | OFF-01 | Open the app with no network | Honest offline message and Retry, not an empty list | `test/widget_test.dart` | W | Phones 12-21 |
 | OFF-02 | Send a chat message offline, close the app, reconnect | Sent once | `integration_test/chat_offline_recovery_test.dart` | F | Not recorded as checked |
-| OFF-03 | Live session, microphone on: turn Wi-Fi off, then on | Returns alone, however long it took, or at once with Retry; button tells the truth | `test/features/sessions/application/session_room_reconnect_test.dart`, `test/features/sessions/application/session_microphone_controller_test.dart`, `test/widget/sessions/session_room_reconnect_test.dart` | **P** | Waiting for the two-person check with Karim |
+| OFF-03 | Live session, microphone on: turn Wi-Fi off, then on | Returns alone, however long it took, or at once with Retry; if the audio was lost too, once the app is on screen; button tells the truth | `test/features/sessions/application/session_room_reconnect_test.dart`, `test/features/sessions/application/session_microphone_controller_test.dart`, `test/widget/sessions/session_room_reconnect_test.dart` | **P** | Waiting for the two-person check with Karim |
 | OFF-04 | Same, moving from Wi-Fi to mobile data | Same as OFF-03 | None | **P** | Not on phone |
 | OFF-05 | Teacher completes a turn; the answer is lost; tap again | One grade, not two | `backend/tests/integration/recitation_queue_completion_test.go` | **S** | Not on phone |
 | OFF-06 | Server restarts during a session | Room and queue recover without duplicates | `backend/tests/integration/recitation_queue_reliability_test.go` | **S** | Not on phone |

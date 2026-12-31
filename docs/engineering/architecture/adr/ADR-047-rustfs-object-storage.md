@@ -52,7 +52,7 @@ The timings and memory come from single runs and only show the order of size.
 ## Not covered by the trial
 
 - The production server with its real certificate, a power cut or a damaged disk, and long running time.
-- A backup and restore on the real server. The Hetzner snapshot in DEPLOYMENT.md section 8 must be restored once before release.
+- A backup and restore on the real server. The nightly copy in DEPLOYMENT.md section 8 was rehearsed on a development computer on 2026-12-31 and must be restored once on the server before release.
 - RustFS on more than one server. The later phases in DEPLOYMENT.md must check it first.
 - The erased-list export, which writes to a separate off-server bucket.
 - Whether `minio-go`, the client library we keep, is still maintained.

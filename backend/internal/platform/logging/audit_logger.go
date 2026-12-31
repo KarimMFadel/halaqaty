@@ -81,7 +81,8 @@ func NewAuditLogger(logger *slog.Logger) *AuditLogger {
 	}
 }
 
-// Log writes one audit event.
+// Log writes one audit event. The nightly backup finds the lines by the message
+// "audit_event" (docs/engineering/deployment/backup.sh); change both together.
 func (l *AuditLogger) Log(ctx context.Context, event AuditEvent) {
 	event.Metadata = sanitizeAuditMetadata(event.Metadata)
 	l.logger.InfoContext(

@@ -124,7 +124,7 @@ graph TD
 |------|-----------|--------|-----------|
 | RAM exhaustion during large sessions | Low | High | Monitor; add swap; upgrade to CX32 if needed |
 | Accidental video enablement in MVP | Low | High | Keep video feature flag OFF by default until post-MVP capacity upgrade |
-| Server downtime | Medium | High | Take daily snapshots (Hetzner feature, free) |
+| Server lost or its disk damaged | Medium | High | Nightly copies outside the server (section 8) |
 | LiveKit + Go + PostgreSQL on same server | Accepted | Medium | Acceptable for pilot; separate in Phase 2 |
 
 ---
@@ -307,13 +307,19 @@ The server keeps these files in `/app`:
 | `.env` | Settings and secrets, `chmod 600`. Never commit it |
 | `firebase-service-account.json` | Firebase Admin key of the release project. The API runs as user 10001, so run `chown 10001 firebase-service-account.json` and `chmod 400 firebase-service-account.json`. Never commit it |
 | `src/` | A checkout of this repository at the release commit, for the image builds and the migrations |
-| `backup.sh` | Section 8 |
+| `backup.sh` | A link to `src/docs/engineering/deployment/backup.sh` (section 8) |
 
 ```yaml
 # /app/docker-compose.yml (Phase 1)
 name: halaqaty
 
 x-database-url: &database-url postgres://halaqaty:${DB_PASSWORD:?}@postgres:5432/halaqaty?sslmode=disable
+
+# Logs go to the host's journal, so they outlive the container (section 7.5).
+x-logging: &journal
+  driver: journald
+  options:
+    tag: "{{.Name}}"
 
 services:
   # Go Backend (REST API + WebSocket)
@@ -323,6 +329,12 @@ services:
       context: ./src
       dockerfile: docker/api.Dockerfile
     restart: always
+    # backup.sh archives the audit log by this tag, also when the restore
+    # command runs in a container of its own.
+    logging:
+      driver: journald
+      options:
+        tag: halaqaty-api
     ports:
       # Only the server itself reaches the API directly; users come through
       # nginx. The restore and rollout runbooks rely on this to start the API
@@ -383,6 +395,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: always
+    logging: *journal
     # Keep personal data out of the server log (F-001 CQ25). By default an
     # error logs the whole failing row, such as a message text, and slow-query
     # logging logs parameter values.
@@ -427,6 +440,7 @@ services:
   livekit:
     image: livekit/livekit-server:v1.8.3
     restart: always
+    logging: *journal
     ports:
       - "7881:7881"
       - "7882:7882/udp"
@@ -454,12 +468,15 @@ services:
     networks:
       - halaqaty
 
-  # RustFS object storage, pinned by digest (ADR-047). No published ports: files
-  # go through nginx. The console is off, and an empty log directory sends logs
-  # to Docker.
+  # RustFS object storage, pinned by digest (ADR-047). Only the server itself
+  # reaches the port, for backup.sh; files go to users through nginx. The console
+  # is off, and an empty log directory sends logs to Docker.
   rustfs:
     image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     restart: always
+    logging: *journal
+    ports:
+      - "127.0.0.1:9000:9000"
     volumes:
       - rustfs_data:/data
     environment:
@@ -501,6 +518,7 @@ services:
   nginx:
     image: nginx:1.28-alpine
     restart: always
+    logging: *journal
     ports:
       - "80:80"
       - "443:443"
@@ -523,6 +541,7 @@ services:
   nginx-internal:
     image: nginx:1.28-alpine
     restart: always
+    logging: *journal
     volumes: *nginx-volumes
     networks:
       halaqaty:
@@ -574,6 +593,8 @@ RUSTFS_SECRET_KEY=<openssl rand -hex 32>
 ERASED_LIST_EXPORT_ENDPOINT=<object storage host>
 ERASED_LIST_EXPORT_ACCESS_KEY_ID=<key that can only write erased-hourly/>
 ERASED_LIST_EXPORT_SECRET_ACCESS_KEY=<its secret>
+# backup.sh calls this address when every copy worked (section 8).
+BACKUP_PING_URL=<address from the monitoring service>
 ```
 
 The other optional settings in [`.env.example`](../../../.env.example) keep
@@ -719,7 +740,8 @@ internet, so read it on the server or through an SSH tunnel.
 | Hetzner Cloud Graphs | CPU, RAM, network | Free (built-in) |
 | UptimeRobot | HTTP uptime checks (every 5 min) on `/health`, which answers 503 when the API cannot use its database | Free tier |
 | PostgreSQL logs | Query analysis, slow queries (settings in section 6 keep values out) | Built-in |
-| Docker logs | Application logs | Built-in |
+| Docker logs | Application logs, kept in the server's journal (7.5) | Built-in |
+| Heartbeat check | `backup.sh` calls it after a complete backup; it alerts when a night passes without a call (section 8). The tool is not chosen yet | Free tier |
 
 ### Phase 2+: Full Observability Stack
 
@@ -834,9 +856,33 @@ All logs must include request ID, timestamp, level, and context:
 - `ERROR`: Permanent failures, data loss risks, auth failures
 - `FATAL`: Unrecoverable system errors
 
-**Retention:** 30 days in Loki; older logs archived to object storage
-(`hetzner:halaqaty-log-archive`) and deleted after 90 days by the daily
-`backup.sh` (section 8; OQ-071, SP-001, F-001 T147).
+**Where logs are kept (Phase 1).** The Compose file sends container logs to the
+server's journal, so they stay when a container is replaced. Set the limits once:
+
+```ini
+# /etc/systemd/journald.conf.d/halaqaty.conf, then: systemctl restart systemd-journald
+[Journal]
+Storage=persistent
+MaxRetentionSec=30day
+# Only whole files are deleted, so start a new one each day.
+MaxFileSec=1day
+SystemMaxUse=2G
+# Do not drop lines when many arrive at once.
+RateLimitIntervalSec=0
+```
+
+Read them with `docker compose logs`, or with
+`journalctl CONTAINER_TAG=halaqaty-api --since "1 hour ago" -o cat`.
+
+**Audit log archive.** `backup.sh` (section 8) copies the `audit_event` lines of
+the API every night to `hetzner:halaqaty-log-archive`, one file for each UTC day,
+and today's lines so far in a `part` file. Other log lines are not archived. A
+missed night is caught up while the journal still holds it.
+
+**Retention:** 30 days in the journal, or less if it reaches 2 GB. An archived
+audit line is deleted 90 days after the day it was written, so 90 days is the
+total, not 30 plus 90 (OQ-071, SP-001, F-001 T147). Loki in Phase 2 must keep to
+the same periods.
 
 ### 7.6 Metric Naming & Dashboard Guidance
 
@@ -1003,70 +1049,51 @@ weeks, no monthly dumps, each kept on the server and in object storage. The
 Sunday dump is also the weekly dump. Old files are found by the date in their
 name, not by file age, so a late or repeated run never deletes one too many.
 Each copy is pruned on its own: losing `/backups` never deletes anything in
-object storage. The same run deletes archived logs older than 90 days
-(section 7.5), so no other scheduled job is needed.
+object storage.
 
-```bash
-#!/usr/bin/env bash
-# /app/backup.sh, run by cron daily at 2:00 AM UTC:
-#   0 2 * * * /app/backup.sh
-set -euo pipefail
-today=$(date -u +%Y%m%d)
-dir=/backups
-remote=hetzner:halaqaty-backups
-log_archive=hetzner:halaqaty-log-archive
+#### The nightly script
 
-# prune DAYS: read file names on stdin and print those dated DAYS or more days
-# before today. Names are halaqaty_YYYYMMDD.*; other names are left alone.
-prune() {
-  local cutoff name
-  cutoff=$(date -u -d "$today -$1 days" +%Y%m%d)
-  while read -r name; do
-    if [[ $name =~ ^halaqaty_([0-9]{8})\. ]] && [ "${BASH_REMATCH[1]}" -le "$cutoff" ]; then
-      printf '%s\n' "$name"
-    fi
-  done
-}
+[`backup.sh`](backup.sh) is the only scheduled backup job. Its steps do not stop
+each other:
 
-mkdir -p "$dir/daily" "$dir/weekly"
-docker exec halaqaty-postgres-1 pg_dump -U halaqaty -Fc halaqaty \
-  > "$dir/daily/halaqaty_$today.dump"
-# People waiting for erasure, and people erased in the last 35 days: no kept
-# dump is older than 28 days, so no kept dump can hold an older erasure.
-# The time goes first and the line count last, both only after the query
-# worked, so restore step 4 can tell who cancelled later and refuses a list
-# cut short.
-written=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-rows=$(docker exec halaqaty-postgres-1 psql -U halaqaty -d halaqaty -At -F, -v ON_ERROR_STOP=1 \
-  -c "SELECT id, erase_after, keep_name FROM users WHERE erase_after IS NOT NULL
-        AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days') ORDER BY id") || exit 1
-count=$(printf '%s' "$rows" | grep -c . || true)
-{ echo "# written $written"; [ -n "$rows" ] && printf '%s\n' "$rows"; echo "# end $count"; } \
-  > "$dir/daily/halaqaty_$today.erased.csv"
-if [ "$(date -u +%u)" = 7 ]; then   # Sunday
-  cp "$dir/daily/halaqaty_$today.dump" "$dir/daily/halaqaty_$today.erased.csv" "$dir/weekly/"
-fi
-rclone copy "$dir/daily" "$remote/daily"
-rclone copy "$dir/weekly" "$remote/weekly"
+| Step | What it does |
+|---|---|
+| `database` | The dump, the list beside it, and their pruning |
+| `chat_files` | The copy of the chat bucket (next heading) |
+| `chat_files_complete` | Compares the copy with the database, and fails if a file is missing |
+| `audit_log` | The audit log archive (7.5) |
 
-# Keep 7 daily and 4 weekly dumps, here and in object storage.
-for kind_days in daily:7 weekly:28; do
-  kind=${kind_days%:*}; days=${kind_days#*:}
-  ls "$dir/$kind" | prune "$days" | while read -r f; do rm -- "$dir/$kind/$f"; done
-  rclone lsf --files-only "$remote/$kind" | prune "$days" \
-    | while read -r f; do rclone deletefile "$remote/$kind/$f"; done
-done
-# Lists written by the erasure worker: 35 days, like the daily lists.
-rclone delete --min-age 35d "$remote/erased-hourly"
-# Archived logs: 90 days, then deleted.
-rclone delete --min-age 90d "$log_archive"
-```
+Set it up once, as root:
 
-The pruning was rehearsed on 2026-12-22 over 70 simulated days with local
-directories in place of `/backups` and the bucket: each ended with 7 daily and 4
-weekly dumps, each with its list. A restore of the oldest weekly dump re-erases
-everyone in the newest list, which reaches back 35 days. Older erasures cannot
-be in any kept dump.
+1. Install `rclone` 1.76 or later from rclone.org. The packages of Debian and
+   Ubuntu can be too old to read hidden files.
+2. Add the remote `hetzner` with `rclone config`, using the key that can read and
+   delete copies. The script reads the key of the chat bucket from `.env`.
+3. Create the private buckets `halaqaty-backups` and `halaqaty-log-archive`.
+   **Leave versioning and object lock off in both**: with either on, a deleted
+   copy stays. `rclone backend versioning hetzner:halaqaty-backups` must print
+   `Unversioned`; check the other bucket too.
+4. Set the journal limits (7.5).
+5. In the monitoring service, make a heartbeat check that alerts when no call
+   arrives for 26 hours, and put its address in `BACKUP_PING_URL` (section 6).
+6. Link the script, run it once, and read its last line. It must be
+   `backup complete`:
+   ```bash
+   ln -s src/docs/engineering/deployment/backup.sh /app/backup.sh
+   /app/backup.sh
+   ```
+7. Add the cron job:
+   ```bash
+   echo '0 2 * * * root PATH=/usr/local/bin:/usr/bin:/bin systemd-cat -t halaqaty-backup /app/backup.sh' \
+     > /etc/cron.d/halaqaty-backup
+   ```
+   The server's clock must be in UTC (`timedatectl set-timezone UTC`).
+
+**A failed night is never silent.** The script calls the heartbeat address only
+when every step worked, so a failed copy, a stopped cron and a dead server all
+end in the same alert. The reason is in `journalctl -t halaqaty-backup`. A failed
+step also deletes no old copies. **Repair it within a week:** after that, erased
+data stays in the copies longer than the 5 weeks people are told.
 
 **Hourly copy by the erasure worker (OQ-071, SP-002, SP-003, F-001 T148).**
 Besides the daily copy above, the hourly erasure worker writes the same list,
@@ -1091,7 +1118,33 @@ window grows to that interval.
 
 ### File Storage Backups (RustFS)
 
-**Phase 1:** RustFS data is on the Hetzner server's SSD volume. Daily Hetzner server snapshots (~$0.01/hour) provide recovery point. A copy of a busy RustFS data folder was opened by a new RustFS on a development computer (ADR-047). Restore one real snapshot before release, open a chat file from it, and record the result here.
+**Phase 1:** RustFS keeps the files on the server's disk. The `chat_files` step
+copies them every night, straight to object storage and not to `/backups`:
+
+| Place in `hetzner:halaqaty-backups` | What it holds |
+|---|---|
+| `chat-files/` | The chat bucket as it was last night. The file of a deleted message is there too, as `<key>-v<time>`, because it stays hidden on the server until the account is erased (7.8) |
+| `chat-files-removed/<date>/` | Files that left the bucket, or were hidden, since the night before. Deleted after 28 days, like the oldest weekly dump, so every kept dump still finds its files |
+
+**Erasure stays true.** When an account is erased, its files leave the chat
+bucket. The next run moves them out of `chat-files/`, and 28 days later they are
+deleted. So they are gone about 4 weeks after erasure, inside the 5 weeks people
+are told (OQ-071). The same holds for a file that was uploaded and never sent.
+
+The step after it checks that the copy has every file the database uses. When it
+names a missing one, look for its key in `chat-files-removed/` before the 28 days
+end, and copy it back to the bucket. If the name of the copy ends in `-v<time>`,
+leave that part out of the second name:
+
+```bash
+. /app/src/docs/engineering/deployment/backup_common.sh
+RCLONE_CONFIG_RUSTFS_VERSIONS=false rclone copyto \
+  hetzner:halaqaty-backups/chat-files-removed/<date>/<key> rustfs:halaqaty-chat/<key>
+```
+
+If it is in no copy, add its key as a line to `/backups/chat-files-lost.txt`;
+otherwise the check fails every night and hides the next problem. An emptied
+bucket raises the same alert, and its files wait in `chat-files-removed/`.
 
 **Phase 2+:** RustFS replication between App Server and a dedicated storage server.
 
@@ -1102,27 +1155,44 @@ window grows to that interval.
 | PostgreSQL daily dump | 7 days | Server `/backups/daily` and Hetzner Object Storage |
 | PostgreSQL weekly dump (Sunday) | 4 weeks | Server `/backups/weekly` and Hetzner Object Storage |
 | PostgreSQL monthly dump | None (dropped) | — |
-| Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
-| Archived logs | 90 days, then deleted | Object storage (section 7.5) |
+| Server snapshots, if turned on | The newest 3, none older than 4 weeks | The server provider |
+| Container logs | 30 days | The server's journal (section 7.5) |
+| Archived audit log | 90 days, then deleted | Object storage (section 7.5) |
 | Erased and pending lists (daily, next to each dump, and `erased-hourly/`) | 35 days per file; account ID, erasure date and `keep_name` only. A list names people erased in the last 35 days, so an account ID alone can stay up to about 10 weeks after erasure | Server `/backups` and Hetzner Object Storage |
-| RustFS voice notes | Until deleted by user | RustFS (server volume) |
+| Chat files | Until the account is erased. The file of a deleted message is hidden until then | RustFS (server volume) |
+| Nightly copy of chat files | While the file is on the server, then 28 days | Object storage |
 
 Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
-after the request, and gone from backups about 5 weeks later. `backup.sh` above
-applies these periods (F-001 T147); every dump is kept on the server and in
-Hetzner Object Storage. The archive job, when it is set up, writes logs to
-`hetzner:halaqaty-log-archive`, which `backup.sh` prunes.
+after the request, and gone from backups about 5 weeks later. `backup.sh`
+applies these periods, except for snapshots.
+
+**Snapshots are extra.** Nothing in this guide turns them on, and no recovery
+step needs them. A snapshot holds everything, erased people too, so if the
+provider makes them, set the limit in the table there and check it.
+
+### What can be lost
+
+| What | If only the database is damaged | If the server's disk is lost |
+|---|---|---|
+| Messages, grades, circles, accounts | Since the last good dump: up to 24 hours | The same |
+| Chat files | Those sent since that dump. The restore deletes them, because their messages are gone | Those sent since the last good copy: up to 24 hours |
+| Audit log | Nothing | Since the last good copy: up to 24 hours. Staff decisions of those hours cannot be looked up; ask the staff and read the team log |
+| Requests to delete an account, and cancelled ones | About the last hour | About the last hour |
+
+Each failed night adds 24 hours. Restoring an older dump loses everything since
+that dump.
 
 ### Recovery Procedures
 
 **Scenario 1: Server failure (Phase 1)**
-1. Provision new CX22 on Hetzner
-2. Restore from last Hetzner snapshot (RPO: 24 hours)
-3. If snapshot unavailable, restore PostgreSQL from daily backup
-4. Update Cloudflare DNS to new server IP
+1. Prepare a new server with section 6. `.env` is in no backup: take it from the
+   password manager
+2. Set up `rclone` again (steps 1 to 4 of "The nightly script"). Leave cron off
+3. Follow the restore runbook below: the database, then the chat files
+4. Update Cloudflare DNS to the new server's address
 
 **Scenario 2: Data corruption**
-1. Restore PostgreSQL from last clean daily backup
+1. Restore PostgreSQL from the last clean daily backup with the runbook below
 2. Point-in-time recovery available from Phase 2+
 
 In both scenarios, every database restore follows the runbook below before
@@ -1136,7 +1206,9 @@ service accepts users (F-001 FR-053). The erasure worker does this, but its
 first run starts with the server and does not hold up startup, so the service
 stays closed until the run is done.
 
-1. **Keep the service closed.** Stop nginx and the API: `docker compose stop nginx api`.
+1. **Keep the service closed.** Turn off the nightly backup
+   (`mv /etc/cron.d/halaqaty-backup /root/`), so that it does not copy a half
+   restored server. Stop nginx and the API: `docker compose stop nginx api`.
    The API port is bound to `127.0.0.1` (section 6), so nobody outside the
    server can reach it. The other services must be running, because the API
    does not start without them; on a new server, follow "First start" in
@@ -1144,10 +1216,15 @@ stays closed until the run is done.
    `docker compose up -d postgres rustfs rustfs-init livekit nginx-internal`.
 2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
    `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
-   database still answers, export the list from it too (the query in
-   "Database Backups", the `psql` command alone, **without** the `# written`
-   and `# end` lines) and use both files: it holds erasures after the newest
-   backup. A list without a time only adds people, so a damaged database can
+   database still answers, export the list from it too, and use both files: it
+   holds erasures after the newest backup.
+   ```bash
+   docker exec halaqaty-postgres-1 psql -U halaqaty -d halaqaty -At -F, -v ON_ERROR_STOP=1 \
+     -c "SELECT id, erase_after, keep_name FROM users WHERE erase_after IS NOT NULL
+           AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days') ORDER BY id" \
+     > halaqaty_damaged.erased.csv
+   ```
+   A list without a time only adds people, so a damaged database can
    never make the step reopen anyone. Also take the newest list written by the erasure worker; it is at
    most about an hour old and needs no readable database:
    ```bash
@@ -1192,7 +1269,17 @@ stays closed until the run is done.
    screen.
 
    **Staff decisions made after the dump are lost too** (7.7). Search the
-   audit log after the dump's time, and handle each kind:
+   audit log after the dump's time. On the same server the journal has it:
+   ```bash
+   journalctl -q CONTAINER_TAG=halaqaty-api -o cat --since "<dump time> UTC" \
+     | grep -E '"action":"(account|report)\.'
+   ```
+   On a new server read the archive, and look at the `at` time of each line:
+   ```bash
+   rclone cat hetzner:halaqaty-log-archive | gunzip | sort -u \
+     | grep -E '"action":"(account|report)\.'
+   ```
+   Handle each kind:
 
    - `account.close_by_staff` with no later `account.action_reverse` for that
      person whose `kind` is `closure` (reversing a warning writes the same
@@ -1242,8 +1329,25 @@ stays closed until the run is done.
    (lists written before 2026-12-23, or the damaged database's export); then
    the person stays marked, and if `ExportFailures` was rising, ask Karim
    before step 5.
-5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
-   erasure run starts at once.
+5. **Match the chat files, then start the API alone.** Files and database are
+   now from different times. [`restore_chat_files.sh`](restore_chat_files.sh)
+   brings back from the nightly copy every file that a row names and the bucket
+   does not have. It then deletes every file that has no row: it was sent after
+   the dump, no message shows it, and no erasure would ever find it. Last, it
+   hides the files of messages that the database shows as deleted. Files of
+   people due for erasure are not brought back. Look first, then do it:
+   ```bash
+   /app/src/docs/engineering/deployment/restore_chat_files.sh
+   /app/src/docs/engineering/deployment/restore_chat_files.sh --apply
+   ```
+   Stop if the numbers surprise you, and be sure of the dump before `--apply`:
+   files sent since the last nightly copy are in no copy, so they are gone for
+   good. Older ones stay in the copy for 28 more days. A file that is in no copy is written to
+   `/backups/chat-files-lost.txt`; its message stays, but the file does not open.
+   Do not go on until it prints `done`. Then run `docker compose up -d --no-deps api`.
+   Its first erasure run starts at once. A message deleted after the dump is
+   visible again, but its file may open only later, when the API's own check has
+   reached it.
 6. **Wait until the database and file steps are done.** Repeat this until it
    prints `0|0` (a few seconds for a handful of accounts; each run takes up to
    1,000 files):
@@ -1259,9 +1363,42 @@ stays closed until the run is done.
    not hold up opening: these identities are gone or are removed by the same
    run, and an erased account cannot sign in. The UIDs are cleared on a later
    run, at least 10 minutes after Firebase confirms the removal.
+8. **Turn the backup on again:** `mv /root/halaqaty-backup /etc/cron.d/` (on a
+   new server, step 7 of "The nightly script"), then run `/app/backup.sh` and
+   check that it ends with `backup complete`. Delete the dump and the lists you
+   downloaded: they hold data of erased people, and nothing else deletes them.
 
-Only changes from the last hour or so can be lost: the newest worker list is at
-most about an hour old.
+### Rehearsal
+
+[`backup_rehearsal.sh`](backup_rehearsal.sh) runs both scripts on a development
+computer, in one throwaway container with its own Docker and journal, the Compose
+file of section 6, a second RustFS as the backup storage, and synthetic files. Run
+it again after a change to the scripts. It needs a Linux build of the API:
+
+```bash
+(cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../api-linux ./cmd/api)
+bash docs/engineering/deployment/backup_rehearsal.sh "$PWD/api-linux"
+```
+
+Result on 2026-12-31, with RustFS 1.1.0, PostgreSQL 16, rclone 1.76.1: **47 of 47
+checks passed.**
+
+| Part | What was seen |
+|---|---|
+| Copy | Visible and hidden files, the dump and the audit lines reached the storage, and one ping was sent |
+| Purge | The files of an erased account left `chat-files/` the next night and were deleted 28 days after that. Then no byte of them was found in the raw storage |
+| Failures | File store down, backup storage down, a lost file, no API log and no ping address were each reported, without a ping. The database was still copied while the file store was down |
+| Restore, database only | Files newer than the dump were deleted, hidden ones too; the others stayed |
+| Restore, disk lost | Files came back with the same content and type, except those of the erased person. The file of a deleted message was hidden again |
+| Audit log | Lines of containers that no longer exist were archived. They were kept on day 89 and gone on day 90 |
+
+The 7-day and 4-week pruning of dumps was rehearsed on 2026-12-22 over 70
+simulated days. The oldest weekly dump is 28 days old and the newest list reaches
+back 35 days, so a restore of any kept dump erases everyone again.
+
+Not covered: a real server, its cron, the final storage provider and alert
+service, many or large files, and the API running after the restore. The
+rehearsal did the work of the API's erasure worker with SQL.
 
 ---
 

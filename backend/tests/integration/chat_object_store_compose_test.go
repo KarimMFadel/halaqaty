@@ -2,7 +2,7 @@
 
 // These tests are bounded policy guards over two declarative artifacts
 // (docker-compose.yml, .env.example) required by Spec-Kit task T013 and
-// ADR-046: the file content IS the deliverable being verified (image pinned by
+// ADR-047: the file content IS the deliverable being verified (image pinned by
 // digest, console off, secret-free placeholders, healthcheck, volume,
 // versioning init). They supplement, not replace, the behavioral coverage in
 // backend/internal/platform/config and backend/internal/chat tests.
@@ -82,7 +82,7 @@ func envExampleValue(t *testing.T, content, key string) string {
 	return ""
 }
 
-// pinnedObjectStoreImage is the reviewed RustFS release (ADR-046). The digest
+// pinnedObjectStoreImage is the reviewed RustFS release (ADR-047). The digest
 // keeps a moved tag from changing what runs.
 const pinnedObjectStoreImage = "rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620"
 
@@ -93,6 +93,7 @@ func TestChatObjectStoreCompose_ServiceVolumeHealthcheckAndBucketInit(t *testing
 	for _, fragment := range []string{
 		"image: " + pinnedObjectStoreImage,
 		`RUSTFS_CONSOLE_ENABLE: "false"`,
+		"RUSTFS_CORS_ALLOWED_ORIGINS:",
 		"halaqaty-rustfs-data:/data",
 		"healthcheck:",
 		"RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-",

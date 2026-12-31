@@ -66,6 +66,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟠 In Progress | 3 | Full Stack |
 | [F-021](#f-021-next-assignment) | Next Assignment | P1 | 🟠 In Progress | 3 | Full Stack |
 | [F-022](#f-022-report-review-and-account-moderation) | Report Review and Account Moderation | P0 | 🟠 In Progress | 3 | Full Stack |
+| [F-023](#f-023-web-app) | Web App | P1 | 🟠 In Progress | 3 | Web |
 
 † Closed by Karim with some checks not run. He directed the closure of F-001,
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
@@ -890,7 +891,7 @@ Serves the organizations that most need a solution. It is not for profit (see [P
 
 #### Description
 
-Keep secure file attachments and live audio independent of the currently selected infrastructure. RustFS currently stores chat attachments (ADR-046) and LiveKit currently powers live audio. A development-time replacement should be confined to the provider integration and its configuration while preserving the user experience and security rules.
+Keep secure file attachments and live audio independent of the currently selected infrastructure. RustFS currently stores chat attachments (ADR-047) and LiveKit currently powers live audio. A development-time replacement should be confined to the provider integration and its configuration while preserving the user experience and security rules.
 
 #### Acceptance Criteria
 
@@ -1019,6 +1020,16 @@ After a student recites, the teacher sets what that student prepares for next ti
 App staff review reports inside the application and decide: dismiss, warn the person, or close the account. Every decision is stored with its reason and can be reversed. A closed account stays closed. The rules are in OQ-080 of the [decision register](MVP_DECISION_REGISTER.md); the behaviour is in the [specification](../../../specs/022-account-moderation/spec.md).
 
 **Status — 🟠 In Progress:** Built on 2026-12-24; Karim approved the merge the same day. Not tried on a phone yet.
+
+---
+
+### F-023: Web App
+
+**Priority:** P1 | **Status:** 🟠 In Progress (asked for by Karim, 2026-12-30) | **Phase:** 3
+
+A website with what the mobile app does, on the same backend and accounts: sign-in, circles, live sessions with the recitation queue, chat, schedule, attendance, progress, notifications and report review. The mobile app decides behaviour and wording. Karim chose the technology and asked for it without the Spec-Kit pipeline; the decision is in [ADR-046](../../engineering/architecture/adr/ADR-046-web-app-stack.md) and the code in [`frontend/`](../../../frontend/README.md).
+
+**Status — 🟠 In Progress:** Built on 2026-12-30 and tried in desktop Chrome on a local backend with a simulated microphone. Not tried in Safari, Firefox or on a real phone, and not published. Before publishing it needs a web app in the Firebase project, the site's address with HTTPS, and the server settings in the README. It sends no push notifications.
 
 ---
 

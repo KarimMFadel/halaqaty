@@ -1,0 +1,53 @@
+/* The green court of the public site (web/style.css), for the pages people meet first. */
+.court {
+  --court: #075039;
+  --court-text: #ffffff;
+  --court-muted: #d5e6dc;
+  --court-line: #4d8b72;
+  --sand: #ecd3a9;
+  --on-sand: #3f2e1b;
+  background: var(--court);
+  color: var(--court-text);
+}
+@media (prefers-color-scheme: dark) {
+  .court { --court: #063d2c; }
+}
+.court :focus-visible { outline-color: #d7b36b; }
+.court-muted { color: var(--court-muted); }
+
+.court-action,
+.court-quiet {
+  display: inline-flex;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.875rem;
+  padding: 0.5rem 1.75rem;
+  font-weight: 700;
+  transition: background-color 150ms;
+}
+.court-action { background: #ffffff; color: #075039; }
+.court-action:hover { background: var(--sand); }
+.court-quiet { box-shadow: inset 0 0 0 2px #8fbfa6; }
+.court-quiet:hover { background: rgb(255 255 255 / 0.1); }
+
+/* The turn goes round the circle, one seat at a time. */
+.seat { fill: #13602d; stroke: #5fa777; stroke-width: 3; }
+.turn {
+  fill: #ffffff;
+  stroke: #c98329;
+  stroke-width: 6;
+  transform-origin: 300px 440px;
+  animation: turn 24s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes turn {
+  0%, 10% { transform: rotate(0deg); }
+  12.5%, 22.5% { transform: rotate(45deg); }
+  25%, 35% { transform: rotate(90deg); }
+  37.5%, 47.5% { transform: rotate(135deg); }
+  50%, 60% { transform: rotate(180deg); }
+  62.5%, 72.5% { transform: rotate(225deg); }
+  75%, 85% { transform: rotate(270deg); }
+  87.5%, 97.5% { transform: rotate(315deg); }
+  100% { transform: rotate(360deg); }
+}

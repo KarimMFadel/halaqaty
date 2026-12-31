@@ -1,0 +1,54 @@
+/* The colours of the live circle, from docs/engineering/design/live-room-focus-sample.html. */
+.live-room {
+  --stage: #1b7e3c;
+  --stage-ink: #ffffff;
+  --stage-muted: #f1f9f3;
+  --stage-seat: #13602d;
+  --stage-track: #5fa777;
+  --stage-now: #e8c8a0;
+  --stage-now-ink: #3f2e1b;
+}
+@media (prefers-color-scheme: dark) {
+  .live-room {
+    --stage: #2a2f35;
+    --stage-ink: #f4f5f6;
+    --stage-muted: #c5c9ce;
+    --stage-seat: #383f47;
+    --stage-track: #6a737d;
+    --stage-now: #75ce8d;
+    --stage-now-ink: #102419;
+  }
+}
+.live-room .on-stage :focus-visible { outline-color: var(--stage-ink); }
+
+.room-ring { --ring: 13.5rem; --seat: 2.75rem; position: relative; width: var(--ring); height: var(--ring); margin-inline: auto; animation: room-enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.room-ring[data-small] { --ring: 10.75rem; --seat: 2.375rem; }
+.room-ring::before { content: ''; position: absolute; inset: calc(var(--seat) / 2); border: 2px solid var(--stage-track); border-radius: 50%; }
+.room-seat {
+  /* The angle and the radius come from the seat's place in the circle. */
+  --size: min(var(--seat), var(--room-for-seat));
+  position: absolute;
+  inset-block-start: calc(50% + (var(--ring) - var(--seat)) / 2 * var(--y) - var(--size) / 2);
+  left: calc(50% + (var(--ring) - var(--seat)) / 2 * var(--x) - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--stage-seat);
+  color: var(--stage-ink);
+  font-size: calc(var(--size) * 0.37);
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: 0 0 0 2px var(--stage-track);
+}
+.room-seat[data-look='done'] { box-shadow: 0 0 0 2px var(--stage-now); }
+.room-seat[data-look='now'] { background: var(--stage-now); color: var(--stage-now-ink); box-shadow: 0 0 0 5px color-mix(in srgb, var(--stage-now) 35%, transparent); }
+.room-seat[data-look='left'] > * { opacity: 0.6; }
+.room-centre { position: absolute; inset: calc(var(--seat) + 0.4rem); display: grid; place-content: center; text-align: center; }
+
+/* A wide screen gives the circle a side of its own. */
+@media (min-width: 64rem) {
+  .room-ring, .room-ring[data-small] { --ring: min(26rem, 46dvh); --seat: 4rem; }
+}
+@keyframes room-enter { from { transform: scale(0.82); opacity: 0; } }

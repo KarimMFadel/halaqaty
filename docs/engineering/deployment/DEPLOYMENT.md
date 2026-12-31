@@ -454,7 +454,7 @@ services:
     networks:
       - halaqaty
 
-  # RustFS object storage, pinned by digest (ADR-046). No published ports: files
+  # RustFS object storage, pinned by digest (ADR-047). No published ports: files
   # go through nginx. The console is off, and an empty log directory sends logs
   # to Docker.
   rustfs:
@@ -467,6 +467,8 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
       RUSTFS_CONSOLE_ENABLE: "false"
       RUSTFS_OBS_LOG_DIRECTORY: ""
+      # The web app's address: only its pages may read files from a script.
+      RUSTFS_CORS_ALLOWED_ORIGINS: https://halaqaty.app
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health/ready || exit 1"]
       interval: 5s
@@ -647,7 +649,7 @@ http {
     listen 443 ssl;
     server_name files.halaqaty.app;
     # The chat bucket only. RustFS answers its admin API on this same port, so
-    # everything else is closed here (ADR-046). nginx matches the cleaned path
+    # everything else is closed here (ADR-047). nginx matches the cleaned path
     # but forwards the original one, so the original is checked too.
     if ($request_uri !~ "^/halaqaty-chat(/|\?|$)") { return 404; }
     location / { return 404; }
@@ -1089,7 +1091,7 @@ window grows to that interval.
 
 ### File Storage Backups (RustFS)
 
-**Phase 1:** RustFS data is on the Hetzner server's SSD volume. Daily Hetzner server snapshots (~$0.01/hour) provide recovery point. A copy of a busy RustFS data folder was opened by a new RustFS on a development computer (ADR-046). Restore one real snapshot before release, open a chat file from it, and record the result here.
+**Phase 1:** RustFS data is on the Hetzner server's SSD volume. Daily Hetzner server snapshots (~$0.01/hour) provide recovery point. A copy of a busy RustFS data folder was opened by a new RustFS on a development computer (ADR-047). Restore one real snapshot before release, open a chat file from it, and record the result here.
 
 **Phase 2+:** RustFS replication between App Server and a dedicated storage server.
 

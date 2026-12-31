@@ -2056,7 +2056,7 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 |-----------|----------------|-------|
 | LiveKit Server | `v1.8.3` | Pinned in `docker-compose.yml` |
 | PostgreSQL | `16.x` | Requires `gen_random_uuid()` (PG 13+) |
-| RustFS | `1.1.0` | Pinned by digest in `docker-compose.yml` (ADR-046); private chat bucket uses versioning |
+| RustFS | `1.1.0` | Pinned by digest in `docker-compose.yml` (ADR-047); private chat bucket uses versioning |
 | Docker | `26.x` | Local dev and production |
 
 > **Policy:** Use `^` (caret) constraints in `pubspec.yaml`; `go.mod` records exact versions. Pin LiveKit Server version explicitly in `docker-compose.yml`. Version bumps require test run and PR description callout.

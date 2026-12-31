@@ -45,7 +45,7 @@ files name `emulator-5556` or `FcmAndroid35`; that emulator no longer exists.
 | `livekit` (profile `media`) | `halaqaty-livekit` | `livekit/livekit-server:v1.8.3` | 7880, 7881, 7882/udp | none | Live sessions, development keys |
 | `flutter-tools` | `halaqaty-dev-tools` | `halaqaty-flutter-tools:local` | none | `halaqaty-dev_halaqaty-pub-cache`, `halaqaty-dev_halaqaty-firebase-cli` | Firebase and FlutterFire CLI |
 
-**Coming from MinIO (ADR-046).** An older checkout left `halaqaty-minio`
+**Coming from MinIO (ADR-047).** An older checkout left `halaqaty-minio`
 running on port 9000, and `rustfs` cannot start while it does. Stop it once.
 Its files stay in the volume `halaqaty-dev_halaqaty-minio-data` and are not
 moved to RustFS, so old local chat files stop opening:
@@ -75,6 +75,16 @@ named `hlq-android-<id>-pg`, `-rustfs`, `-lk`, and `-api`, on host ports 15438,
 8080, and 19000. They belong to the session that started them and are removed
 by its cleanup step. If they are running, a test is probably in progress: do
 not stop them or Docker.
+
+### Web app backend
+
+`frontend/tool/backend.sh up` creates containers named `hlq-web-pg`, `-rustfs`,
+`-livekit`, `-firebase` and `-api` on host ports 15439, 18080, 19000, 19099 and
+17880-17882, from the images below. It uses the Firebase Auth emulator, never a
+real project. `frontend/tool/seed.mjs` adds test people,
+`frontend/tool/journey.mjs` walks a whole lesson in Chrome, and
+`frontend/tool/backend.sh down` removes everything. It needs port 19000, so it
+cannot run beside the temporary Android stack.
 
 ### Images used by the recipes
 

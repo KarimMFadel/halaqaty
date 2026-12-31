@@ -5,7 +5,7 @@
 **Accepted:** 2026-09-06  
 **Deciders:** Karim; Architect
 
-> **Amended by [ADR-046](ADR-046-rustfs-object-storage.md):** RustFS replaces MinIO as the file store; the rules here stay.
+> **Amended by [ADR-047](ADR-047-rustfs-object-storage.md):** RustFS replaces MinIO as the file store; the rules here stay.
 >
 > **Amended by [ADR-027](ADR-027-notification-history-and-fcm-delivery.md):** F-004 hands committed messages to F-008, which owns the notifications.
 

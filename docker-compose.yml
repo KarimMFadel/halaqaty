@@ -56,7 +56,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # Chat media store (ADR-046). The image is pinned by digest. The console stays
+  # Chat media store (ADR-047). The image is pinned by digest. The console stays
   # off, and an empty log directory sends logs to `docker logs`.
   rustfs:
     image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
@@ -67,6 +67,8 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-minioadmin}
       RUSTFS_CONSOLE_ENABLE: "false"
       RUSTFS_OBS_LOG_DIRECTORY: ""
+      # The web app downloads files with a signed link from its own address.
+      RUSTFS_CORS_ALLOWED_ORIGINS: "*"
     ports:
       - "${RUSTFS_PORT:-9000}:9000"
     volumes:

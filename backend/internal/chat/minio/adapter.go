@@ -1,5 +1,5 @@
 // Package minio is the sole backend object-store adapter (ADR-023). It uses
-// the MinIO client library; the server behind it is RustFS (ADR-046):
+// the MinIO client library; the server behind it is RustFS (ADR-047):
 // every MinIO SDK import in backend production code lives in this package.
 // The chat domain depends only on the provider-neutral chat.ObjectStore
 // boundary; provider version identities never cross it.

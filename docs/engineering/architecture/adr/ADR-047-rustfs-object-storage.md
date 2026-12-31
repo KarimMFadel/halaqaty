@@ -1,4 +1,4 @@
-# ADR-046: RustFS Replaces MinIO as the Object Store
+# ADR-047: RustFS Replaces MinIO as the Object Store
 
 **Status:** Accepted (Karim, 2026-12-31)
 **Date:** 2026-12-31
@@ -14,7 +14,8 @@ The MinIO repository was archived in April 2026 and is no longer maintained. The
 2. Keep `chat.ObjectStore`, the adapter, the `CHAT_MEDIA_*` settings, the object keys and the versioned private bucket as they are.
 3. Turn the RustFS console off. RustFS answers its admin API on the same port as files, so nginx passes only the path of the chat bucket on `files.halaqaty.app` and answers 404 to the rest. Admin work is done on the server.
 4. Set up the bucket with `rc`, the client inside the same pinned image. `minio/mc:latest` and our own MinIO build are removed.
-5. Leave the RustFS log directory empty, so its logs go to Docker like every other service.
+5. Name the web app's address in `RUSTFS_CORS_ALLOWED_ORIGINS`. MinIO let any site read a signed link from a script; RustFS lets none until told.
+6. Leave the RustFS log directory empty, so its logs go to Docker like every other service.
 
 ## Evidence
 

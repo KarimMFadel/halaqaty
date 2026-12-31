@@ -77,10 +77,11 @@ void main() {
       // Editing a terminal draft rotates the idempotency key: the spec rejects
       // reusing one key for materially different content.
       await controller.editPending(key, 'edited');
-      expect(controller.state.terminalFailures, isEmpty);
       final edited = (await store.loadAll()).single;
       expect(edited.content, 'edited');
       expect(edited.idempotencyKey, isNot(key));
+      // The server still fails, so the edited draft fails under its own key.
+      expect(controller.state.terminalFailures.keys, [edited.idempotencyKey]);
       await controller.discardPending(edited.idempotencyKey);
       expect(await store.loadAll(), isEmpty);
     },
@@ -195,7 +196,7 @@ void main() {
     expect(controller.state.messages.map((m) => m.id), [
       envelope.idempotencyKey,
     ]);
-    expect(controller.state.terminalFailures, isEmpty);
+    expect(controller.state.terminalFailures.keys, [envelope.idempotencyKey]);
   });
 
   test('an in-flight optimistic message shows the sent state', () async {
@@ -255,7 +256,7 @@ void main() {
     expect(controller.state.actionErrorMessage, isNull);
   });
 
-  test('a message the phone could not save is not queued', () async {
+  test('without a pending queue a failed message is not kept', () async {
     final api = _DeliveryApi(failuresBeforeSuccess: 99);
     final controller = GroupChatController(
       api,
@@ -270,6 +271,75 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(api.keys, hasLength(1));
     expect(controller.state.messages, isEmpty);
+  });
+
+  group('a message that ran out of retries', () {
+    late PendingMessageStore store;
+    late GroupChatController controller;
+    late String key;
+    Completer<void>? delay;
+
+    Future<_DeliveryApi> fail({int failuresBeforeSuccess = 4}) async {
+      delay = null;
+      store = PendingMessageStore(_MemoryStorage(), userId: 'user');
+      final api = _DeliveryApi(failuresBeforeSuccess: failuresBeforeSuccess);
+      controller = GroupChatController(
+        api,
+        _credentials,
+        realtime: _Realtime(),
+        pendingStore: store,
+        retryDelay: (_) async => delay?.future,
+      );
+      addTearDown(controller.dispose);
+      await controller.open('circle');
+      await controller.sendText('draft');
+      await _until(() => controller.state.terminalFailures.isNotEmpty);
+      key = controller.state.terminalFailures.keys.single;
+      return api;
+    }
+
+    test('is sent once more with its own key when saved unchanged', () async {
+      final api = await fail();
+      await controller.editPending(key, 'draft');
+
+      expect(api.keys, List.filled(5, key));
+      expect(controller.state.messages.single.id, 'server');
+      expect(await store.loadAll(), isEmpty);
+    });
+
+    test('is sent right away with a new key when changed', () async {
+      final api = await fail();
+      await controller.editPending(key, 'changed');
+
+      expect(api.keys, hasLength(5));
+      expect(api.keys.last, isNot(key));
+      expect(controller.state.messages.single.content, 'changed');
+      expect(await store.loadAll(), isEmpty);
+    });
+
+    test('is not sent after it is discarded during a retry', () async {
+      final api = await fail();
+      delay = Completer<void>();
+      final retrying = controller.retryPending(idempotencyKey: key);
+      await controller.discardPending(key);
+      delay!.complete();
+      await retrying;
+
+      expect(api.keys, hasLength(4));
+      expect(controller.state.messages, isEmpty);
+      expect(controller.state.terminalFailures, isEmpty);
+    });
+
+    test('still shows its failure after older messages load', () async {
+      final api = await fail(failuresBeforeSuccess: 99);
+      api.hasMore = true;
+      controller.handleRealtimeEvent(
+          const ChatUnknownEvent(eventId: 'e', type: 'unknown'));
+      await _until(() => controller.state.hasMore);
+      await controller.loadOlder();
+
+      expect(controller.state.terminalFailures.keys, [key]);
+    });
   });
 
   group('a failed reply', () {
@@ -323,8 +393,6 @@ void main() {
 
       await controller.editPending(
           controller.state.terminalFailures.keys.single, 'changed');
-      expect(controller.state.messages.single.replyToId, 'quoted');
-      await controller.retryPending();
 
       expect(api.replyTargets.toSet(), {'quoted'});
       expect(controller.state.messages.single.id, 'server');
@@ -347,7 +415,6 @@ void main() {
         api.refusal = null;
         await controller.editPending(
             controller.state.terminalFailures.keys.single, 'changed');
-        await controller.retryPending();
 
         expect(api.replyTargets, ['quoted', target]);
         expect(controller.state.messages.single.id, 'server');
@@ -374,6 +441,7 @@ class _DeliveryApi extends ChatApiClient {
   final keys = <String>[];
   int attempts = 0;
   bool rateLimited = false;
+  bool hasMore = false;
   Future<ChatMessage>? nextResult;
 
   @override
@@ -384,7 +452,11 @@ class _DeliveryApi extends ChatApiClient {
     int? limit,
     String? before,
   }) async =>
-      const ChatMessagePage(messages: [], hasMore: false);
+      ChatMessagePage(
+        messages: const [],
+        hasMore: hasMore,
+        nextBefore: hasMore ? 'cursor' : null,
+      );
 
   @override
   Future<ChatMessage> sendTextMessage({

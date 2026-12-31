@@ -18,12 +18,25 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
+// answerGrace is how much longer than the request a connection stays open, so
+// the answer can still be sent.
+const answerGrace = 5 * time.Second
+
 // TimeoutMiddleware returns the standard JSON timeout envelope when a request
 // exceeds its deadline. It belongs inside LoggerMiddleware, so the log holds the
 // answer the client got, and outside RecoveryMiddleware, because next runs on
 // its own goroutine.
+//
+// It replaces the server's ReadTimeout and WriteTimeout for this request, so the
+// connection outlasts the timeout by answerGrace, whichever timeout a route has.
 func TimeoutMiddleware(timeout time.Duration, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Only a test recorder has no deadlines to set.
+		conn := http.NewResponseController(w)
+		closeAt := time.Now().Add(timeout + answerGrace)
+		_ = conn.SetReadDeadline(closeAt)
+		_ = conn.SetWriteDeadline(closeAt)
+
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 
@@ -39,6 +52,8 @@ func TimeoutMiddleware(timeout time.Duration, next http.Handler) http.Handler {
 			buffered.writeTo(w)
 		case <-ctx.Done():
 			buffered.log.recordError(ctx.Err())
+			// net/http holds the answer back while next is still reading the body.
+			_ = conn.SetReadDeadline(time.Now())
 			WriteError(w, httpconst.ErrorCodeRequestTimeout, httpconst.ErrorMessageRequestTimeout, http.StatusServiceUnavailable)
 		}
 	})
@@ -170,6 +185,9 @@ type responseRecorder struct {
 }
 
 func (rr *responseRecorder) requestLog() *requestLog { return rr.log }
+
+// Unwrap lets http.ResponseController reach the connection.
+func (rr *responseRecorder) Unwrap() http.ResponseWriter { return rr.ResponseWriter }
 
 func (rr *responseRecorder) WriteHeader(code int) {
 	rr.statusCode = code

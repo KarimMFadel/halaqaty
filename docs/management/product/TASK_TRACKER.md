@@ -186,7 +186,6 @@ The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-2
 |---|---|---|
 | Server alert script, the API's own database address with a pool of 20 and time limits, log limits, a copy of `.env`, Bot Fight Mode off | Server | Before the trial |
 | Crash reports: choose a tool, or agree that testers report crashes by message | App | Before the trial, Karim decides |
-| The server cuts slow requests and uploads at 15 seconds without a message | Server | Before launch |
 | An "update the app" page, and unknown values that do not break an old app | App and server | Before launch |
 | Home's next session looks only at the month last opened in Calendar | App | Before launch |
 | Creating a circle, starting an unplanned session or sending a direct message can happen twice; a failed reply loses what it replied to | App and server | Before launch |

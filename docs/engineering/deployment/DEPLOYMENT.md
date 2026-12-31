@@ -637,8 +637,14 @@ http {
   proxy_set_header Connection $connection_upgrade;
   # AUTH_TRUSTED_PROXY_COUNT=2 counts on this line.
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-  # Longer than the API's 90-second limit for a silent WebSocket.
+  # Longer than the API's 90-second limit for a silent WebSocket, and than the 65
+  # seconds an upload can take there (section 7.5).
   proxy_read_timeout 120s;
+  # nginx receives a whole request before it calls the API, so it is what cuts off
+  # a slow client: the headers in the API's 15 seconds, and a body that stops for
+  # 60 seconds.
+  client_header_timeout 15s;
+  client_body_timeout 60s;
 
   server {
     listen 80 default_server;
@@ -850,10 +856,19 @@ All logs must include request ID, timestamp, level, and context:
 - Every line logged with a request context has the same `request_id`, which the client also
   gets as `X-Request-ID`. Audit lines have it too.
 
-The server closes a connection 15 seconds after it reads a request (`WriteTimeout`), the
-same as the default request timeout. A client whose request timed out can therefore see a
-dropped connection although the log says 503. The same happens to an upload answered after
-15 seconds, although the log shows its real status.
+**Time limits.** Each limit is a little longer than the one behind it, so the error of the
+inner one arrives.
+
+| Limit | Ordinary request | Upload |
+|---|---|---|
+| The API answers 503 `ERR_REQUEST_TIMEOUT` | 15 s (`AUTH_REQUEST_TIMEOUT`) | 60 s |
+| The API closes the connection | 5 s later | 5 s later |
+| The mobile app stops waiting | 20 s | after 70 s without progress or an answer |
+| The web app stops waiting | the browser's own limit | the same 70 s |
+
+If you raise `AUTH_REQUEST_TIMEOUT`, raise the mobile app's 20 seconds too. The API's clock
+starts when nginx passes the request on. The work may have finished although the client got
+this error, so both apps treat it as a lost answer.
 
 Request logs hold IDs only. A cause goes through `logging.SafeError`, which keeps the
 operation's words and facts such as `[postgres 23505 constraint=...]` and drops every

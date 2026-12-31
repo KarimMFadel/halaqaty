@@ -237,6 +237,7 @@ Fix: one job that deletes old rows in groups, and a cleaner that continues until
 **13. The time limits contradict each other. S.**
 The server cuts every answer at 15 seconds ([`main.go:481-482`](../../../backend/cmd/api/main.go)), but uploads are meant to have 60, and the "request timeout" error is also sent at 15. *Measured* in a scaled test: the person gets a dropped connection instead of our error, and work on an upload longer than 15 seconds is lost. nginx should hide most slow uploads (assumed).
 Fix: the server's limit a little above the request limit, and a longer one for uploads.
+**Fixed on 2026-12-31.** Each request sets the limits of its own connection, 5 seconds above its request limit. Both apps treat the error as a lost answer, because the work may have finished ([`DEPLOYMENT.md`](../deployment/DEPLOYMENT.md), section 7.5).
 
 ### When it grows
 

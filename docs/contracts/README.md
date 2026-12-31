@@ -77,7 +77,7 @@ All error paths, including request timeouts, use the JSON envelope above.
 | `ERR_CIRCLE_LAST_TEACHER` | 409 | The last teacher cannot leave until another teacher accepts an invitation, or the circle is archived |
 | `ERR_VALIDATION_FAILED` | 400 | Request body or parameters failed validation; `fields` map contains per-field messages |
 | `ERR_RATE_LIMIT_EXCEEDED` | 429 | Per-IP or per-user request budget exhausted |
-| `ERR_REQUEST_TIMEOUT` | 503 | Handler exceeded the configured per-request timeout |
+| `ERR_REQUEST_TIMEOUT` | 503 | Handler exceeded the configured per-request timeout. The work may still have finished: a client treats it as a lost answer |
 | `ERR_INTERNAL_SERVER_ERROR` | 500 | Unexpected server error |
 | `ERR_UPLOAD_TOO_LARGE` | 413 | Upload exceeds its size limit |
 | `ERR_UNSUPPORTED_MEDIA_TYPE` | 415 | Upload type is not allowed |

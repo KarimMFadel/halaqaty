@@ -38,6 +38,39 @@ func TestTimeoutMiddleware_ReturnsJSONErrorEnvelope(t *testing.T) {
 	}
 }
 
+// deadlineRecorder keeps the deadlines set on the connection.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(at time.Time) error {
+	d.read = at
+	return nil
+}
+
+func (d *deadlineRecorder) SetWriteDeadline(at time.Time) error {
+	d.write = at
+	return nil
+}
+
+// A client that sends its body or takes its answer slowly must still be cut off.
+func TestTimeoutMiddleware_BoundsTheConnection(t *testing.T) {
+	const timeout = time.Minute
+	conn := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	logger := slog.New(slog.DiscardHandler)
+	handler := LoggerMiddleware(logger, TimeoutMiddleware(timeout, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})))
+	start := time.Now()
+
+	handler.ServeHTTP(conn, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	for name, at := range map[string]time.Time{"read": conn.read, "write": conn.write} {
+		if left := at.Sub(start); left <= timeout || left > timeout+2*answerGrace {
+			t.Errorf("%s deadline after %s, want a little more than %s", name, left, timeout)
+		}
+	}
+}
+
 func TestWebSocketUpgradeThroughResponseRecorder(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -35,6 +35,7 @@ class LiveKitMediaSession implements MediaSession {
       ..on<ParticipantDisconnectedEvent>((_) => _participantChanges.value++)
       ..on<RoomDisconnectedEvent>((event) {
         _wasRemoved = event.reason == DisconnectReason.participantRemoved;
+        _isOnOtherDevice = event.reason == DisconnectReason.duplicateIdentity;
         _connected.value = false;
         _syncMicrophone();
       });
@@ -45,6 +46,7 @@ class LiveKitMediaSession implements MediaSession {
   final _connected = ValueNotifier(false);
   final _participantChanges = ValueNotifier(0);
   bool _wasRemoved = false;
+  bool _isOnOtherDevice = false;
   Future<void>? _disconnecting;
   bool _hasTriedToConnect = false;
 
@@ -61,9 +63,13 @@ class LiveKitMediaSession implements MediaSession {
   bool get wasRemoved => _wasRemoved;
 
   @override
+  bool get isOnOtherDevice => _isOnOtherDevice;
+
+  @override
   Future<void> connect(MediaConnection connection) async {
     await disconnect();
     _wasRemoved = false;
+    _isOnOtherDevice = false;
     _hasTriedToConnect = true;
     await _room.connect(connection.endpoint, connection.credential);
     _connected.value = true;

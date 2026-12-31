@@ -150,6 +150,68 @@ void main() {
     });
   }
 
+  test('a connection that never opens ends the stream', () async {
+    final asked = Completer<void>();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      // The upgrade gets no answer.
+      if (request.method != 'POST') return asked.complete();
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode({'token': 'ticket'}));
+      await request.response.close();
+    });
+    final client = WebSocketRealtimeSessionClient(
+        Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}/api/v1')),
+        openLimit: const Duration(milliseconds: 100));
+    addTearDown(() async {
+      await client.dispose();
+      await server.close(force: true);
+    });
+
+    final events = client
+        .sessionEvents('live-1', token: 'token', backendSessionId: 'session')
+        .toList();
+    await asked.future;
+    expect(await events.timeout(const Duration(seconds: 5)), isEmpty);
+  });
+
+  test('a refused session ends the stream; a later error does not', () async {
+    var answers = <String>['error'];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      if (request.method == 'POST') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode({'token': 'ticket'}));
+        await request.response.close();
+        return;
+      }
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((_) {
+        for (final type in answers) {
+          socket.add(jsonEncode({'type': type, 'topic': 'session.live-1'}));
+        }
+      });
+    });
+    final client = WebSocketRealtimeSessionClient(
+        Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}/api/v1')));
+    addTearDown(() async {
+      await client.dispose();
+      await server.close(force: true);
+    });
+    Stream<RealtimeSessionEvent> events() => client.sessionEvents('live-1',
+        token: 'token', backendSessionId: 'session');
+
+    expect(
+        await events().toList().timeout(const Duration(seconds: 5)), isEmpty);
+
+    answers = ['subscribed', 'error'];
+    var isDone = false;
+    final room = events().listen((_) {}, onDone: () => isDone = true);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(isDone, isFalse);
+    await room.cancel();
+  });
+
   test('a network that vanishes without a close ends the stream', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {

@@ -147,6 +147,22 @@ void main() {
     expect(session.connected.value, isFalse);
   });
 
+  test('tells an entry on another device from any other loss', () async {
+    await session.connect(_connection);
+    room.events.emit(
+        RoomDisconnectedEvent(reason: DisconnectReason.duplicateIdentity));
+    await pumpEventQueue();
+    expect(session.isOnOtherDevice, isTrue);
+    expect(session.wasRemoved, isFalse);
+
+    await session.connect(_connection);
+    expect(session.isOnOtherDevice, isFalse);
+    room.events.emit(RoomDisconnectedEvent(
+        reason: DisconnectReason.reconnectAttemptsExceeded));
+    await pumpEventQueue();
+    expect(session.isOnOtherDevice, isFalse);
+  });
+
   test('opening before connecting fails instead of doing nothing', () async {
     room.isInRoom = false;
 

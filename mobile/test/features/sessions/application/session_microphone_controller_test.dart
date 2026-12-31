@@ -182,7 +182,7 @@ void main() {
 
       expect(media.isConnected, isFalse);
       expect(room.state.isAudioLive, isFalse);
-      expect(room.state.status, SessionRoomStatus.error);
+      expect(room.state.status, SessionRoomStatus.loading);
       expect(room.state.recovery, SessionRoomRecovery.retryable);
     });
 
@@ -198,12 +198,14 @@ void main() {
       expect(room.state.isMicrophoneOn, isTrue, reason: 'XF-005');
 
       await outlastRealtimeRetries(tester);
-      expect(room.state.status, SessionRoomStatus.error);
+      expect(room.state.status, SessionRoomStatus.loading);
       expect(room.state.isMicrophoneOn, isTrue);
       await room.closeMicrophone();
       expect(media.microphoneEnabled.value, isFalse);
       await room.openMicrophone();
       expect(media.microphoneEnabled.value, isFalse);
+      unawaited(room.leave());
+      await tester.pump();
     });
 
     testWidgets(
@@ -227,73 +229,15 @@ void main() {
       expect(media.microphoneCommands, [true]);
     });
 
-    testWidgets('a drop after the connection came back gets all its retries',
-        (tester) async {
-      await room.join(roomSessionId);
-      for (var drop = 0; drop < 4; drop++) {
-        await realtime.drop();
-        await tester.pump();
-        // An event proves the connection worked.
-        await tester.pump(const Duration(seconds: 4));
-        realtime.emit(speakRequest('event-$drop'));
-        room.dismissSpeakRequest();
-      }
-      expect(room.state.status, SessionRoomStatus.connected);
-    });
-
-    testWidgets(
-        'a long-lived connection whose reconnects keep failing ends in '
-        'Try again, not endless retries (OQ-052)', (tester) async {
-      var now = DateTime.utc(2026, 12, 22, 10);
-      room.dispose();
-      room = fakeRoomController(
-          api: api,
-          media: media,
-          permission: permission,
-          realtime: realtime,
-          now: () => now);
-      await room.join(roomSessionId);
-      now = now.add(const Duration(minutes: 5));
-      api.participantsError = DioException(
-          requestOptions: RequestOptions(path: '/participants'),
-          type: DioExceptionType.connectionError);
-
-      await realtime.drop();
-      await tester.pump();
-      for (var i = 0;
-          i < 6 && room.state.status != SessionRoomStatus.error;
-          i++) {
-        now = now.add(const Duration(seconds: 30));
-        await tester.pump(const Duration(seconds: 4));
-      }
-
-      expect(room.state.status, SessionRoomStatus.error);
-      expect(room.state.recovery, SessionRoomRecovery.retryable);
-    });
-
-    testWidgets(
-        'a socket that drops right after its snapshot still runs out '
-        'of retries', (tester) async {
-      await room.join(roomSessionId);
-      for (var drop = 0; drop < 4; drop++) {
-        await realtime.drop();
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 4));
-        if (room.state.status != SessionRoomStatus.connected) break;
-        realtime.emit(SessionSnapshotEvent(
-            sessionId: roomSessionId, participants: const [], isLocked: false));
-      }
-      expect(room.state.status, SessionRoomStatus.error);
-    });
-
-    test('audio lost for good shows a failure that Retry can fix', () async {
+    test('audio lost for good can be brought back at once with Try again',
+        () async {
       await joinWithMicrophoneOn();
 
       media.microphoneEnabled.value = false;
       media.connected.value = false;
       await pumpEventQueue();
 
-      expect(room.state.status, SessionRoomStatus.error);
+      expect(room.state.status, SessionRoomStatus.loading);
       expect(room.state.recovery, SessionRoomRecovery.retryable);
       expect(room.state.isAudioLive, isFalse);
       expect(room.state.microphoneNotice, isNull);
@@ -355,7 +299,7 @@ void main() {
       await joinWithMicrophoneOn();
       await realtime.drop();
       await pumpEventQueue();
-      api.joinError = StateError('403 session ended');
+      api.joinError = FakeRoomApi.forbidden();
 
       await room.retry();
 

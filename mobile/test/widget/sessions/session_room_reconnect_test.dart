@@ -15,7 +15,8 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 import '../../helpers/fake_room_chat.dart';
-import '../../helpers/fake_session_room.dart' show outlastRealtimeRetries;
+import '../../helpers/fake_session_room.dart'
+    show FakeRoomApi, outlastRealtimeRetries;
 
 void main() {
   testWidgets('reconnect refreshes the participant credential', (tester) async {
@@ -65,6 +66,36 @@ void main() {
     expect(find.text('student-2'), findsOneWidget);
     expect(media.connections, 2);
   });
+
+  for (final (direction, reconnecting, retry) in [
+    (TextDirection.ltr, 'Reconnecting...', 'Retry'),
+    (TextDirection.rtl, SessionUiLabels.reconnecting, SessionUiLabels.retry),
+  ]) {
+    testWidgets(
+        'a room that keeps trying offers Try again meanwhile and returns '
+        'without it (${direction.name})', (tester) async {
+      final realtime = RecordingRealtimeClient();
+      await tester.pumpWidget(
+          _app(RecoverySessionApi(), realtime: realtime, direction: direction));
+      await tester.tap(find.byKey(const Key('sessionRoomPrimaryAction')));
+      await _pumpAsync(tester);
+
+      await realtime.close(offline: true);
+      await tester.pump();
+      expect(find.text(reconnecting), findsOneWidget);
+      expect(find.text(retry), findsNothing);
+      await outlastRealtimeRetries(tester);
+      expect(find.text(reconnecting), findsOneWidget);
+      expect(find.text(retry), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      realtime.offline = false;
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+      expect(find.text(reconnecting), findsNothing);
+      expect(find.text(retry), findsNothing);
+    });
+  }
 
   testWidgets('a retry after a prior connection announces reconnecting',
       (tester) async {
@@ -303,6 +334,7 @@ Widget _app(
           media ?? RecordingMediaSession(),
           realtime: realtime ?? RecordingRealtimeClient(),
           isModerator: isModerator,
+          random: () => 0,
         ),
       ),
       // Session-room tests must never touch real FCM plugin channels; the
@@ -329,6 +361,9 @@ class RecordingMediaSession implements MediaSession {
 
   @override
   bool get wasRemoved => false;
+
+  @override
+  bool get isOnOtherDevice => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
@@ -480,7 +515,7 @@ class TerminalRecoverySessionApi extends RecoverySessionApi {
     required String sessionId,
     required String liveSessionId,
   }) =>
-      Future.error(StateError('session access ended: 403'));
+      Future.error(FakeRoomApi.forbidden());
 }
 
 SessionParticipant _participant(String userId) => SessionParticipant(

@@ -76,7 +76,8 @@ void main() {
     await tester
         .pumpWidget(_app(_controller(canCorrect: false), canCorrect: false));
     await tester.pumpAndSettle();
-    expect(find.text('Thursday, December 17, 7:00\u00A0PM'), findsOneWidget);
+    expect(
+        find.text('Thursday, December 17, 2026, 7:00\u00A0PM'), findsOneWidget);
   });
 
   testWidgets('staff cannot correct their own attendance', (tester) async {

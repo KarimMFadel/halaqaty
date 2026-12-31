@@ -30,7 +30,7 @@ void main() {
       (tester) async {
     await _open(tester);
     expect(_card('ليلى حسن'), findsOneWidget);
-    expect(_card('حلقة الفجر · الخميس 17 ديسمبر'), findsOneWidget);
+    expect(_card('حلقة الفجر · الخميس 17 ديسمبر 2026'), findsOneWidget);
     expect(_card('سورة الملك، الآيات 1 إلى 15'), findsOneWidget);
     expect(_card('سورة القلم، الآيات 1 إلى 33'), findsOneWidget);
     expect(_card('سورة الملك، الآيات 16 إلى 30'), findsOneWidget);

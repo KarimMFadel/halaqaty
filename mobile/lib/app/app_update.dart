@@ -41,7 +41,8 @@ class AppOutdatedNotifier extends Notifier<bool> {
         handler.next(error);
       },
     );
-    dio.interceptors.add(onAnswer);
+    // First, before the server's timeout answer becomes a lost one.
+    dio.interceptors.insert(0, onAnswer);
     final onRoomClosed =
         ref.watch(roomScreenClosedProvider).listen((_) => _apply());
     ref.onDispose(() {

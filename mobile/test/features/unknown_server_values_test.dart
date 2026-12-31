@@ -163,6 +163,7 @@ void main() {
         words.sentBy(report.reporterRole!),
         words.outcome(report.outcome!),
         words.actionKind(report.history.single.kind),
+        words.reason(report.history.single.reason),
       }, {
         'Unknown'
       });

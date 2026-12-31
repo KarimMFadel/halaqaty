@@ -569,7 +569,9 @@ class _ManageRound extends StatelessWidget {
                     ? null
                     : labels.readyRound(next.roundNumber, next.range))),
         // A finished round's policy no longer changes anything.
-        if (queue != null && queue.lifecycle != 'finalized')
+        if (queue != null &&
+            queue.isKnownStage &&
+            queue.lifecycle != 'finalized')
           PopupMenuItem(value: onEditPolicy, child: Text(labels.policy)),
         if (active)
           PopupMenuItem(

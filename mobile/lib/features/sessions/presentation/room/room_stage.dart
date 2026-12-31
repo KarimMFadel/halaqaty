@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
@@ -131,6 +132,13 @@ typedef RoomSeat = ({String? name, SeatLook look});
         return (caption: SessionUiLabels.next(rtl), headline: nameOf(entry));
       }
     }
+  }
+  if (!queue.isKnownStage ||
+      (queue.lifecycle == 'active' && queue.hasUnknownTurn)) {
+    return (
+      caption: SessionUiLabels.roundNumber(queue.roundNumber, rtl),
+      headline: unknownValueLabel(rtl)
+    );
   }
   return (
     caption: SessionUiLabels.roundFinished(rtl),

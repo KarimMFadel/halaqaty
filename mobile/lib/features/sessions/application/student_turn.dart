@@ -65,6 +65,7 @@ StudentTurn studentTurn(QueueState? queue, String? currentUserId) {
       );
 
   if (mine == null) return turn(StudentTurnKind.notInRound);
+  if (!queue.isKnownStage) return turn(StudentTurnKind.unknown);
   final finalized = queue.lifecycle == 'finalized';
   if (finalized && (mine.skippedByFinish || _unfinished(mine.status))) {
     // Under preserve_last_state an unfinished turn keeps its status; either

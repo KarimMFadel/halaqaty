@@ -87,6 +87,23 @@ void main() {
       expect(room.canStart, isFalse);
     });
 
+    testWidgets('a session of an unknown status is listed and opens nothing',
+        (tester) async {
+      await _pumpDetail(tester,
+          sessions: _FakeCircleSessionsController([
+            CircleSessionsState(
+              status: CircleSessionsStatus.ready,
+              sessions: [_session('session-1', status: 'added_later')],
+            ),
+          ]));
+      await _revealSessions(tester);
+
+      final tile = find.byKey(const Key('circleSession-session-1'));
+      expect(find.descendant(of: tile, matching: find.text('Unknown')),
+          findsOneWidget);
+      expect(tester.widget<ListTile>(tile).onTap, isNull);
+    });
+
     testWidgets(
         'a refused archive leads the teacher to the active session, or says '
         'why it cannot', (tester) async {
@@ -195,7 +212,7 @@ void main() {
           ],
         );
         await _revealSessions(tester);
-        expect(find.textContaining('Thursday, December 17, 7:00\u00A0PM'),
+        expect(find.textContaining('Thursday, December 17, 2026, 7:00\u00A0PM'),
             findsOneWidget);
         final tile = find.byKey(const Key('circleSession-session-1'));
         await tester.ensureVisible(tile);

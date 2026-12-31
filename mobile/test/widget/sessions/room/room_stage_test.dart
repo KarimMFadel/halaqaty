@@ -162,6 +162,18 @@ void main() {
         ('انتهت الجولة', '1 من 2')
       ),
       (
+        'a turn of an unknown status',
+        _queue([_entry('Sara', 1, 'completed'), _entry('Ali', 2, 'later')]),
+        ('Round 1', 'Unknown'),
+        ('الجولة 1', 'غير معروف')
+      ),
+      (
+        'an unknown stage',
+        _queue([_entry('Sara', 1, 'completed')], lifecycle: 'later'),
+        ('Round 1', 'Unknown'),
+        ('الجولة 1', 'غير معروف')
+      ),
+      (
         'prepared',
         _queue([], lifecycle: 'prepared'),
         ('Round 1', 'Ready'),

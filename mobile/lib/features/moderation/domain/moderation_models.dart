@@ -25,7 +25,10 @@ enum ModerationReason {
   sexualContent('sexual_content', isSerious: true),
   threats('threats', isSerious: true),
   childSafety('child_safety', isSerious: true),
-  other('other');
+  other('other'),
+
+  /// A value that this version does not know.
+  unknown('');
 
   const ModerationReason(this.wire, {this.isSerious = false});
 
@@ -35,7 +38,7 @@ enum ModerationReason {
   final bool isSerious;
 
   static ModerationReason fromWire(String wire) =>
-      values.firstWhere((reason) => reason.wire == wire, orElse: () => other);
+      values.firstWhere((reason) => reason.wire == wire, orElse: () => unknown);
 }
 
 enum ReportListStatus { open, reviewed }

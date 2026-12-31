@@ -72,6 +72,7 @@ CircleResponse _circle({
   String name = 'حلقة النور',
   bool isArchived = false,
   int maxCapacity = 30,
+  String joinPolicy = 'open',
 }) =>
     CircleResponse(
       id: 'circle-1',
@@ -83,11 +84,13 @@ CircleResponse _circle({
       maxCapacity: maxCapacity,
       createdAt: DateTime.utc(2026, 8, 1),
       isArchived: isArchived,
+      joinPolicy: joinPolicy,
     );
 
 Widget _app({
   required CircleRole role,
   bool isArchived = false,
+  String joinPolicy = 'open',
   _FakeCircleApi? api,
   TextDirection direction = TextDirection.rtl,
 }) =>
@@ -98,7 +101,8 @@ Widget _app({
         ),
         circleApiClientProvider.overrideWithValue(api ?? _FakeCircleApi()),
         circleDetailProvider('circle-1').overrideWith(
-          (_) => Future.value(_circle(isArchived: isArchived)),
+          (_) => Future.value(
+              _circle(isArchived: isArchived, joinPolicy: joinPolicy)),
         ),
         circleMembersProvider('circle-1').overrideWith(
           (_) => Future.value([
@@ -253,6 +257,17 @@ void main() {
       await _openDetail(
           tester, _app(role: CircleRole.teacher, isArchived: true));
       expect(find.byKey(const Key('openJoinRequests')), findsNothing);
+    });
+
+    testWidgets('an unknown way to join is not called open', (tester) async {
+      await _openDetail(
+          tester, _app(role: CircleRole.teacher, joinPolicy: 'added_later'));
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('openJoinRequests')),
+              matching: find.text('غير معروف')),
+          findsOneWidget);
+      expect(find.text('الانضمام مفتوح'), findsNothing);
     });
 
     testWidgets(

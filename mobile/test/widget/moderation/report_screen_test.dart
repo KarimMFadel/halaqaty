@@ -259,6 +259,7 @@ void main() {
     testWidgets('a warning needs a reason and an explanation', (tester) async {
       final server = FakeModerationServer(reports: [reportJson('r1')]);
       await openForm(tester, server);
+      expect(_reason('unknown'), findsNothing);
       await tapInView(tester, _reason('spam'));
       await tester.enterText(_explanation, '  قصير   ');
       await tapInView(tester, _warn);

@@ -34,6 +34,7 @@ class ModerationLabels {
         ModerationReason.childSafety =>
           _text('إيذاء الأطفال', 'Harm to children'),
         ModerationReason.other => _text('سبب آخر', 'Something else'),
+        ModerationReason.unknown => unknownValueLabel(rtl),
       };
 
   String target(ReportTarget target) => switch (target) {

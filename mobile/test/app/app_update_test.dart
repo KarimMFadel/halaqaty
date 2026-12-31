@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_update.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/app_store.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/update_app_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
@@ -55,6 +58,19 @@ void main() {
           ..accountStatus = 503);
 
     expect(_updatePage, findsOneWidget);
+  });
+
+  // The app hides this answer from its screens as a lost one.
+  test("the server's own timeout answer names it too", () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final dio = container.read(dioProvider)
+      ..httpClientAdapter = _TimedOutServer();
+    expect(container.read(appOutdatedProvider), isFalse);
+
+    await expectLater(
+        dio.get<Object?>('/auth/me'), throwsA(isA<DioException>()));
+    expect(container.read(appOutdatedProvider), isTrue);
   });
 
   testWidgets('signing out and closing the account stay possible',
@@ -176,4 +192,21 @@ void main() {
       expect(find.textContaining('Could not open the store'), findsOneWidget);
     });
   });
+}
+
+class _TimedOutServer implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+          Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
+      ResponseBody.fromString(
+        '{"error":{"code":"ERR_REQUEST_TIMEOUT","message":"late"}}',
+        503,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+          minAppBuildHeader: [_tooNew],
+        },
+      );
+
+  @override
+  void close({bool force = false}) {}
 }

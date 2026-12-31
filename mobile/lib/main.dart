@@ -308,8 +308,9 @@ class _MyAppState extends ConsumerState<MyApp> {
         locale.applyProfileLanguage(language);
       }
     });
-    // Rebuild the router only on a changed gate, such as the auth status (login/logout clears the
-    // protected stack); locale changes must not reset navigation.
+    // Rebuild the router only on a changed gate, such as the auth status
+    // (login/logout clears the protected stack); locale changes must not reset
+    // navigation.
     if (_router == null ||
         _routerStatus != authStatus ||
         _routerReturning != isReturning ||

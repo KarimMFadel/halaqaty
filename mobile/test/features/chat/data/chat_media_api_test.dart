@@ -201,6 +201,11 @@ void main() {
     });
   });
 
+  test('an upload outlasts the 60 seconds of the server', () {
+    expect(ChatMediaApiClient(Dio()).uploadPatience,
+        greaterThan(const Duration(seconds: 60)));
+  });
+
   test('an upload goes on while it moves, and ends as lost when it stops',
       () async {
     const patience = Duration(milliseconds: 600);

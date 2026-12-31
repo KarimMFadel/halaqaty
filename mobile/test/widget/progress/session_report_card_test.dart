@@ -21,7 +21,7 @@ void main() {
 
     expect(_texts(tester), [
       'ليلى حسن',
-      'حلقة الفجر · الخميس 24 ديسمبر',
+      'حلقة الفجر · الخميس 24 ديسمبر 2026',
       'الحضور',
       'حاضر',
       'التسميع',
@@ -50,7 +50,7 @@ void main() {
 
     expect(_texts(tester), [
       'ليلى حسن',
-      'حلقة الفجر · Thursday, December 24',
+      'حلقة الفجر · Thursday, December 24, 2026',
       'Attendance',
       'Present',
       'Recitation',
@@ -80,7 +80,7 @@ void main() {
             assignment: const {}));
 
     expect(_texts(tester),
-        ['ليلى حسن', 'حلقة الفجر · الخميس 24 ديسمبر', 'تطبيق حلقتي']);
+        ['ليلى حسن', 'حلقة الفجر · الخميس 24 ديسمبر 2026', 'تطبيق حلقتي']);
   });
 
   testWidgets('own words follow the phrases, and empty words add nothing',

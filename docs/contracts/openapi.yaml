@@ -51,6 +51,8 @@ tags:
     description: F-006 circle plans, personal calendar, and attendance
   - name: Progress
     description: Student progress tracking — attendance history, Quran map, recitation stats (F-007)
+  - name: Home
+    description: What the Home page shows, from every feature (F-024)
   - name: Notifications
     description: Recipient-scoped notification history, read state, and delivery preferences (F-008)
   - name: Config
@@ -3347,6 +3349,29 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /users/me/home:
+    get:
+      operationId: getMyHome
+      tags: [Home]
+      summary: Get everything my Home page shows
+      description: |
+        Facts only, for the signed-in person; the apps write the sentences. A part is left out
+        when there is nothing to say. `learning` is there for a student of an active circle,
+        `circles` for a teacher or supervisor of one, and `start` when neither is.
+
+        Every page that a part opens checks access again. Reading Home marks nothing as read.
+      responses:
+        "200":
+          description: Success
+          headers:
+            Cache-Control: { description: Prevent storage of personal data, schema: { type: string, enum: [no-store] } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Home" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   /calendar/me:
     get:
       operationId: getMyCalendarMonth
@@ -4833,6 +4858,282 @@ components:
             $ref: '#/components/schemas/NotificationTypePreference'
         quiet_hours:
           $ref: '#/components/schemas/NotificationQuietHours'
+
+    Home:
+      type: object
+      required: [generated_at, news]
+      properties:
+        generated_at: { type: string, format: date-time, description: "The server time that countdowns start from" }
+        learning: { $ref: "#/components/schemas/HomeLearning" }
+        circles: { $ref: "#/components/schemas/HomeCircles" }
+        start: { $ref: "#/components/schemas/HomeStart" }
+        news: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/HomeNews" } }
+
+    HomeSession:
+      type: object
+      required: [state, circle_id, circle_name, starts_at]
+      properties:
+        state:
+          type: string
+          enum: [upcoming, due, live]
+          description: "`due` means that the planned time came and the session has not started."
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        session_id: { type: string, format: uuid, description: "Present when live" }
+        starts_at: { type: string, format: date-time, description: "The planned start, or the real one when live" }
+        ends_at: { type: string, format: date-time, description: "Present when not live. The apps load again at this time" }
+        excuse_status:
+          allOf: [{ $ref: "#/components/schemas/ExcuseStatus" }]
+          description: "The caller's own excuse for this session. In `learning` only."
+
+    HomeSessionDays:
+      type: array
+      maxItems: 7
+      items: { type: string, format: date }
+      description: "The days with a session, from today to six days after, in the caller's time zone"
+
+    HomeLearning:
+      type: object
+      required: [session_days, journey]
+      properties:
+        session: { $ref: "#/components/schemas/HomeSession" }
+        session_days: { $ref: "#/components/schemas/HomeSessionDays" }
+        assignment: { $ref: "#/components/schemas/HomeAssignment" }
+        weak_grade:
+          allOf: [{ $ref: "#/components/schemas/HomePassage" }]
+          description: A passage whose weak grade no later one has made up for
+        improvement:
+          allOf: [{ $ref: "#/components/schemas/HomePassage" }]
+          description: A passage whose latest grade is better than the one before
+        proof:
+          allOf: [{ $ref: "#/components/schemas/HomePassage" }]
+          description: "A passage that went from a weak grade to good or excellent: those two steps"
+        milestone: { $ref: "#/components/schemas/HomeMilestone" }
+        revision: { $ref: "#/components/schemas/HomeRevision" }
+        journey: { $ref: "#/components/schemas/HomeJourney" }
+        steady_sessions:
+          type: integer
+          minimum: 3
+          maximum: 10
+          description: How many of the last attended sessions in a row the caller recited in
+
+    HomeAssignment:
+      type: object
+      required: [circle_id, circle_name, parts]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        parts: { type: array, minItems: 1, maxItems: 3, items: { $ref: "#/components/schemas/AssignmentPart" } }
+        completes_surah_id: { type: integer, minimum: 1, maximum: 114, description: "A Surah whose recitation these parts complete" }
+
+    HomePassage:
+      type: object
+      required: [recitation_id, range, steps]
+      properties:
+        recitation_id: { type: string, format: uuid, description: "The latest recitation of the passage" }
+        range: { $ref: "#/components/schemas/RecitedRange" }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 3
+          description: The grades of the passage, oldest first
+          items: { $ref: "#/components/schemas/HomeGradeStep" }
+        note: { type: string, description: "The teacher's note on the latest recitation" }
+
+    HomeGradeStep:
+      type: object
+      required: [grade, completed_at]
+      properties:
+        grade: { $ref: "#/components/schemas/Grade" }
+        completed_at: { type: string, format: date-time }
+
+    HomeMilestone:
+      type: object
+      description: The Surah closest to being fully recited
+      required: [surah_id, ayah_count, covered_ayahs]
+      properties:
+        surah_id: { type: integer, minimum: 1, maximum: 114 }
+        ayah_count: { type: integer, minimum: 1 }
+        covered_ayahs: { type: integer, minimum: 1 }
+
+    HomeRevision:
+      type: object
+      description: Memorized Surahs, counted by days since their last revision. Each counts once
+      required: [up_to_7, up_to_14, up_to_21, under_30, stale]
+      properties:
+        up_to_7: { type: integer, minimum: 0 }
+        up_to_14: { type: integer, minimum: 0 }
+        up_to_21: { type: integer, minimum: 0 }
+        under_30: { type: integer, minimum: 0 }
+        stale: { type: integer, minimum: 0, description: "30 days or more: `is_stale` on the Quran map" }
+
+    HomeJourney:
+      type: object
+      required: [juz]
+      properties:
+        juz:
+          type: array
+          minItems: 30
+          maxItems: 30
+          description: "The recited share of each Juz' in percent. 100 means every Ayah, and 0 none"
+          items: { type: number, format: double, minimum: 0, maximum: 100 }
+
+    HomeCircles:
+      type: object
+      required: [can_assess, session_days, waiting, needs_you]
+      properties:
+        can_assess: { type: boolean, description: "True for a teacher of at least one of the circles. Supervisors have no Surahs to assess" }
+        session: { $ref: "#/components/schemas/HomeSession" }
+        session_days: { $ref: "#/components/schemas/HomeSessionDays" }
+        readiness: { $ref: "#/components/schemas/HomeReadiness" }
+        waiting: { $ref: "#/components/schemas/HomeWaiting" }
+        needs_you:
+          type: array
+          maxItems: 3
+          description: Students who have not recited for 14 days or more, longest first
+          items: { $ref: "#/components/schemas/HomeNeedsYou" }
+        last_sessions: { $ref: "#/components/schemas/HomeLastSessions" }
+        good_news: { $ref: "#/components/schemas/HomeGoodNews" }
+        surah_to_watch: { $ref: "#/components/schemas/HomeSurahToWatch" }
+
+    HomeStudent:
+      type: object
+      required: [student_id, display_name]
+      properties:
+        student_id: { type: string, format: uuid }
+        display_name: { type: string }
+
+    HomeReadiness:
+      type: object
+      description: "Which students of the session's circle have an assignment"
+      required: [student_count, without_assignment]
+      properties:
+        student_count: { type: integer, minimum: 1 }
+        without_assignment: { type: array, items: { $ref: "#/components/schemas/HomeStudent" } }
+
+    HomeWaiting:
+      type: object
+      description: What waits for the caller to answer, over every circle where they are staff
+      required: [join_requests, excuses, assessments]
+      properties:
+        join_requests: { type: array, items: { $ref: "#/components/schemas/HomeCircleCount" } }
+        excuses: { type: array, items: { $ref: "#/components/schemas/HomeCircleCount" } }
+        assessments: { type: array, items: { $ref: "#/components/schemas/HomeAssessment" } }
+
+    HomeCircleCount:
+      type: object
+      required: [circle_id, circle_name, count]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        count: { type: integer, minimum: 1 }
+        request_id: { type: string, format: uuid, description: "The excuse to open. Present for a single excuse" }
+
+    HomeAssessment:
+      type: object
+      description: "A fully recited Surah that waits for the teacher's decision"
+      required: [circle_id, circle_name, student, surah_id]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        student: { $ref: "#/components/schemas/HomeStudent" }
+        surah_id: { type: integer, minimum: 1, maximum: 114 }
+
+    HomeNeedsYou:
+      type: object
+      required: [circle_id, circle_name, student, days_since, has_recited]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        student: { $ref: "#/components/schemas/HomeStudent" }
+        days_since: { type: integer, minimum: 14 }
+        has_recited: { type: boolean, description: "True when the days count from their last recitation, false when from joining" }
+
+    HomeLastSessions:
+      type: object
+      required: [circle_id, circle_name, sessions]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        sessions:
+          type: array
+          minItems: 2
+          maxItems: 6
+          description: Ended sessions, oldest first
+          items: { $ref: "#/components/schemas/HomeSessionTotals" }
+
+    HomeSessionTotals:
+      type: object
+      required: [session_id, attended, recited, students]
+      properties:
+        session_id: { type: string, format: uuid }
+        attended: { type: integer, minimum: 0 }
+        recited: { type: integer, minimum: 0 }
+        students: { type: integer, minimum: 0 }
+
+    HomeGoodNews:
+      type: object
+      description: Students who completed the recitation of a Surah in the last 7 days
+      required: [student_count, students]
+      properties:
+        student_count: { type: integer, minimum: 1 }
+        students: { type: array, minItems: 1, maxItems: 3, items: { $ref: "#/components/schemas/HomeCompletion" } }
+
+    HomeCompletion:
+      type: object
+      required: [circle_id, student, surah_id]
+      properties:
+        circle_id: { type: string, format: uuid }
+        student: { $ref: "#/components/schemas/HomeStudent" }
+        surah_id: { type: integer, minimum: 1, maximum: 114 }
+
+    HomeSurahToWatch:
+      type: object
+      required: [circle_id, circle_name, surah_id, weak_grade_count, student_count]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        surah_id: { type: integer, minimum: 1, maximum: 114 }
+        weak_grade_count: { type: integer, minimum: 2 }
+        student_count: { type: integer, minimum: 2 }
+
+    HomeStart:
+      type: object
+      description: For a person without an active circle
+      required: [invitations, join_requests, journey]
+      properties:
+        invitations: { type: integer, minimum: 0 }
+        join_requests: { type: integer, minimum: 0, description: "The caller's own requests that wait for an answer" }
+        journey: { $ref: "#/components/schemas/HomeJourney" }
+
+    HomeNews:
+      type: object
+      required: [type, source_ref, count, created_at]
+      properties:
+        type: { type: string, description: "A notification type. The apps show their general text for one they do not know" }
+        source_ref: { $ref: "#/components/schemas/NotificationSourceRef" }
+        notification_id: { type: string, format: uuid, description: "The notice to mark as read when the line is opened. Left out for messages" }
+        count: { type: integer, minimum: 1, description: "How many unread messages the line stands for, otherwise 1" }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string, description: "Left out when the person is no longer in the circle, or it is archived" }
+        person:
+          allOf: [{ $ref: "#/components/schemas/HomePerson" }]
+          description: Who wrote. Present for `private_message`
+        range:
+          allOf: [{ $ref: "#/components/schemas/RecitedRange" }]
+          description: Present for `grade_posted` while the person may read the recitation
+        excuse_status:
+          allOf: [{ $ref: "#/components/schemas/ExcuseStatus" }]
+          description: Present for `excuse_decided` while the person may read the request
+        session_starts_at: { type: string, format: date-time, description: "Present for `excuse_decided` when known" }
+        created_at: { type: string, format: date-time }
+
+    HomePerson:
+      type: object
+      required: [user_id, display_name]
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string }
 
     NotificationTypePreference:
       type: object

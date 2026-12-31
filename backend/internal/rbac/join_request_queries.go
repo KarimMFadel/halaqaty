@@ -61,6 +61,18 @@ WHERE r.circle_id = $1::uuid AND r.state = 'pending'
 ORDER BY r.created_at ASC, r.id ASC
 `
 
+// countStaffJoinRequestsQuery counts what listPendingCircleJoinRequestsQuery
+// lists, for each active circle whose staff the caller belongs to.
+const countStaffJoinRequestsQuery = `
+SELECT r.circle_id::text, COUNT(*)
+FROM circle_join_requests r
+JOIN circles c ON c.id = r.circle_id AND NOT c.is_archived
+JOIN circle_members staff ON staff.circle_id = r.circle_id AND staff.user_id = $1::uuid AND staff.role IN ('teacher', 'supervisor')
+JOIN users u ON u.id = r.requester_user_id AND u.deleted_at IS NULL
+WHERE r.state = 'pending'
+GROUP BY r.circle_id
+`
+
 const listMyPendingJoinRequestsQuery = joinRequestSelect + `
 WHERE r.requester_user_id = $1::uuid AND r.state = 'pending' AND c.is_archived = FALSE
 ORDER BY r.created_at DESC, r.id DESC

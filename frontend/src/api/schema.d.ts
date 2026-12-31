@@ -2066,6 +2066,30 @@ export interface paths {
         patch: operations["changeOneOffPlannedSession"];
         trace?: never;
     };
+    "/users/me/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get everything my Home page shows
+         * @description Facts only, for the signed-in person; the apps write the sentences. A part is left out
+         *     when there is nothing to say. `learning` is there for a student of an active circle,
+         *     `circles` for a teacher or supervisor of one, and `start` when neither is.
+         *
+         *     Every page that a part opens checks access again. Reading Home marks nothing as read.
+         */
+        get: operations["getMyHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/me": {
         parameters: {
             query?: never;
@@ -2945,6 +2969,237 @@ export interface components {
         NotificationPreferences: {
             types: components["schemas"]["NotificationTypePreference"][];
             quiet_hours: components["schemas"]["NotificationQuietHours"];
+        };
+        Home: {
+            /**
+             * Format: date-time
+             * @description The server time that countdowns start from
+             */
+            generated_at: string;
+            learning?: components["schemas"]["HomeLearning"];
+            circles?: components["schemas"]["HomeCircles"];
+            start?: components["schemas"]["HomeStart"];
+            news: components["schemas"]["HomeNews"][];
+        };
+        HomeSession: {
+            /**
+             * @description `due` means that the planned time came and the session has not started.
+             * @enum {string}
+             */
+            state: "upcoming" | "due" | "live";
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            /**
+             * Format: uuid
+             * @description Present when live
+             */
+            session_id?: string;
+            /**
+             * Format: date-time
+             * @description The planned start, or the real one when live
+             */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Present when not live. The apps load again at this time
+             */
+            ends_at?: string;
+            /** @description The caller's own excuse for this session. In `learning` only. */
+            excuse_status?: components["schemas"]["ExcuseStatus"];
+        };
+        /** @description The days with a session, from today to six days after, in the caller's time zone */
+        HomeSessionDays: string[];
+        HomeLearning: {
+            session?: components["schemas"]["HomeSession"];
+            session_days: components["schemas"]["HomeSessionDays"];
+            assignment?: components["schemas"]["HomeAssignment"];
+            /** @description A passage whose weak grade no later one has made up for */
+            weak_grade?: components["schemas"]["HomePassage"];
+            /** @description A passage whose latest grade is better than the one before */
+            improvement?: components["schemas"]["HomePassage"];
+            /** @description A passage that went from a weak grade to good or excellent: those two steps */
+            proof?: components["schemas"]["HomePassage"];
+            milestone?: components["schemas"]["HomeMilestone"];
+            revision?: components["schemas"]["HomeRevision"];
+            journey: components["schemas"]["HomeJourney"];
+            /** @description How many of the last attended sessions in a row the caller recited in */
+            steady_sessions?: number;
+        };
+        HomeAssignment: {
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            parts: components["schemas"]["AssignmentPart"][];
+            /** @description A Surah whose recitation these parts complete */
+            completes_surah_id?: number;
+        };
+        HomePassage: {
+            /**
+             * Format: uuid
+             * @description The latest recitation of the passage
+             */
+            recitation_id: string;
+            range: components["schemas"]["RecitedRange"];
+            /** @description The grades of the passage, oldest first */
+            steps: components["schemas"]["HomeGradeStep"][];
+            /** @description The teacher's note on the latest recitation */
+            note?: string;
+        };
+        HomeGradeStep: {
+            grade: components["schemas"]["Grade"];
+            /** Format: date-time */
+            completed_at: string;
+        };
+        /** @description The Surah closest to being fully recited */
+        HomeMilestone: {
+            surah_id: number;
+            ayah_count: number;
+            covered_ayahs: number;
+        };
+        /** @description Memorized Surahs, counted by days since their last revision. Each counts once */
+        HomeRevision: {
+            up_to_7: number;
+            up_to_14: number;
+            up_to_21: number;
+            under_30: number;
+            /** @description 30 days or more: `is_stale` on the Quran map */
+            stale: number;
+        };
+        HomeJourney: {
+            /** @description The recited share of each Juz' in percent. 100 means every Ayah, and 0 none */
+            juz: number[];
+        };
+        HomeCircles: {
+            /** @description True for a teacher of at least one of the circles. Supervisors have no Surahs to assess */
+            can_assess: boolean;
+            session?: components["schemas"]["HomeSession"];
+            session_days: components["schemas"]["HomeSessionDays"];
+            readiness?: components["schemas"]["HomeReadiness"];
+            waiting: components["schemas"]["HomeWaiting"];
+            /** @description Students who have not recited for 14 days or more, longest first */
+            needs_you: components["schemas"]["HomeNeedsYou"][];
+            last_sessions?: components["schemas"]["HomeLastSessions"];
+            good_news?: components["schemas"]["HomeGoodNews"];
+            surah_to_watch?: components["schemas"]["HomeSurahToWatch"];
+        };
+        HomeStudent: {
+            /** Format: uuid */
+            student_id: string;
+            display_name: string;
+        };
+        /** @description Which students of the session's circle have an assignment */
+        HomeReadiness: {
+            student_count: number;
+            without_assignment: components["schemas"]["HomeStudent"][];
+        };
+        /** @description What waits for the caller to answer, over every circle where they are staff */
+        HomeWaiting: {
+            join_requests: components["schemas"]["HomeCircleCount"][];
+            excuses: components["schemas"]["HomeCircleCount"][];
+            assessments: components["schemas"]["HomeAssessment"][];
+        };
+        HomeCircleCount: {
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            count: number;
+            /**
+             * Format: uuid
+             * @description The excuse to open. Present for a single excuse
+             */
+            request_id?: string;
+        };
+        /** @description A fully recited Surah that waits for the teacher's decision */
+        HomeAssessment: {
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            student: components["schemas"]["HomeStudent"];
+            surah_id: number;
+        };
+        HomeNeedsYou: {
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            student: components["schemas"]["HomeStudent"];
+            days_since: number;
+            /** @description True when the days count from their last recitation, false when from joining */
+            has_recited: boolean;
+        };
+        HomeLastSessions: {
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            /** @description Ended sessions, oldest first */
+            sessions: components["schemas"]["HomeSessionTotals"][];
+        };
+        HomeSessionTotals: {
+            /** Format: uuid */
+            session_id: string;
+            attended: number;
+            recited: number;
+            students: number;
+        };
+        /** @description Students who completed the recitation of a Surah in the last 7 days */
+        HomeGoodNews: {
+            student_count: number;
+            students: components["schemas"]["HomeCompletion"][];
+        };
+        HomeCompletion: {
+            /** Format: uuid */
+            circle_id: string;
+            student: components["schemas"]["HomeStudent"];
+            surah_id: number;
+        };
+        HomeSurahToWatch: {
+            /** Format: uuid */
+            circle_id: string;
+            circle_name: string;
+            surah_id: number;
+            weak_grade_count: number;
+            student_count: number;
+        };
+        /** @description For a person without an active circle */
+        HomeStart: {
+            invitations: number;
+            /** @description The caller's own requests that wait for an answer */
+            join_requests: number;
+            journey: components["schemas"]["HomeJourney"];
+        };
+        HomeNews: {
+            /** @description A notification type. The apps show their general text for one they do not know */
+            type: string;
+            source_ref: components["schemas"]["NotificationSourceRef"];
+            /**
+             * Format: uuid
+             * @description The notice to mark as read when the line is opened. Left out for messages
+             */
+            notification_id?: string;
+            /** @description How many unread messages the line stands for, otherwise 1 */
+            count: number;
+            /** Format: uuid */
+            circle_id?: string;
+            /** @description Left out when the person is no longer in the circle, or it is archived */
+            circle_name?: string;
+            /** @description Who wrote. Present for `private_message` */
+            person?: components["schemas"]["HomePerson"];
+            /** @description Present for `grade_posted` while the person may read the recitation */
+            range?: components["schemas"]["RecitedRange"];
+            /** @description Present for `excuse_decided` while the person may read the request */
+            excuse_status?: components["schemas"]["ExcuseStatus"];
+            /**
+             * Format: date-time
+             * @description Present for `excuse_decided` when known
+             */
+            session_starts_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        HomePerson: {
+            /** Format: uuid */
+            user_id: string;
+            display_name: string;
         };
         NotificationTypePreference: {
             /** @enum {string} */
@@ -8059,6 +8314,33 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getMyHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    /** @description Prevent storage of personal data */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Home"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];

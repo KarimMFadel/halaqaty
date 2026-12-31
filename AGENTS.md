@@ -46,6 +46,8 @@ Apply these rules on every feature task:
 6. **Minimize context** — pass task IDs and file paths instead of pasting documents; keep one implementer and one reviewer per coherent batch by default.
 7. **Resolve ambiguity with relevant agent advice** — for material unclear or conflicting points, consult only the relevant roles, present aligned evidence-backed recommendations together for Karim to accept or change, and ask Karim only about unresolved disagreement, missing evidence, product choices, or conflicts with governing decisions. Agent consensus is advisory, never approval; follow the detailed process in the harness.
 
+8. **Attack review without being asked** — review the plan before implementation, the code when it is written, and the whole change once every test passes. Reviewers, score and exceptions: section 4 of the harness.
+
 If instructions conflict, follow the precedence and escalation rules in the harness. Never silently choose between contradictory approved artifacts.
 
 ### Spec-Kit Workflow
@@ -70,6 +72,7 @@ Switch to the appropriate agent based on the task domain:
 |---|---|
 | Backend / Go code | `senior-golang-developer` |
 | Mobile / Flutter code | `senior-flutter-mobile-engineer` |
+| Web app / React code (`frontend/`) | `senior-react-web-engineer` |
 | UX: flows, navigation, IA, accessibility | `ux-designer` |
 | UI: visual design, tokens, components, brand | `ui-designer` |
 | Architecture / system design | `architect` |
@@ -160,6 +163,15 @@ From `.github/copilot-instructions.md` — these are not obvious from filenames:
 - Riverpod for all state management — no `setState` in feature code (only in isolated leaf widgets).
 - `async` functions must handle errors at the call site or bubble them to the nearest error boundary provider.
 - Arabic-first / RTL-aware UI — verify layouts in both directions.
+
+## Mobile and web together (Karim, 2026-12-31)
+
+Every feature or change that users see in `mobile/` is also built in `frontend/`, and every plan covers both.
+
+- `spec.md`, `plan.md` and `tasks.md` name the mobile and the web work, with web tasks and tests of their own. A feature is not Done until both are built.
+- The mobile app decides behaviour and wording; the web layout may differ on wide screens.
+- What a browser cannot do (such as the lock-screen notice), or what Karim leaves out, is written in the spec with the reason.
+- Update the documents that describe the change in the same PR.
 
 ## Session-media provider boundary
 

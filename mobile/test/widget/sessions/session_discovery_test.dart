@@ -195,7 +195,7 @@ void main() {
           ],
         );
         await _revealSessions(tester);
-        expect(find.textContaining('Thursday, December 17, 7:00\u00A0PM'),
+        expect(find.textContaining('Thursday, December 17, 2026, 7:00\u00A0PM'),
             findsOneWidget);
         final tile = find.byKey(const Key('circleSession-session-1'));
         await tester.ensureVisible(tile);

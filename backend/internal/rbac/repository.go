@@ -560,3 +560,23 @@ func scanCircleInvitation(row pgx.Row) (CircleInvitation, error) {
 	)
 	return invitation, err
 }
+
+// ActiveMembership is one active circle of a user, with their role in it.
+type ActiveMembership struct {
+	CircleID   string
+	CircleName string
+	Role       string
+}
+
+// ListActiveMemberships returns the user's active circles by name.
+func (r *Repository) ListActiveMemberships(ctx context.Context, userID string) ([]ActiveMembership, error) {
+	rows, err := r.q.Query(ctx, listActiveMembershipsQuery, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list active memberships: %w", err)
+	}
+	memberships, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ActiveMembership])
+	if err != nil {
+		return nil, fmt.Errorf("read active memberships: %w", err)
+	}
+	return memberships, nil
+}

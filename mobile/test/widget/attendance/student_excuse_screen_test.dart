@@ -50,7 +50,7 @@ void main() {
     final server = FakeExcuseServer();
     await pumpExcuse(tester, server, _screen);
     expect(find.text('حلقة الفجر'), findsOneWidget);
-    expect(find.text('الخميس 24 ديسمبر، 6:00\u00A0ص'), findsOneWidget);
+    expect(find.text('الخميس 24 ديسمبر 2026، 6:00\u00A0ص'), findsOneWidget);
     expect(_canSend(tester), isFalse);
 
     await _sendText(tester, '  عندي امتحان.\n');
@@ -237,9 +237,10 @@ void main() {
     expect(find.text('مقبول'), findsOneWidget);
     expect(find.textContaining('سالم حسن'), findsOneWidget);
     expect(find.textContaining('منى علي'), findsOneWidget);
+    expect(find.textContaining('الأحد 20 ديسمبر 2026، 5:10\u00A0م'),
+        findsNWidgets(2));
     expect(
-        find.textContaining('الأحد 20 ديسمبر، 5:10\u00A0م'), findsNWidgets(2));
-    expect(find.text('أُرسل: السبت 19 ديسمبر، 8:15\u00A0م'), findsOneWidget);
+        find.text('أُرسل: السبت 19 ديسمبر 2026، 8:15\u00A0م'), findsOneWidget);
     expect(find.text('إرسال توضيح جديد'), findsOneWidget);
   });
 

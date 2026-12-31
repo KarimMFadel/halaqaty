@@ -180,6 +180,7 @@ func (h *PresenceHandler) markCircleRead(w http.ResponseWriter, r *http.Request,
 		case errors.Is(err, ErrMessageNotVisible):
 			phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageForbidden, http.StatusNotFound)
 		default:
+			phttp.RecordError(w, err)
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		}
 		return
@@ -206,6 +207,7 @@ func (h *PresenceHandler) markDirectRead(w http.ResponseWriter, r *http.Request,
 			phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 			return
 		}
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -229,6 +231,7 @@ func (h *PresenceHandler) reader(w http.ResponseWriter, r *http.Request) (uuid.U
 	}
 	readerID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return uuid.Nil, false
 	}

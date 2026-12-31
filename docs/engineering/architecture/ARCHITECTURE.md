@@ -209,7 +209,7 @@ sequenceDiagram
 
 > **Source of truth for all event schemas and payloads:** [`docs/contracts/ws_events.md`](../../contracts/ws_events.md)
 
-> **Reconnection:** on reconnect, clients re-fetch state via REST (`GET /api/v1/sessions/{id}/queue`, etc.) rather than relying solely on buffered WebSocket events. The live room retries a dropped connection after 1 s, 2 s, and 4 s with a fresh ticket, then offers Try again (OQ-052); media is not reconnected for a realtime drop.
+> **Reconnection:** on reconnect, clients re-fetch state via REST (`GET /api/v1/sessions/{id}/queue`, etc.) rather than relying solely on buffered WebSocket events. The live room keeps retrying a dropped connection with a fresh ticket, at growing random waits of at most 30 seconds, and offers Try again after three failed attempts (OQ-052, ADR-017). Media is not reconnected for a realtime drop; when media itself is lost, the app joins again with the microphone off.
 
 ### 2.3 Session Media via Provider Boundary (MVP Audio-Only with LiveKit)
 

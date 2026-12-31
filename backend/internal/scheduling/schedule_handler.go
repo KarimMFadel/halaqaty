@@ -640,6 +640,7 @@ func writeScheduleError(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrInvalidException):
 		writeScheduleUnprocessable(w, httpconst.ErrorMessageSchedulePlanInvalid)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

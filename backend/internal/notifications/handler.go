@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/google/uuid"
 )
 
@@ -99,6 +100,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	page, err := h.store.List(r.Context(), principal.UserID, before, limit)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -150,6 +152,7 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -172,6 +175,7 @@ func (h *Handler) MarkAllRead(w http.ResponseWriter, r *http.Request) {
 
 	unread, err := h.store.MarkAllRead(r.Context(), principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -188,7 +192,7 @@ func (h *Handler) emitReadStateHint(r *http.Request, userID string, notification
 		return
 	}
 	if err := h.notifier.NotifyReadState(r.Context(), userID, notificationID, unread); err != nil {
-		slog.WarnContext(r.Context(), "notification read-state hint emission failed", "error", err)
+		slog.WarnContext(r.Context(), "notification read-state hint emission failed", "error", logging.SafeError(err))
 	}
 }
 
@@ -255,6 +259,7 @@ func (h *Handler) GetPreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := store.GetPreferences(r.Context(), principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -316,11 +321,13 @@ func (h *Handler) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
 			writePreferenceInvalid(w)
 			return
 		}
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
 	result, err := store.GetPreferences(r.Context(), principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}

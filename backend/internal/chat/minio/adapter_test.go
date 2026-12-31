@@ -3,7 +3,9 @@ package minio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 	"io"
@@ -341,6 +343,17 @@ func TestAdapter_Put_PreservesPayloadAndSanitizedMetadata(t *testing.T) {
 	put := fake.puts[0]
 	if put.bucket != "halaqaty-chat" || put.object != "chat/server-id" || put.size != 11 || put.body != "voice-bytes" || put.opts.ContentType != "audio/ogg" || len(put.opts.UserMetadata) != 0 {
 		t.Fatalf("put=%+v", put)
+	}
+}
+
+func TestAdapter_Put_FailureLogsTheStorageCodeOnly(t *testing.T) {
+	refused := minio.ErrorResponse{Code: "AccessDenied", Message: "no access to chat/ahmed.jpg", Key: "chat/ahmed.jpg"}
+	err := newTestAdapter(&fakeObjectClient{putErr: refused}).Put(context.Background(), chat.ObjectPutInput{ObjectKey: "chat/ahmed.jpg", Body: strings.NewReader("x")})
+	if !errors.Is(err, refused) {
+		t.Fatalf("error = %v, want the storage error kept", err)
+	}
+	if got := logging.SafeError(fmt.Errorf("store upload: %w", err)); got != "store upload [storage AccessDenied]" {
+		t.Errorf("logged cause = %q", got)
 	}
 }
 

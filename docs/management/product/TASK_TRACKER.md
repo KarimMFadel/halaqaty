@@ -157,6 +157,7 @@ Everything that still needs a person, a real phone or a real browser, in one pla
 | Terms of use, blocking a person, taking over a circle, and Start appearing only at the start time | F-001, F-004, F-006 | Yes |
 | Schedules in English, and a person timing the creation of one | F-006 T067 | Yes, not needed for the trial |
 | A session of 10 to 15 minutes with chat, a removed member, and Wi-Fi switched to mobile data | Release gaps, step 6 | Needs the server and the signed app |
+| In a session, turn the network off for over a minute and on again: the room returns by itself with the microphone off; repeat with the phone locked, where it returns after unlocking | F-005 OQ-052 | Yes |
 | Reminders at 1 hour, 30, 15 and 5 minutes, with the app open, in the background and closed | F-006 T066, F-008 | Needs the server |
 
 ### On the web app (F-023)
@@ -190,7 +191,7 @@ The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-2
 | An "update the app" page, and unknown values that do not break an old app | App and server | Before launch |
 | Home's next session looks only at the month last opened in Calendar | App | Before launch |
 | Creating a circle, starting an unplanned session or sending a direct message can happen twice; a failed reply loses what it replied to | App and server | Before launch |
-| A live room that keeps trying to reconnect | App | Before launch |
+| A live room that keeps trying to reconnect: done in the mobile app (OQ-052). The web app still waits for a tap when the audio is lost or reading the room fails, and its retries have no random part | Web app | Before launch |
 | Copies of chat files and of the audit log, and a job that deletes old rows | Server | Before launch |
 | `GET /circles/{id}/sessions` ignores `status` and `limit`, against the contract | Server | Not urgent |
 | Other students get no live event when a turn is graded, and nobody gets one for a role change or a pin | Server | Not urgent |

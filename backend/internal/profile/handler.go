@@ -34,6 +34,7 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	profile, err := h.service.GetMe(r.Context(), principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -69,6 +70,7 @@ func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeBelowMinimumAge, httpconst.ErrorMessageBelowMinimumAge, http.StatusUnprocessableEntity)
 			return
 		}
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}

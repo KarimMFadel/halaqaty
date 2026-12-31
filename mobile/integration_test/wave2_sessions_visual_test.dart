@@ -24,6 +24,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels
 import '../test/helpers/assignment_room.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/helpers/fake_room_chat.dart';
+import '../test/helpers/fake_session_room.dart' show FakeRoomApi;
 import '../test/helpers/session_summary_app.dart';
 import '../test/widget/progress/progress_test_app.dart';
 
@@ -699,7 +700,7 @@ class _VisualSessionApi extends SessionApiClient {
   Future<SessionConnection> _connect() {
     if (hangJoin) return Completer<SessionConnection>().future;
     if (terminal) {
-      return Future.error(StateError('session access ended: 403'));
+      return Future.error(FakeRoomApi.forbidden());
     }
     return Future.value(SessionConnection(
       session: const SessionModel(
@@ -783,6 +784,9 @@ class _VisualMedia implements MediaSession {
 
   @override
   bool get wasRemoved => false;
+
+  @override
+  bool get isOnOtherDevice => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

@@ -266,7 +266,7 @@ Fix: the server's limit a little above the request limit, and a longer one for u
 
 ## 5. One server
 
-**What a restart loses:** live connections, connection tickets, and limit counters. Nothing saved is lost. Chat and notices reconnect by themselves. The live room tries again after 1, 2 and 4 seconds and then waits for a tap, so after an outage of 10 seconds all 50 test people had to tap (*measured* by the load session). Fix before launch: keep trying, with a small random delay so that phones do not all return in the same second. S.
+**What a restart loses:** live connections, connection tickets, and limit counters. Nothing saved is lost. Chat and notices reconnect by themselves. The live room tries again after 1, 2 and 4 seconds and then waits for a tap, so after an outage of 10 seconds all 50 test people had to tap (*measured* by the load session). Fix before launch: keep trying, with a small random delay so that phones do not all return in the same second. S. **Done on 2026-12-31** in the mobile app: it keeps trying with waits of at most 30 seconds and a random part (OQ-052).
 
 **What stops us running two copies:** tickets, limits, and the list of connected phones live in one process. An event picked up by one copy would reach only the phones connected to that copy. ADR-037 says "one copy" but does not mention this last point; it should. Sending each phone always to the same copy does not solve it.
 
@@ -361,7 +361,7 @@ Done items are marked. Each line can be its own small change.
 11. Update page, unknown values, and the rule for old apps (10).
 12. Home's own next session (the rest of 9).
 13. Repeat-safe circle, session and direct message; replies kept (11).
-14. "Read up to here" (2, **done**), time limits (13), a separate limit for LiveKit's calls, and a live room that keeps trying to reconnect (section 5).
+14. "Read up to here" (2, **done**), time limits (13), a separate limit for LiveKit's calls, and a live room that keeps trying to reconnect (section 5; **done** in the mobile app).
 15. Copies of chat files and the audit log; guide edits marked "launch".
 16. Cleaning job (12).
 17. The shared step in the app's HTTP client, feature by feature.

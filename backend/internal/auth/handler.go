@@ -166,6 +166,7 @@ func writeAccountClosureError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrAccountIneligible):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountDeletionBlocked, http.StatusConflict)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	}
 }
@@ -252,6 +253,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageEmailAlreadyRegistered, http.StatusConflict)
 			return
 		}
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -289,6 +291,7 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	response, err := h.service.SignIn(r.Context(), principal, deviceName, false)
 	if err != nil {
 		if !writeClosedAccountAnswer(w, err) {
+			phttp.RecordError(w, err)
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		}
 		return
@@ -327,6 +330,7 @@ func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrNotPendingDeletion):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountNotPendingDeletion, http.StatusConflict)
 	case !writeClosedAccountAnswer(w, err):
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	}
 }
@@ -365,6 +369,7 @@ func (h *Handler) DeleteClosedAccount(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrAccountDeleted):
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	}
 }
@@ -460,6 +465,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.Logout(r.Context(), principal.UserID, sessionID); err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -520,10 +526,12 @@ func (h *Handler) mutateFcmToken(w http.ResponseWriter, r *http.Request, registe
 				phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 				return
 			}
+			phttp.RecordError(w, err)
 			phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 			return
 		}
 	} else if err := h.tokens.DeleteDeviceToken(r.Context(), principal.UserID, req.Token); err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 		return
 	}

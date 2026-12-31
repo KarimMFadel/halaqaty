@@ -465,6 +465,7 @@ func (h *Handler) GradeEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	if replay {
 		if receipt == nil || receipt.ResourceID == nil {
+			phttp.RecordError(w, errReceiptWithoutResource)
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 			return
 		}
@@ -675,6 +676,7 @@ func optOutResultResponse(ctx context.Context, repo *Repository, result OptOutRe
 
 func (h *Handler) replayState(w http.ResponseWriter, r *http.Request, receipt *CommandReceipt, actorID string) {
 	if receipt == nil || receipt.ResourceID == nil {
+		phttp.RecordError(w, errReceiptWithoutResource)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -882,6 +884,10 @@ func validateRange(w http.ResponseWriter, quranRange QuranRange, field string) b
 	return true
 }
 
+// errReceiptWithoutResource is a replayed command whose stored receipt names no
+// resource to answer with.
+var errReceiptWithoutResource = errors.New("command receipt has no resource")
+
 // validateNoRecitedRange refuses a recited range outside turn completion.
 func validateNoRecitedRange(w http.ResponseWriter, req entryStatusRequest) bool {
 	if req.RecitedRange != nil {
@@ -932,6 +938,7 @@ func writeQueueError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorCodeNotFound, http.StatusNotFound)
 		return
 	}
+	phttp.RecordError(w, err)
 	phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 }
 

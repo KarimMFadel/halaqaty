@@ -61,6 +61,7 @@ func (h *MediaHandler) RenewMessageMediaURL(w http.ResponseWriter, r *http.Reque
 	}
 	viewerID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -93,6 +94,7 @@ func writeMediaRenewalError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrMessageNotVisible), errors.Is(err, ErrDMNotEligible):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

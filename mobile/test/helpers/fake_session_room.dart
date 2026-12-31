@@ -15,8 +15,8 @@ import 'fake_session_media.dart';
 
 const roomSessionId = 'session-1';
 
-/// Waits through the automatic reconnects of the realtime connection, 1s,
-/// 2s and 4s (OQ-052), until the room offers "Try again".
+/// Waits through the quick automatic reconnects (OQ-052), until the room
+/// offers "Try again" beside the reconnects that go on.
 Future<void> outlastRealtimeRetries(WidgetTester tester) async {
   for (var second = 0; second < 8; second++) {
     await tester.pump(const Duration(seconds: 1));
@@ -37,6 +37,7 @@ SessionRoomController fakeRoomController({
   MicrophoneDisclosure? disclosure,
   AudioInterruptions? interruptions,
   bool Function()? isAppHidden,
+  double Function()? random,
 }) =>
     SessionRoomController(
       api,
@@ -52,6 +53,8 @@ SessionRoomController fakeRoomController({
       liveRoomService: service,
       interruptions: interruptions,
       isAppHidden: isAppHidden ?? () => false,
+      // No random part, so that tests know when each attempt runs.
+      random: random ?? () => 0,
     );
 
 SpeakRequestedEvent speakRequest(String eventId,
@@ -70,6 +73,9 @@ class FakeRoomApi extends SessionApiClient {
 
   /// Thrown by every participants read while set.
   Object? participantsError;
+
+  /// Holds the participants reads made while set.
+  Completer<void>? participantsGate;
 
   /// The media connections later joins return, in order; the default one
   /// once these run out.
@@ -139,20 +145,16 @@ class FakeRoomApi extends SessionApiClient {
   }
 
   /// A refusal, as the server sends to someone who no longer manages.
-  static DioException forbidden() {
-    final options = RequestOptions();
-    return DioException.badResponse(
-        statusCode: 403,
-        requestOptions: options,
-        response: Response(requestOptions: options, statusCode: 403));
-  }
+  static DioException forbidden() => refusal(403);
 
-  static DioException conflict() {
+  static DioException conflict() => refusal(409);
+
+  static DioException refusal(int status) {
     final options = RequestOptions();
     return DioException.badResponse(
-        statusCode: 409,
+        statusCode: status,
         requestOptions: options,
-        response: Response(requestOptions: options, statusCode: 409));
+        response: Response(requestOptions: options, statusCode: status));
   }
 
   /// Starts are answered as joins.
@@ -199,6 +201,7 @@ class FakeRoomApi extends SessionApiClient {
     required String liveSessionId,
   }) async {
     participantReads++;
+    await participantsGate?.future;
     final error = participantsError;
     if (error != null) throw error;
     return participantsList;

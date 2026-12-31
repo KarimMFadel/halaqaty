@@ -148,7 +148,7 @@ func TestPrivateText_StaysOutOfLogsNotificationsPushesAndErrors(t *testing.T) {
 	for place, traces := range map[string][]string{
 		"pushes":      {"session_started", "session_ended", "grade_posted", "excuse_requested", "excuse_decided"},
 		"live events": {"session.speak_requested", "session.ended"},
-		"logs":        {logging.ActionQueueGradeCorrection, "excuse request failed", "progress request failed"},
+		"logs":        {logging.ActionQueueGradeCorrection, "excuse_requests_check", "surah_assessments_check"},
 	} {
 		for _, trace := range traces {
 			if !strings.Contains(places[place], trace) {

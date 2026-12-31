@@ -13,6 +13,7 @@ import (
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
 // MediaWebhookEventType is the provider-neutral type of a verified media event.
@@ -316,7 +317,7 @@ func (h *Handler) HandleMediaWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.service != nil {
 		if err := h.service.ApplyMediaEvent(r.Context(), event); err != nil {
-			slog.ErrorContext(r.Context(), "media webhook not applied", "event_type", event.Type, "error", err)
+			slog.ErrorContext(r.Context(), "media webhook not applied", "event_type", event.Type, "error", logging.SafeError(err))
 			writeSessionError(w, err)
 			return
 		}
@@ -374,6 +375,9 @@ func optionalString(value string) any {
 
 func writeSessionError(w http.ResponseWriter, err error) {
 	code, status := sessionHTTPError(err)
+	if status >= http.StatusInternalServerError {
+		phttp.RecordError(w, err)
+	}
 	phttp.WriteError(w, code, code, status)
 }
 

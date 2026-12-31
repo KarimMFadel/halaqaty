@@ -22,4 +22,8 @@ abstract interface class MediaSession {
 
   /// Whether the last connection ended because this person was removed.
   bool get wasRemoved;
+
+  /// Whether the last connection ended because this person entered the session
+  /// on another device. Coming back by itself would end that one in turn.
+  bool get isOnOtherDevice;
 }

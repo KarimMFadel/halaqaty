@@ -327,11 +327,13 @@ void main() {
     unawaited(controller.retry());
 
     await tester.pump(const Duration(seconds: 30));
-    expect(controller.state.status, SessionRoomStatus.error);
+    expect(controller.state.status, SessionRoomStatus.loading);
     expect(controller.state.recovery, SessionRoomRecovery.retryable);
     expect(controller.state.isAudioLive, isTrue);
     expect(controller.isMicrophoneActive, isFalse);
     expect(media.disconnects, 0);
+    unawaited(controller.leave());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('a slow queue does not stop a room already entered',
@@ -422,6 +424,9 @@ class FakeMediaSession implements MediaSession {
 
   @override
   bool get wasRemoved => false;
+
+  @override
+  bool get isOnOtherDevice => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

@@ -15,6 +15,27 @@
 > "after a short credential runs out, Retry connects with a new one". This
 > replaces "refreshed through authenticated start/join" under Decision.
 
+> **Amended 2026-12-31 (OQ-052, approved by Karim):** the app no longer stops
+> after three attempts. Someone who was in the room is brought back
+> automatically, with waits of 1, 2, 4, 8, 16, then 20 seconds plus up to half
+> at random, so at most 30 seconds apart. While audio is live, an attempt
+> reads the participants and queue and opens a new realtime connection. When
+> audio is lost, it repeats the authenticated join, with the microphone off and
+> only while the app is on screen: Android refuses the lasting notification
+> to a hidden app (FR-017a), so on a locked phone the join waits until the app
+> is shown. It stops on leaving, removal, sign-out, the session's end, or
+> `401`, `403` or `404`. It also stops when LiveKit reports an entry on another
+> device (`duplicateIdentity`), because each device would end the other in
+> turn. A device that was offline then gets no such report: when it returns
+> with the app on screen, it takes the session over once. The waits start
+> short again only after a connection worked for 10 seconds. If the server does not count
+> the person as present, the app keeps waiting, because the server would refuse
+> their session topic; the server restores them once it sees their audio.
+> This replaces "stops automatic retries" and, for someone already inside, "never
+> performs an unbounded REST retry loop" under Decision. A first entry that
+> fails still waits for Retry. Test:
+> `mobile/test/features/sessions/application/session_room_reconnect_test.dart`.
+
 ## Context
 
 F-005 crosses a PostgreSQL lifecycle transaction with LiveKit room creation,

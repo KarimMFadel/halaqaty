@@ -48,11 +48,16 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
     this._api,
     this._credentials, {
     required this.circleId,
-  }) : super(const CircleSessionsState());
+    Future<void> Function()? logout,
+  })  : _logout = logout ?? _noop,
+        super(const CircleSessionsState());
+
+  static Future<void> _noop() async {}
 
   final SessionApiClient _api;
   final Future<({String token, String sessionId})> Function() _credentials;
   final String circleId;
+  final Future<void> Function() _logout;
   final _retryKey = RetryKey(newChatIdempotencyKey);
 
   Future<void> load() async {
@@ -71,6 +76,8 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
         clearFailure: true,
       );
     } catch (error) {
+      if (_isSignInEnded(error)) await _logout();
+      if (!mounted) return;
       state = state.copyWith(
         status: CircleSessionsStatus.error,
         failure: _classify(error),
@@ -95,6 +102,8 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
       );
       return created;
     } catch (error) {
+      if (_isSignInEnded(error)) await _logout();
+      if (!mounted) return null;
       // Keep the previous list status: the section reports the create failure
       // via snackbar, so flipping to the load-error copy would be misleading.
       state = state.copyWith(
@@ -126,6 +135,11 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
     _retryKey.answered();
     return created;
   }
+
+  /// The server no longer knows this sign-in, for example because app staff
+  /// closed the account.
+  static bool _isSignInEnded(Object error) =>
+      error is DioException && error.response?.statusCode == 401;
 
   static CircleSessionsFailure _classify(Object error) {
     if (error is DioException) {
@@ -160,5 +174,6 @@ final circleSessionsControllerProvider = StateNotifierProvider.family<
       return (token: token, sessionId: sessionId);
     },
     circleId: circleId,
+    logout: () => ref.read(authControllerProvider.notifier).logout(),
   );
 });

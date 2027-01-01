@@ -199,7 +199,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (mounted) await _reload();
   }
 
-  /// Starts a recurring occurrence, then enters its room as its manager
+  /// Starts a planned session, then enters its room as its manager
   /// (FR-007, US2 scenario 3).
   Future<void> _startOccurrence(CalendarItem item) async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -293,7 +293,7 @@ class _CalendarItemCard extends StatelessWidget {
   /// Reloads the month after staff edit or cancel a one-off session.
   final VoidCallback onChanged;
 
-  /// Staff may start this recurring occurrence now.
+  /// Staff may start this planned session now.
   final bool canStart;
   final bool isStarting;
 
@@ -341,12 +341,14 @@ class _CalendarItemCard extends StatelessWidget {
               labels: labels,
               onOpen: onOpenExcuse,
             )
-          : OneOffActions.applies(item)
-              ? OneOffActions(item: item, rtl: rtl, onChanged: onChanged)
-              : canStart
-                  ? Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: FilledButton.icon(
+          : canStart || OneOffActions.applies(item)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (OneOffActions.applies(item))
+                      OneOffActions(item: item, rtl: rtl, onChanged: onChanged),
+                    if (canStart)
+                      FilledButton.icon(
                         key: Key('calendarStart-${item.occurrenceKey}'),
                         onPressed: onStart,
                         icon: isStarting
@@ -358,8 +360,9 @@ class _CalendarItemCard extends StatelessWidget {
                         label:
                             Text(rtl ? SessionUiLabels.start : 'Start session'),
                       ),
-                    )
-                  : null,
+                  ],
+                )
+              : null,
       onTap: onOpen,
     );
   }

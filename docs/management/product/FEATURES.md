@@ -54,7 +54,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-008](#f-008-notification-system) | Notification System | P1 | 🟢 Done (local scope) | 2 | Backend |
 | [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed, after the trial | 4 | Mobile |
 | [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | — | 🔴 Merged into F-007 and F-011 | — | — |
-| [F-011](#f-011-reports--statistics) | Session Summary & Follow-up Report | P1 | 🟠 In Progress (first part) | 3 | Full Stack |
+| [F-011](#f-011-reports--statistics) | Session Summary & Follow-up Report | P1 | 🟢 Done (first part) | 3 | Full Stack |
 | [F-012](#f-012-multi-language-support) | More Languages | P3 | 🔵 Proposed, when asked for | 4 | Mobile |
 | [F-013](#f-013-ai-tajweed-assessment) | AI Tajweed Assessment | — | 🔴 Rejected | — | — |
 | [F-014](#f-014-ai-memorization-planner) | Memorization Plan (no AI) | P2 | 🔵 Proposed, after the trial | 4 | Full Stack |
@@ -80,9 +80,9 @@ teacher says after the [closed trial](TASK_TRACKER.md#release-gaps).
 
 | Order | Work | Where it lives | Before the trial? |
 |---|---|---|---|
-| 1 | Password reset by email | Built in F-001 (OQ-079, T162); one try on a phone is left (T163) | Yes |
-| 2 | Next assignment for each student | Built in [F-021](#f-021-next-assignment); a try on two phones is left | Yes |
-| 3 | Follow-up report the teacher shares | Built in [F-011](#f-011-reports--statistics), first part; sharing it from a phone is left (T027) | The trial does not wait for it |
+| 1 | Password reset by email | Built in F-001 (OQ-079, T162) and tried on phones (T163) | Yes |
+| 2 | Next assignment for each student | Built in [F-021](#f-021-next-assignment); its main path was tried on two phones | Yes |
+| 3 | Follow-up report the teacher shares | Built in [F-011](#f-011-reports--statistics), first part, and shared from a phone (T027) | The trial does not wait for it |
 | 4 | Children under 13 | A study only, no feature number yet ([after the first version](AFTER_PILOT.md)) | No |
 
 ### Built, tested on phones, ready to release
@@ -95,24 +95,28 @@ F-001 and F-020 were brought up to date on 2027-01-01 from the task files. The t
 
 The phone column covers automated journeys on two Android phones (33 of 34 test files, in Arabic,
 at `5fb7f31`) and Karim's own session with a teacher and a student. PRs 72, 78, 80, 82 and 83 merged
-later, so what they added was not tried on a phone.
+later, so what they added was not tried in that run.
 
-| Feature | Built and merged | Tested on real phones (Android, 2026-12-23) | Left |
+On 2027-01-01 Karim and a script tried more on the same two phones, marked "2027-01-01" below. The
+[results](../../engineering/development/phone-tests-2027-01-01/README.md) say what passed, by whom, and what is left. PRs 152,
+153, 154 and 156 merged after that build and were not tried on a phone.
+
+| Feature | Built and merged | Tested on real phones (Android, 2026-12-23 unless dated) | Left |
 |---|---|---|---|
-| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T090, T136–T140, T153–T155, T163, T165, T175, T176, T178 |
+| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. 2027-01-01: the terms of use, taking over a circle, and the restore screen after a password reset | T090, T136–T140, T153–T155, T165, T175, T176, T178 |
 | F-002 | Yes | Joining, members, invitations, transfer | Nothing |
 | F-003 | Yes | One graded turn by a teacher and a student; queue screens | Nothing. Two teachers finishing a round together was accepted without a test |
-| F-004 | Yes | Group, direct and media chat, and live messages more than two minutes after opening the room. Not tried: report and block | Nothing |
-| F-005 | Yes | Speaking, muting, a dropped connection, a declined call | Reconnecting after a sudden network change needs a check ([release gaps](TASK_TRACKER.md#release-gaps), step 1) |
-| F-006 | Yes | Schedules, calendar and attendance, in Arabic. Not tried: Start appearing only from the start time | T066 (reminders on a phone), T067 (English run and a timed run) |
+| F-004 | Yes | Group, direct and media chat, and live messages more than two minutes after opening the room. 2027-01-01: reporting and blocking | Nothing |
+| F-005 | Yes | Speaking, muting, a dropped connection, a declined call. 2027-01-01: returning by itself after more than a minute without a connection | Returning after the unlock when the phone was locked, and Wi-Fi switched to mobile data ([release gaps](TASK_TRACKER.md#release-gaps), step 6) |
+| F-006 | Yes | Schedules, calendar and attendance, in Arabic. 2027-01-01: Start appearing at the start time, schedules in English, and a weekly schedule created by hand in 60 seconds | T066 (reminders on a phone), T067 (a one-off session timed by hand, and English with two circles and as a supervisor) |
 | F-007 | Yes | In part; the rest was accepted by Karim without a test | Run migration `000026` before the backend at the first deployment |
 | F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
-| F-011 | First part | Nothing yet | Sharing to WhatsApp from a phone (T027) |
+| F-011 | First part | 2027-01-01: shared to WhatsApp in Arabic and English, and read there | Nothing for the first part |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes | The teacher's and student's room, in Arabic | Karim's look at the pictures (T045), the lock-screen notification on phones (T067) |
-| F-021 | Yes | Nothing yet; tried on the emulator | A try on two phones |
-| F-022 | Built; merge approved by Karim on 2026-12-24 | Nothing yet | A try on a phone, `CLOSED_EMAIL_KEY` and the first app staff account on the server, and a support email address |
+| F-020 | Yes | The teacher's and student's room, in Arabic. 2027-01-01: opening the microphone from the lock screen, and about 9 minutes locked with it open | Karim's look at the pictures (T045), and the rest of the lock-screen steps (T067) |
+| F-021 | Yes | 2027-01-01: the main path, in Arabic, by a teacher and a student | The smaller paths and English on a phone; see the [results](../../engineering/development/phone-tests-2027-01-01/README.md#not-tested-and-why) |
+| F-022 | Built; merge approved by Karim on 2026-12-24 | 2027-01-01: reports, a warning, closing, the closed person's page, and reversal, in Arabic | `CLOSED_EMAIL_KEY` and the first app staff account on the server, and a support email address |
 | F-023 | Yes, not published | Not in a phone's browser; tried in desktop Chrome with a simulated microphone | The [web tests](TASK_TRACKER.md#on-the-web-app-f-023), and the publishing steps in F-023 below |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
@@ -508,8 +512,9 @@ Step 5: Media Routing
 Owns circle recurring schedules, one-off planned sessions, each member's combined local-time calendar, and durable attendance classification/correction. Active teachers and supervisors may schedule and cancel unstarted planned occurrences and correct attendance, but never their own. Planned duration is 1–44,640 minutes (31 days), with no start-date or time-of-day scheduling cap. Attendance uses F-005 presence facts as evidence; joining a live session alone does not decide attendance. Push reminder delivery is owned by F-008. The approved F-006 product scope is recorded in [ADR-025](../../engineering/architecture/adr/ADR-025-schedule-policy-and-session-lifecycle-boundary.md) and [ADR-026](../../engineering/architecture/adr/ADR-026-schedule-occurrence-and-attendance-persistence.md).
 
 **Status — 🟢 Done (built; Karim's closure of 2026-09-30):** T063 was completed on
-2026-12-23. Open: reminders arriving on a real phone (T066, SC-009), and an English run and a run
-timed by a person (T067). They are not reported as passed.
+2026-12-23. On 2027-01-01 schedules passed in English on a phone, and a person created a weekly one in
+60 seconds. Open: reminders arriving on a real phone (T066, SC-009), and the rest of T067: a one-off
+session timed by hand, and English with two circles and as a supervisor. They are not reported as passed.
 
 **Gap-batch closure — 2026-09-27:** Karim marked the `019-gap-completion` shared batch done after its integration into `main` (`5231a49`, PR #23; branch-tip file contents match). F-006 continues in `006-schedule-calendar-attendance` using its existing Spec-Kit directory. This closes the shared branch batch, not the outstanding F-006/F-008 delivery criteria; F-019 remains Done.
 
@@ -757,13 +762,13 @@ F-007 already built the student's progress screens and the teacher's circle prog
 
 ### F-011: Reports & Statistics
 
-**Priority:** P1 | **Status:** 🟠 In Progress (first part, approved by Karim, 2026-12-23) | **Phase:** 3
+**Priority:** P1 | **Status:** 🟢 Done (first part, approved by Karim, 2026-12-23) | **Phase:** 3
 
 #### Description
 
 Give staff a summary when a session ends, and a report about one student that they share from their own phone, for example with a parent on WhatsApp. The report is a read-only picture with sections. The application sends nothing by itself and stores no parent contact.
 
-**Specification:** [`specs/011-follow-up-message/`](../../../specs/011-follow-up-message/spec.md), with the approved look in the [sample](../../engineering/design/follow-up-message-sample.html). The independent review is done (T028). It is In Progress until the check on a real phone passes (T027).
+**Specification:** [`specs/011-follow-up-message/`](../../../specs/011-follow-up-message/spec.md), with the approved look in the [sample](../../engineering/design/follow-up-message-sample.html). The independent review is done (T028). Karim shared it to WhatsApp from an Android phone in both languages on 2027-01-01 (T027).
 
 #### Acceptance Criteria
 
@@ -983,7 +988,8 @@ The live session becomes a full-screen room without the main bar, with one next 
 Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
 Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
 On 2026-12-24 a voice was heard from a locked Galaxy J7. The same day Karim approved a lock-screen notification that
-shows the person's turn and opens or closes the microphone after the unlock; its phone checks are open (T067).
+shows the person's turn and opens or closes the microphone after the unlock. On 2027-01-01 opening from it passed on both phones; closing from it and the smaller
+steps are open (T067).
 
 ---
 
@@ -1013,9 +1019,9 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 **Specification:** [approved 2026-12-24](../../../specs/021-next-assignment/spec.md), with a [plan](../../../specs/021-next-assignment/plan.md) and [tasks](../../../specs/021-next-assignment/tasks.md). Storage: [ADR-044](../../engineering/architecture/adr/ADR-044-next-assignment-storage.md).
 
-**Built in the first part:** staff set, change, and clear the assignment on the student's progress page and are offered what is left of a part; the student sees it in My progress and under the grade. It was tried on the emulator on 2026-12-24, not on a real phone.
+**Built in the first part:** staff set, change, and clear the assignment on the student's progress page and are offered what is left of a part; the student sees it in My progress and under the grade. It was tried on the emulator on 2026-12-24.
 
-**Built in the second part, the live room:** the student's turn starts from the matching part, or from what is left of it; the student sees their own; a round without grades asks to confirm the range when there is a matching part; the step that sets the next assignment opens right after the turn; and revision rounds are named near and far revision. It was tried on the emulator on 2026-12-24, not on a real phone.
+**Built in the second part, the live room:** the student's turn starts from the matching part, or from what is left of it; the student sees their own; a round without grades asks to confirm the range when there is a matching part; the step that sets the next assignment opens right after the turn; and revision rounds are named near and far revision. It was tried on the emulator on 2026-12-24, and its main path on two phones on 2027-01-01 ([results](../../engineering/development/phone-tests-2027-01-01/README.md)).
 
 ---
 
@@ -1025,7 +1031,7 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 App staff review reports inside the application and decide: dismiss, warn the person, or close the account. Every decision is stored with its reason and can be reversed. A closed account stays closed. The rules are in OQ-080 of the [decision register](MVP_DECISION_REGISTER.md); the behaviour is in the [specification](../../../specs/022-account-moderation/spec.md).
 
-**Status — 🟠 In Progress:** Built on 2026-12-24; Karim approved the merge the same day. Not tried on a phone yet.
+**Status — 🟠 In Progress:** Built on 2026-12-24; Karim approved the merge the same day. Tried on two phones in Arabic on 2027-01-01 ([results](../../engineering/development/phone-tests-2027-01-01/README.md)). It still needs its server key, the first app staff account and a support email address.
 
 ---
 

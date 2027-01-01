@@ -24,7 +24,7 @@ The implemented handlers use the canonical `docs/contracts/openapi.yaml` surface
 - Phones: Samsung A52 (Android 14) and Samsung J7 Pro (Android 9) over USB, one integration file at a time, against a disposable local stack (PostgreSQL, LiveKit, MinIO, API) reached through `adb reverse`; Firebase accounts were disposable and synthetic.
 - Commit `5fb7f31` (main with PR 70 and PR 71, plus test-only updates): 33 of 34 integration files passed on each phone. `livekit_media_session_test` skips itself on Android by design and runs on Linux.
 - Same commit: `flutter test test` 1,961 passed; `flutter analyze` no issues; `dart format --set-exit-if-changed lib test integration_test test_driver` 373 files, 0 changed. (`dart format .` stops on a long Gradle path under `build/`, so the source folders are named.)
-- T067: `schedule_management_flow_test` (teacher, backup supervisor, student), `schedule_calendar_flow_test` and `attendance_flow_test` pass on both phones in Arabic. Automated run times on the A52, fixture setup included: 8 s, 6 s + 2 s, 7 s. Not yet done: English LTR and timing a person.
+- T067: `schedule_management_flow_test` (teacher, backup supervisor, student), `schedule_calendar_flow_test` and `attendance_flow_test` pass on both phones in Arabic. Automated run times on the A52, fixture setup included: 8 s, 6 s + 2 s, 7 s. Not yet done: English LTR and timing a person. Both were done in part on 2027-01-01: see `docs/engineering/development/phone-tests-2027-01-01/README.md`.
 
 ## Post-review correction wave — 2026-09-29 to 2026-09-30
 

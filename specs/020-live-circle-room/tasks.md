@@ -124,7 +124,7 @@ FR-017a and FR-008 as amended on 2026-12-24; plan, "Design: the lock-screen noti
 - [X] T064 [P] Documents: journey, decision register, features, SP-013, test scenarios, tracker, with their Arabic copies
 - [X] T065 All local gates for the change, and the checks an emulator can do; record what was skipped
 - [X] T066 Attack review by people who did not write the code, 90% or more; fix the findings
-- [ ] T067 Phone checks of the notification in `quickstart.md`. Needs phones; open until then
+- [ ] T067 Phone checks of the notification in `quickstart.md`. In part on 2027-01-01, on a J7 (Android 9) and an A52 (Android 14): showing, opening, a cancelled unlock, a changed turn and about 9 minutes locked with the microphone open passed. Open: closing from it, swiping it away, and steps 6, 7, 9, 10 and 11 (`docs/engineering/development/phone-tests-2027-01-01/README.md`)
 
 ## Coverage
 

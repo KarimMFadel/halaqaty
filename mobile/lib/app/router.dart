@@ -176,7 +176,7 @@ GoRouter buildHalaqatyRouter(
               progressRoute(homeProgressPath),
             ],
           ),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: circlesNavigatorKey, routes: [
             GoRoute(
               path: '/circles',
               builder: (context, state) {

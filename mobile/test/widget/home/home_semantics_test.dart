@@ -105,6 +105,32 @@ void main() {
     });
   }
 
+  testWidgets('loading is a part of its own, and is announced', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final server = HomeServer(null)..hold();
+    await tester.pumpWidget(HomeTestApp(server, rtl: false).widget());
+    await tester.pump(const Duration(milliseconds: 300));
+    final loading = tester.getSemantics(homeKey('homeLoading'));
+    expect(loading.label, 'Loading');
+    expect(loading.flagsCollection.isLiveRegion, isTrue);
+    server.release();
+    await tester.pumpAndSettle();
+    semantics.dispose();
+  });
+
+  testWidgets('a screen reader announces that Home may be out of date',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final server = await showHome(tester, 'student-normal', app: englishHome);
+    server.answer = null;
+    await tester.fling(homeKey('homeSession'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    final outdated = tester.getSemantics(homeKey('homeOutdated'));
+    expect(outdated.label, 'This may be out of date');
+    expect(outdated.flagsCollection.isLiveRegion, isTrue);
+    semantics.dispose();
+  });
+
   testWidgets('the switch says which side is open and that the other is live',
       (tester) async {
     final semantics = tester.ensureSemantics();

@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
+/// How long Home waits for the remembered side.
+const _patience = Duration(seconds: 2);
+
 enum HomeSide { learning, circles }
 
 /// The side of Home that a person with both roles chose last on this device,
@@ -13,11 +16,14 @@ class HomeSideController extends StateNotifier<HomeSide?> {
   HomeSideController(this._storage, {required String? userId})
       : _userId = userId,
         super(userId == null ? HomeSide.circles : null) {
+    if (userId == null) return;
+    _waiting = Timer(_patience, () => state ??= HomeSide.circles);
     unawaited(_restore());
   }
 
   final FlutterSecureStorage _storage;
   final String? _userId;
+  Timer? _waiting;
 
   String get _key => 'halaqaty_home_side_$_userId';
 
@@ -27,14 +33,21 @@ class HomeSideController extends StateNotifier<HomeSide?> {
   }
 
   Future<void> _restore() async {
-    if (_userId == null) return;
     HomeSide? side;
     try {
       side = HomeSide.values.asNameMap()[await _storage.read(key: _key)];
     } catch (_) {
       // Without the remembered value the first side shows.
     }
+    _waiting?.cancel();
+    // An answer after the wait must not move the page under a finger.
     if (mounted && state == null) state = side ?? HomeSide.circles;
+  }
+
+  @override
+  void dispose() {
+    _waiting?.cancel();
+    super.dispose();
   }
 
   Future<void> _remember(HomeSide side) async {

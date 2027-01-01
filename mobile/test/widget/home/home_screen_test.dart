@@ -539,6 +539,44 @@ void main() {
           contains("21 Ayahs recited of Al-Maarij"));
     });
 
+    testWidgets('a Surah half recited says what is left', (tester) async {
+      await showHome(tester, 'student-normal',
+          app: englishHome,
+          change: (answer) =>
+              homePart(answer, 'learning', 'milestone')['covered_ayahs'] = 22);
+      expect(homeWords(tester, 'homeMilestone'),
+          contains('22 Ayahs left to complete Al-Maarij'));
+    });
+
+    for (final (grades, shown) in [
+      (['repeat', 'acceptable', 'good'], ['Repeat', 'Good']),
+      (['excellent', 'repeat', 'acceptable'], ['Repeat', 'Acceptable']),
+    ]) {
+      testWidgets('after $grades the improvement tile shows $shown',
+          (tester) async {
+        await showHome(tester, 'student-normal', app: englishHome,
+            change: (answer) {
+          final steps = homePart(answer, 'learning', 'improvement')['steps']
+              as List<dynamic>;
+          for (final (index, grade) in grades.indexed) {
+            (steps[index] as HomeJson)['grade'] = grade;
+          }
+        });
+        expect(homeWords(tester, 'homeImprovement'),
+            endsWith('\n${shown.join('\n')}'));
+      });
+    }
+
+    testWidgets('a weak grade before a session today says so in Arabic',
+        (tester) async {
+      await showHome(tester, 'student-weak-grade',
+          change: (answer) =>
+              homePart(answer, 'learning', 'session')['starts_at'] =
+                  '2027-01-07T19:00:00Z');
+      expect(homeWords(tester, 'homeWeakGrade'),
+          startsWith('راجعه قبل جلسة اليوم\n'));
+    });
+
     testWidgets('a Surah of 4 Ayahs counts them in the plural', (tester) async {
       await showHome(tester, 'student-normal', change: (answer) {
         homePart(answer, 'learning', 'milestone')
@@ -626,6 +664,10 @@ void main() {
       expect(words, contains('أيضًا: عمر وليان'));
       await tapHome(tester, 'homeNeedsYou');
       expect(find.byType(MenuItemButton), findsNWidgets(3));
+      final first = tester.widget<RichText>(find.descendant(
+          of: find.byType(MenuItemButton).first,
+          matching: find.byType(RichText)));
+      expect(plainHomeWords(first.text.toPlainText()), 'يوسف، حلقة النور');
       await tester.tap(find.byType(MenuItemButton).first);
       await tester.pumpAndSettle();
       expect(find.byType(StudentProgressScreen), findsOneWidget);
@@ -722,6 +764,37 @@ void main() {
       read.complete('learning');
       await tester.pumpAndSettle();
       expect(homeKey('homeMilestone'), findsOneWidget);
+    });
+
+    testWidgets('a read without an answer opens the circles, also if it comes',
+        (tester) async {
+      final read = Completer<String?>();
+      await showHome(tester, 'both-normal',
+          settles: false,
+          app: (server) => HomeTestApp(server, overrides: [
+                flutterSecureStorageProvider
+                    .overrideWithValue(_SlowStorage(read.future)),
+              ]));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(homeKey('homeWaiting'), findsOneWidget);
+
+      read.complete('learning');
+      await tester.pumpAndSettle();
+      expect(homeKey('homeWaiting'), findsOneWidget);
+    });
+
+    testWidgets('a person with one role does not wait for the side',
+        (tester) async {
+      await showHome(tester, 'student-normal',
+          settles: false,
+          app: (server) => HomeTestApp(server, overrides: [
+                flutterSecureStorageProvider.overrideWithValue(
+                    _SlowStorage(Completer<String?>().future)),
+              ]));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(homeKey('homeSession'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
     });
 
     testWidgets('another account sees its own data on its own side',

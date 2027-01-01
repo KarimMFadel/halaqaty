@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/home/application/home_clock.dart';
 
@@ -58,5 +59,28 @@ void main() {
       _show.forEach(tester.binding.handleAppLifecycleStateChanged);
     }
     expect(clock.elapsed(), const Duration(hours: 16));
+  });
+
+  testWidgets('the clock of the app counts sleep, and ends with the app',
+      (tester) async {
+    var time = DateTime.utc(2027, 1, 7, 16);
+    var reads = 0;
+    final container = ProviderContainer(overrides: [
+      homeDeviceTimeProvider.overrideWithValue(() {
+        reads++;
+        return time;
+      }),
+    ]);
+    final elapsed = container.read(homeStopwatchProvider);
+    _hide.forEach(tester.binding.handleAppLifecycleStateChanged);
+    time = time.add(const Duration(hours: 8));
+    _show.forEach(tester.binding.handleAppLifecycleStateChanged);
+    expect(elapsed().inHours, 8);
+    expect(reads, 2);
+
+    container.dispose();
+    _hide.forEach(tester.binding.handleAppLifecycleStateChanged);
+    _show.forEach(tester.binding.handleAppLifecycleStateChanged);
+    expect(reads, 2);
   });
 }

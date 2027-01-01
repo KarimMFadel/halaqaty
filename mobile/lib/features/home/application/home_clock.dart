@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class HomeClock {
   HomeClock({
     Duration Function()? stopwatch,
-    DateTime Function() deviceTime = DateTime.now,
+    required DateTime Function() deviceTime,
   })  : _stopwatch = stopwatch ?? _startStopwatch(),
         _deviceTime = deviceTime {
     _lifecycle = AppLifecycleListener(onHide: _onHide, onShow: _onShow);
@@ -43,9 +43,13 @@ class HomeClock {
   void dispose() => _lifecycle.dispose();
 }
 
+/// The device's own clock. Tests inject it.
+final homeDeviceTimeProvider =
+    Provider<DateTime Function()>((_) => DateTime.now);
+
 /// How long Home's clock has run. Tests inject it.
 final homeStopwatchProvider = Provider<Duration Function()>((ref) {
-  final clock = HomeClock();
+  final clock = HomeClock(deviceTime: ref.watch(homeDeviceTimeProvider));
   ref.onDispose(clock.dispose);
   return clock.elapsed;
 });

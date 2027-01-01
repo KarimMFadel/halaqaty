@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_review_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/create_circle_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/recitation_detail_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/student_frame.dart';
@@ -203,5 +207,42 @@ void main() {
       await tester.tap(find.text('الرئيسية'));
       await tester.pumpAndSettle();
     }
+  });
+
+  for (final (key, tab) in [('homeDiscover', 1), ('homeOwnJoinRequests', 0)]) {
+    testWidgets('$key closes the pages that are open over the lists',
+        (tester) async {
+      await showHome(tester, 'new-account',
+          change: (answer) =>
+              (answer['start'] as HomeJson)['join_requests'] = 1);
+      await tapHome(tester, key);
+      for (var depth = 0; depth < 2; depth++) {
+        unawaited(circlesNavigatorKey.currentState!.push(
+            MaterialPageRoute<void>(
+                builder: (_) => const CreateCircleScreen())));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('الرئيسية'));
+      await tester.pumpAndSettle();
+
+      await tapHome(tester, key);
+      expect(find.byType(CreateCircleScreen), findsNothing);
+      expect(_circlesTab(tester), tab);
+    });
+  }
+
+  testWidgets('a page that asks before it is left stays with its words',
+      (tester) async {
+    await showHome(tester, 'new-account');
+    await tapHome(tester, 'homeDiscover');
+    unawaited(circlesNavigatorKey.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const PopScope(
+            canPop: false, child: Material(child: Text('Unshared words'))))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
+
+    await tapHome(tester, 'homeDiscover');
+    expect(find.text('Unshared words'), findsOneWidget);
   });
 }

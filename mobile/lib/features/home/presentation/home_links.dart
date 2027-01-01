@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/create_circle_screen.dart';
@@ -112,10 +113,14 @@ void openDiscovery(BuildContext context) =>
 
 void openMyCircles(BuildContext context) => _openCircles(context, '/circles');
 
-/// The page stays open in its tab, maybe with another list than [path] asks
-/// for. The time makes each request a new one, which opens it again.
-void _openCircles(BuildContext context, String path) =>
-    context.go(path, extra: DateTime.now().microsecondsSinceEpoch);
+/// The tab may have pages open over its lists, and another list than [path]
+/// asks for. The pages close, down to one that asks before it is left. The time
+/// makes each request a new one, which opens the list again.
+void _openCircles(BuildContext context, String path) {
+  circlesNavigatorKey.currentState?.popUntil((route) =>
+      route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop);
+  context.go(path, extra: DateTime.now().microsecondsSinceEpoch);
+}
 
 void openInvitations(BuildContext context) => context.push('/my-invitations');
 

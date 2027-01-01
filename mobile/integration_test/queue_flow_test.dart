@@ -23,6 +23,7 @@ import '../test/helpers/floating_menu.dart';
 import '../test/widget/progress/progress_test_app.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/helpers/fake_room_chat.dart';
+import '../test/helpers/stub_auth_notifier.dart';
 
 const _liveSessionId = 'live-session-1';
 
@@ -69,6 +70,8 @@ void main() {
         ProviderScope(
           overrides: [
             ...fakeRoomChatOverrides(),
+            // The round form looks up earlier sessions; here there are none.
+            authControllerProvider.overrideWith((_) => StubAuthNotifier()),
             sessionRoomControllerProvider(_liveSessionId).overrideWith(
               (_) => room,
             ),

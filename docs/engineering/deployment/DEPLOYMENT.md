@@ -1454,7 +1454,7 @@ it again after a change to the scripts. It needs a Linux build of the API:
 bash docs/engineering/deployment/backup_rehearsal.sh "$PWD/api-linux"
 ```
 
-Result on 2026-12-31, with RustFS 1.1.0, PostgreSQL 18, rclone 1.76.1: **47 of 47
+Result on 2027-01-01, with RustFS 1.1.0, PostgreSQL 18, rclone 1.76.1: **47 of 47
 checks passed.**
 
 | Part | What was seen |

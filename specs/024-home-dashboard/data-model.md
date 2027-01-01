@@ -40,7 +40,7 @@ Grade order: repeat, needs_review, acceptable, good, excellent. Weak: the first 
 | Assessments | Circles where the person is **teacher**; current students; `shouldSuggestAssessment` is true; last recited within 30 days (Q3) |
 | Needs you | Current students; the later of the last recitation in that circle and joining it was at least 14 days ago; the circle ended at least 2 sessions since, not counting those the student was excused from (Q1). `has_recited` says whether that date is a recitation; if not, the app says when they joined. Longest first; the same student once, with their longest circle |
 | Last sessions | The last 6 ended sessions of the session's circle, or of the circle with the latest session. Attended and recited, out of the students recorded in each. An erased person counts, as in the circle's totals. Shown from 2 sessions |
-| Good news | Current students with a Surah fully recited now that was not 7 days ago |
+| Good news | Current students with a Surah fully recited in which no Ayah's latest grade is weak, when that was not yet so 7 days ago. Ungraded turns cover Ayahs but do not clear a weak grade. A corrected grade counts as if given on the day of the turn |
 | Surah to watch | First row of the 30-day Surah insights over all circles with at least 2 students. One circle's row, never a sum across circles |
 
 ## No active circle

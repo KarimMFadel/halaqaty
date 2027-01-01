@@ -51,8 +51,9 @@ type CompleteSurah struct {
 	CircleID      string
 	SurahID       int
 	LastRecitedAt time.Time
-	// IsNew is true when it was not complete a week ago.
-	IsNew bool
+	// IsGoodNews is true when no Ayah's last grade is weak, and a week ago the
+	// Surah was not complete or still had one.
+	IsGoodNews bool
 	// WaitsForDecision is true when the caller, as teacher, may decide on it.
 	WaitsForDecision bool
 }
@@ -466,8 +467,6 @@ func scanQuietStudent(row pgx.CollectableRow) (QuietStudent, error) {
 
 func scanCompleteSurah(row pgx.CollectableRow) (CompleteSurah, error) {
 	var s CompleteSurah
-	var wasComplete bool
-	err := row.Scan(&s.ID, &s.CircleID, &s.SurahID, &s.LastRecitedAt, &wasComplete)
-	s.IsNew = !wasComplete
+	err := row.Scan(&s.ID, &s.CircleID, &s.SurahID, &s.LastRecitedAt, &s.IsGoodNews)
 	return s, err
 }

@@ -71,13 +71,17 @@ Remove-Item "$env:TEMP\halaqaty.dump"
 ```
 
 If the first line already prints 18, the new database started empty. Take the
-dump from the old volume, then continue with `docker cp`:
+dump from the old volume, replace the new database, then continue from the
+second `docker cp` above:
 
 ```powershell
 docker run -d --name halaqaty-old-pg -v halaqaty-dev_halaqaty-postgres-data:/var/lib/postgresql/data postgres:16-alpine
+do { Start-Sleep 1; docker exec halaqaty-old-pg pg_isready -U postgres } until ($LASTEXITCODE -eq 0)
 docker exec halaqaty-old-pg pg_dump -U postgres -Fc -f /tmp/halaqaty.dump halaqaty
 docker cp halaqaty-old-pg:/tmp/halaqaty.dump "$env:TEMP\halaqaty.dump"
 docker rm -f halaqaty-old-pg
+docker exec halaqaty-postgres dropdb -U postgres halaqaty
+docker exec halaqaty-postgres createdb -U postgres halaqaty
 ```
 
 An older branch or worktree still names PostgreSQL 16, and all of them share

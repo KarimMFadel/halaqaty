@@ -177,9 +177,9 @@ Cross-Cutting: Offline Behavior
 1. **Session type:** One-off / Recurring (selected weekdays on weekly or biweekly patterns; a positive whole-number interval of days or weeks; or explicitly selected dates)
 2. **Fields:**
    - Session title (optional, defaults to "Circle Session")
-   - Date and time (date picker + time picker)
+   - Date and start time
    - Timezone (pre-filled from the scheduling manager's profile, editable)
-   - Duration estimate (30 min / 1h / 2h / custom — informational only, no auto-end)
+   - Duration beside the start time (30 min / 45 min / 1h / 1.5h / 2h / 3h / another number of minutes — informational only, no auto-end). The form shows the end time; nobody enters it (Karim, 2027-01-01)
    - Recurring: pattern or selected dates + optional inclusive local end date or "no end date"
 3. Tap **"Schedule"**.
 4. **System:** Warns about detected same- or cross-circle overlaps using only details the manager may view; the manager may still choose to save. F-006 creates the planned occurrence. F-005 ad-hoc creation remains separate; F-008 owns push reminder delivery.

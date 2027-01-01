@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/features/scheduling/application/calendar_control
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/start_and_duration_fields.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -40,9 +41,11 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _date;
   final _title = TextEditingController(text: defaultSessionTitle);
-  final _start = TextEditingController(text: '18:00');
-  final _end = TextEditingController(text: '19:00');
-  final _duration = TextEditingController(text: '60');
+  TimeOfDay _start = const TimeOfDay(hour: 18, minute: 0);
+  String _duration = '60';
+
+  /// Errors show from the first try, and then follow every change.
+  int _attempts = 0;
   late String _timezone;
 
   @override
@@ -71,25 +74,16 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
   void _fill(CalendarItem item) {
     final start = _localTime(item.startsAt, item.planningTimezone);
     if (start == null) return;
-    final duration = item.endsAt.difference(item.startsAt).inMinutes;
-    final startMinutes = start.hour * 60 + start.minute;
     _date.text = _dateValue(start);
     _title.text = item.title;
-    _start.text = _clock(startMinutes);
-    _end.text = _clock((startMinutes + duration) % (24 * 60));
-    _duration.text = '$duration';
+    _start = TimeOfDay(hour: start.hour, minute: start.minute);
+    _duration = '${item.endsAt.difference(item.startsAt).inMinutes}';
   }
-
-  String _clock(int minutes) => '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
-      '${(minutes % 60).toString().padLeft(2, '0')}';
 
   @override
   void dispose() {
     _date.dispose();
     _title.dispose();
-    _start.dispose();
-    _end.dispose();
-    _duration.dispose();
     super.dispose();
   }
 
@@ -116,57 +110,23 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
                 rtl ? 'التاريخ (YYYY-MM-DD)' : 'Date (YYYY-MM-DD)',
                 key: const Key('oneOffDate'),
                 validator: (value) => _validateDate(value, rtl),
+                onChanged: (_) => setState(() {}),
               ),
               _field(_title, rtl ? 'عنوان الجلسة' : 'Session title',
                   key: const Key('oneOffTitle')),
-              _field(
-                _start,
-                rtl ? 'وقت البدء (HH:MM)' : 'Start time (HH:MM)',
-                key: const Key('oneOffStart'),
-                validator: (value) => _validateStartTime(value, rtl),
-              ),
-              _field(
-                _end,
-                rtl ? 'وقت الانتهاء (HH:MM)' : 'End time (HH:MM)',
-                key: const Key('oneOffEnd'),
-                validator: (value) {
-                  final endMinutes = _minutes(value);
-                  if (endMinutes == null) {
-                    return rtl ? 'أدخل وقتاً صالحاً' : 'Enter a valid time';
-                  }
-                  final startMinutes = _minutes(_start.text);
-                  if (startMinutes == null) {
-                    return rtl
-                        ? 'أدخل وقت بدء صالحاً أولاً'
-                        : 'Enter a valid start time first';
-                  }
-                  final duration = int.tryParse(_duration.text);
-                  if (duration == null || duration < 1 || duration > 44640) {
-                    return rtl
-                        ? 'أدخل مدة من دقيقة إلى ٣١ يوماً'
-                        : 'Enter a duration from 1 minute to 31 days';
-                  }
-                  if ((startMinutes + duration) % (24 * 60) != endMinutes) {
-                    return rtl
-                        ? 'وقت الانتهاء لا يطابق المدة'
-                        : 'End time must match the duration';
-                  }
-                  return null;
-                },
-              ),
-              _field(
-                _duration,
-                rtl ? 'المدة بالدقائق' : 'Duration in minutes',
-                key: const Key('oneOffDuration'),
-                keyboardType: TextInputType.number,
-                validator: (value) {
-                  final duration = int.tryParse(value ?? '');
-                  return duration != null && duration >= 1 && duration <= 44640
-                      ? null
-                      : (rtl
-                          ? 'أدخل مدة من دقيقة إلى ٣١ يوماً'
-                          : 'Enter a duration from 1 minute to 31 days');
-                },
+              const SizedBox(height: 16),
+              StartAndDurationFields(
+                start: _start,
+                duration: _duration,
+                onStartChanged: (time) => setState(() => _start = time),
+                onDurationChanged: (duration) =>
+                    setState(() => _duration = duration),
+                attempts: _attempts,
+                startError: _attempts > 0 ? _startError(rtl) : null,
+                durationError:
+                    _attempts > 0 && durationMinutes(_duration) == null
+                        ? durationErrorText(rtl)
+                        : null,
               ),
               const SizedBox(height: 16),
               TimeZoneField(
@@ -211,24 +171,27 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     String label, {
     required Key key,
     String? Function(String?)? validator,
-    TextInputType? keyboardType,
+    ValueChanged<String>? onChanged,
   }) =>
       TextFormField(
         key: key,
         controller: controller,
         validator: validator,
-        keyboardType: keyboardType,
+        onChanged: onChanged,
         decoration: InputDecoration(labelText: label),
       );
 
   Future<void> _submit(bool rtl) async {
-    if (!_formKey.currentState!.validate()) return;
+    final isDateValid = _formKey.currentState!.validate();
+    final duration = durationMinutes(_duration);
+    setState(() => _attempts++);
+    if (!isDateValid || duration == null || _startError(rtl) != null) return;
     final plan = SchedulePlanInput(
       mode: 'one_off',
       anchorLocalDate: _date.text.trim(),
-      localStartTime: _start.text.trim(),
-      localEndTime: _end.text.trim(),
-      durationMinutes: int.parse(_duration.text),
+      localStartTime: formatClock(_start),
+      localEndTime: formatClock(endClock(_start, duration)),
+      durationMinutes: duration,
       timezone: _timezone,
       title: storedSessionTitle(_title.text),
     );
@@ -275,11 +238,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
         : null;
   }
 
-  String? _validateStartTime(String? value, bool rtl) {
-    final startMinutes = _minutes(value);
-    if (startMinutes == null) {
-      return rtl ? 'أدخل وقتاً صالحاً' : 'Enter a valid time';
-    }
+  String? _startError(bool rtl) {
     final localNow = _planningNow();
     if (localNow == null || !_validDate(_date.text)) return null;
     final selected = DateTime.parse(_date.text);
@@ -288,6 +247,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
         selected.day != localNow.day) {
       return null;
     }
+    final startMinutes = _start.hour * 60 + _start.minute;
     final currentMinutes = localNow.hour * 60 + localNow.minute;
     final startsInPast = startMinutes < currentMinutes ||
         (startMinutes == currentMinutes &&
@@ -316,13 +276,6 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     }
     final parsed = DateTime.tryParse(value);
     return parsed != null && _dateValue(parsed) == value;
-  }
-
-  int? _minutes(String? value) {
-    final match =
-        RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$').firstMatch(value ?? '');
-    if (match == null) return null;
-    return int.parse(match[1]!) * 60 + int.parse(match[2]!);
   }
 
   String _dateValue(DateTime value) =>

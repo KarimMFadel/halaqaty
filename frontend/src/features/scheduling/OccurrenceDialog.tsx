@@ -5,10 +5,10 @@ import { useLocale, type Text } from '@/i18n/locale'
 import { useRetryKey } from '@/lib/useRetryKey'
 import { Button, Checkbox, Dialog, TextField, toast } from '@/ui'
 import { usePlanSave } from './overlaps'
-import { FormError } from './PlanFields'
+import { FormError, StartAndDuration } from './PlanFields'
 import { scheduleErrorText } from './planErrors'
 import { reloadPlans, type Schedule } from './queries'
-import { nextOccurrence, occurrenceChange, occurrenceProblem, todayIn, type OccurrenceForm } from './schedulePlan'
+import { nextOccurrence, occurrenceChange, occurrenceErrors, occurrenceProblem, todayIn, type OccurrenceForm } from './schedulePlan'
 
 /** Moves or cancels one session of a recurring schedule. It is named by its original date, also after a move. */
 export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: string; schedule: Schedule; onClose: () => void }) {
@@ -16,8 +16,9 @@ export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: st
   const client = useQueryClient()
   const keyFor = useRetryKey()
   const today = todayIn(schedule.plan.timezone)
-  const [form, setForm] = useState<OccurrenceForm>(() => ({ original: nextOccurrence(schedule.plan) ?? today, isCancelled: false, date: '', start: '', end: '' }))
+  const [form, setForm] = useState<OccurrenceForm>(() => ({ original: nextOccurrence(schedule.plan) ?? today, isCancelled: false, date: '', start: '', duration: null }))
   const [problem, setProblem] = useState<Text | null>(null)
+  const [attempts, setAttempts] = useState(0)
   const { save, isSaving, error, dialog } = usePlanSave({
     timeZone: schedule.plan.timezone,
     send: (confirmation) => {
@@ -38,7 +39,8 @@ export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: st
   const submit = () => {
     const found = occurrenceProblem(form)
     setProblem(found)
-    if (!found) save()
+    setAttempts(attempts + 1)
+    if (!found && !occurrenceErrors(form).duration) save()
   }
   return (
     <Dialog
@@ -57,10 +59,7 @@ export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: st
       {!form.isCancelled && (
         <>
           <TextField type="date" min={today} label={t('تاريخ جديد', 'New date')} value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} />
-          <div className="grid grid-cols-2 gap-3">
-            <TextField type="time" label={t('بداية جديدة', 'New start')} value={form.start} onChange={(event) => setForm({ ...form, start: event.target.value })} />
-            <TextField type="time" label={t('نهاية جديدة', 'New end')} value={form.end} onChange={(event) => setForm({ ...form, end: event.target.value })} />
-          </div>
+          <StartAndDuration isReplacement start={form.start} duration={form.duration} onStart={(start) => setForm({ ...form, start })} onDuration={(duration) => setForm({ ...form, duration })} errors={attempts > 0 ? occurrenceErrors(form) : undefined} attempts={attempts} />
         </>
       )}
       {problem ? <FormError>{pick(problem)}</FormError> : error && <FormError>{pick(scheduleErrorText(error))}</FormError>}

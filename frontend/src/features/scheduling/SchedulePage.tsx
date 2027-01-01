@@ -5,7 +5,7 @@ import { api, unwrap } from '@/api/client'
 import { useCircle, useCircleRole } from '@/features/circles/useCircle'
 import { unknownText, useLocale, type Language } from '@/i18n/locale'
 import { arabicCounted } from '@/lib/arabicCount'
-import { clockTime, fullDate, weekday } from '@/lib/dates'
+import { clockTime, dayMonth, fullDate, weekday } from '@/lib/dates'
 import { sessionTitle } from '@/lib/sessionTitle'
 import { timeZoneCity } from '@/lib/timeZones'
 import { useRetryKey } from '@/lib/useRetryKey'
@@ -106,7 +106,10 @@ function ScheduleCard({ schedule, canManage, onOpen }: { schedule: Schedule; can
   )
 }
 
-/** How a plan repeats, in words. */
+/** More dates than this are counted, not listed, to keep the card short. */
+const maxListedDates = 6
+
+/** The days on which a plan repeats, in words. */
 function patternText(plan: Schedule['plan'], language: Language): string {
   const t = (arabic: string, english: string) => (language === 'ar' ? arabic : english)
   if (!repeatsInAKnownWay(plan)) return t(...unknownText)
@@ -114,8 +117,13 @@ function patternText(plan: Schedule['plan'], language: Language): string {
     const names = weekOrder.filter((day) => plan.weekdays?.includes(day)).map((day) => weekdayName(day, language))
     return `${plan.week_cadence === 2 ? t('كل أسبوعين', 'Every two weeks') : t('أسبوعي', 'Weekly')}: ${names.join(t('، ', ', '))}`
   }
-  if (plan.mode === 'interval') return intervalText(plan.interval_count ?? 1, plan.interval_unit ?? 'day', language)
-  return `${t('تواريخ محددة', 'Selected dates')}: ${plan.selected_dates?.length ?? 0}`
+  if (plan.mode === 'interval') {
+    const every = intervalText(plan.interval_count ?? 1, plan.interval_unit ?? 'day', language)
+    return plan.interval_unit === 'week' ? `${every}: ${weekday(asUtcNoon(plan.anchor_local_date), language, 'UTC')}` : every
+  }
+  const dates = [...(plan.selected_dates ?? [])].sort()
+  const shown = dates.length > maxListedDates ? dates.length : dates.map((date) => dayMonth(asUtcNoon(date), language, 'UTC')).join(t('، ', ', '))
+  return `${t('تواريخ محددة', 'Selected dates')}: ${shown}`
 }
 
 function intervalText(count: number, unit: 'day' | 'week', language: Language): string {

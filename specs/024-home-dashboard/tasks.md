@@ -43,13 +43,13 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 
 **Independent Test**: quickstart steps 1 to 3, 5 and 12
 
-- [ ] T019 [P] [US1] [M] Tests in `mobile/test/features/home/home_provider_test.dart`: reading T003's files, reload triggers, a live session that ends without a notice, one reload in 10 seconds after a burst and none lost, an answer given on a pushed page seen on return within 5 seconds, old data kept after a failure, and the next session unchanged after Calendar moves (finding 9)
-- [ ] T020 [P] [US1] [W] Tests in `home/home.test.tsx`: the same cases
-- [ ] T021 [US1] [M] `home/domain/`, `home/data/`, `home/application/home_provider.dart` (depends on T019)
-- [ ] T022 [US1] [W] `home/queries.ts`, `home/routes.tsx` and `frontend/src/app/routes.tsx` (depends on T020)
-- [ ] T023 [US1] [M] Widget tests in `mobile/test/widget/home/`, then `HomeScreen`, `SessionBlock`, the countdown, loading and error; delete `mobile/lib/app/home_screen.dart`. States: upcoming, due, live, none, excuse, no assignment. In the same change, move every test that knew the old Home: `mobile/test/widget_test.dart`, `mobile/test/app/missing_user_loader_test.dart`, `mobile/test/widget/wave5/cross_app_surfaces_audit_test.dart`, `mobile/integration_test/ux_visual_journey_test.dart`, `wave0_shell_visual_test.dart` and `mobile/tool/wave5_visual_capture_test.dart` (depends on T021)
-- [ ] T024 [US1] [W] The same states in `home/HomePage.tsx` and `home/cards/SessionBlock.tsx`, with the seven-day strip; delete `features/circles/HomePage.tsx` and `nextSession.ts` with its cases in `circles.test.ts` (depends on T022)
-- [ ] T025 [US1] [M] Lay out the three tallest states of the sample (weak grade in Arabic, both roles as student, both roles as teacher in English) with real status, bottom bar (80, not the sample's 65) and gesture insets at 390 by 844. If one does not fit, reduce spacing, then chart heights, never text or touch size, before the other cards are built
+- [X] T019 [P] [US1] [M] Tests in `mobile/test/features/home/home_provider_test.dart`: reading T003's files, reload triggers, a live session that ends without a notice, one reload in 10 seconds after a burst and none lost, an answer given on a pushed page seen on return within 5 seconds, old data kept after a failure, and the next session unchanged after Calendar moves (finding 9)
+- [X] T020 [P] [US1] [W] Tests in `home/home.test.tsx`: the same cases
+- [X] T021 [US1] [M] `home/domain/`, `home/data/`, `home/application/home_provider.dart` (depends on T019)
+- [X] T022 [US1] [W] `home/queries.ts`, `home/routes.tsx` and `frontend/src/app/routes.tsx` (depends on T020)
+- [X] T023 [US1] [M] Widget tests in `mobile/test/widget/home/`, then `HomeScreen`, `SessionBlock`, the countdown, loading and error; delete `mobile/lib/app/home_screen.dart`. States: upcoming, due, live, none, excuse, no assignment. In the same change, move every test that knew the old Home: `mobile/test/widget_test.dart`, `mobile/test/app/missing_user_loader_test.dart`, `mobile/test/widget/wave5/cross_app_surfaces_audit_test.dart`, `mobile/integration_test/ux_visual_journey_test.dart`, `wave0_shell_visual_test.dart` and `mobile/tool/wave5_visual_capture_test.dart` (depends on T021)
+- [X] T024 [US1] [W] The same states in `home/HomePage.tsx` and `home/cards/SessionBlock.tsx`, with the seven-day strip; delete `features/circles/HomePage.tsx` and `nextSession.ts` with its cases in `circles.test.ts` (depends on T022)
+- [X] T025 [US1] [M] Lay out the three tallest states of the sample (weak grade in Arabic, both roles as student, both roles as teacher in English) with real status, bottom bar (80, not the sample's 65) and gesture insets at 390 by 844. If one does not fit, reduce spacing, then chart heights, never text or touch size, before the other cards are built
 
 ---
 
@@ -57,8 +57,8 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 
 **Independent Test**: quickstart steps 4, 7 and 8
 
-- [ ] T026 [US2] [M] Tests, then readiness, the waiting card and its menu: one entry, several, a supervisor, nothing waiting (depends on T023)
-- [ ] T027 [US2] [W] First `frontend/src/ui/Menu.tsx`: a trigger of any shape and items keyed by ID, with two equal names in `ui.test.tsx`; then the same card in `home/cards/` (depends on T024)
+- [X] T026 [US2] [M] Tests, then readiness, the waiting card and its menu: one entry, several, a supervisor, nothing waiting (depends on T023)
+- [X] T027 [US2] [W] First `frontend/src/ui/Menu.tsx`: a trigger of any shape and items keyed by ID, with two equal names in `ui.test.tsx`; then the same card in `home/cards/` (depends on T024)
 
 ---
 
@@ -66,8 +66,8 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 
 **Independent Test**: quickstart steps 3 and 6
 
-- [ ] T028 [US3] [M] Tests for the choice of message and tiles (FR-011) for every combination, also with no, one and two of them; `?tab=map` in `progress_routes.dart` with its test; then the milestone, grades, revision, journey and proof (depends on T023)
-- [ ] T029 [US3] [W] The same cards in the sample's order, the care card first after a weak grade (depends on T024)
+- [X] T028 [US3] [M] Tests for the choice of message and tiles (FR-011) for every combination, also with no, one and two of them; `?tab=map` in `progress_routes.dart` with its test; then the milestone, grades, revision, journey and proof (depends on T023)
+- [X] T029 [US3] [W] The same cards in the sample's order, the care card first after a weak grade (depends on T024)
 
 ---
 
@@ -75,8 +75,8 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 
 **Independent Test**: quickstart step 9
 
-- [ ] T030 [US4] [M] Tests, then the last sessions, "Who needs you" and good news tiles (depends on T026)
-- [ ] T031 [US4] [W] Tests, then those cards with the Surah to watch (depends on T027)
+- [X] T030 [US4] [M] Tests, then the last sessions, "Who needs you" and good news tiles (depends on T026)
+- [X] T031 [US4] [W] Tests, then those cards with the Surah to watch (depends on T027)
 
 ---
 
@@ -84,30 +84,30 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 
 **Independent Test**: quickstart steps 1, 10 and 11
 
-- [ ] T032 [US5] [M] Tests, then the switch, remembered for each account, with "Now" on the hidden side's button, and the start options with waiting invitations and requests (depends on T028, T030)
-- [ ] T033 [US5] [W] The same (depends on T029, T031)
+- [X] T032 [US5] [M] Tests, then the switch, remembered for each account, with "Now" on the hidden side's button, and the start options with waiting invitations and requests (depends on T028, T030)
+- [X] T033 [US5] [W] The same (depends on T029, T031)
 
 ---
 
 ## Phase 8: User Story 6 - What is new (Priority: P3)
 
-- [ ] T034 [US6] [W] Tests, then `home/cards/News.tsx`, using `destinationOf`, with members and the notification list where it has no page, marking only the opened notice read (depends on T033)
-- [ ] T035 [US6] [M] Check that the bell's number and list still cover what the web lists; no list on Home
+- [X] T034 [US6] [W] Tests, then `home/cards/News.tsx`, using `destinationOf`, with members and the notification list where it has no page, marking only the opened notice read (depends on T033)
+- [X] T035 [US6] [M] Check that the bell's number and list still cover what the web lists; no list on Home
 
 ---
 
 ## Phase 9: Both apps together
 
-- [ ] T036 [M] Journeys in `mobile/integration_test/home_flow_test.dart` for a student, a teacher and a new account
-- [ ] T037 [M] Visual suite in `mobile/integration_test/home_visual_test.dart` for every state of the sample
-- [ ] T038 [W] Pictures of the same states at 1280 and 390 wide
-- [ ] T039 No scrolling at 390 by 844 in every state (FR-009); nothing cut off at 360 by 640 with 130% text and at 320 dp with 200% text, both apps and languages
+- [X] T036 [M] Journeys in `mobile/integration_test/home_flow_test.dart` for a student, a teacher and a new account
+- [X] T037 [M] Visual suite in `mobile/integration_test/home_visual_test.dart` for every state of the sample
+- [X] T038 [W] Pictures of the same states at 1280 and 390 wide
+- [X] T039 No scrolling at 390 by 844 in every state (FR-009); nothing cut off at 360 by 640 with 130% text and at 320 dp with 200% text, both apps and languages
 - [ ] T040 Screen reader names, order, one reading of the countdown, keyboard use on the web, targets and contrast in both themes (FR-023, FR-024)
 - [ ] T041 Put the phone, the web and the sample side by side for every state, fix what differs, and compare the words with `HOME_COPY.md` (SC-005)
 - [ ] T042 Run `quickstart.md` on an emulator and in a browser; write down what was not tried on a real phone
 - [ ] T043 Karim's review of the access part, or the independent review he names instead, and an attack review of the whole change with each reviewer's percentage
 - [ ] T044 Gates of the changed apps: Flutter tests, analyze, format, the affected integration files; `npm run typecheck && npm run lint && npm test && npm run build`; the server gates again if it changed
-- [ ] T045 Documents: `$docs-guard` on the contract; remove the Home row from `docs/management/product/TASK_TRACKER.md` and close finding 9 in `docs/engineering/audits/ARCHITECTURE-REVIEW-2026-12-25.md`; close the Home items in `docs/engineering/design/FUTURE_UI_FOLLOW_UPS.md`; `JOURNEY.md` S-02 and staff steps with `JOURNEY_AR.md`; the feature table of `frontend/README.md`; the status in `FEATURES.md` and `FEATURES_AR.md`
+- [X] T045 Documents: `$docs-guard` on the contract; remove the Home row from `docs/management/product/TASK_TRACKER.md` and close finding 9 in `docs/engineering/audits/ARCHITECTURE-REVIEW-2026-12-25.md`; close the Home items in `docs/engineering/design/FUTURE_UI_FOLLOW_UPS.md`; `JOURNEY.md` S-02 and staff steps with `JOURNEY_AR.md`; the feature table of `frontend/README.md`; the status in `FEATURES.md` and `FEATURES_AR.md`
 
 ## Dependencies
 

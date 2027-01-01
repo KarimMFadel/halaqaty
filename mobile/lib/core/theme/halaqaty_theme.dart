@@ -71,6 +71,21 @@ abstract final class HalaqatyColors {
   static const Color outlineVariantLight = Color(0xFFCAC7D0);
   static const Color outlineVariantDark = Color(0xFF6A737D);
 
+  /// Home's session block, its inner panel, and the small text on the panel.
+  static const Color homeSessionDark = Color(0xFF1B3426);
+  static const Color homePanelLight = Color(0xFF1A6A37);
+  static const Color homePanelDark = Color(0xFF264A36);
+  static const Color goldOnPanel = Color(0xFFFFE2B8);
+
+  /// Care — what deserves attention without being an error.
+  static const Color careLight = Color(0xFF955010);
+  static const Color careDark = Color(0xFFE5A55C);
+  static const Color onCareDark = Color(0xFF241503);
+
+  /// Quiet neutral fill of a chart mark, a switch, and a loading shape.
+  static const Color neutralFillLight = Color(0xFFE8E6DF);
+  static const Color neutralFillDark = Color(0xFF444B54);
+
   static const Color onSurfaceLight = Color(0xFF1C1C1E);
   static const Color onSurfaceDark = Color(0xFFF4F5F6);
 }
@@ -88,6 +103,38 @@ extension HalaqatyFills on ColorScheme {
 
   /// Page and dialog titles.
   Color get pageTitle => brightness == Brightness.light ? primary : onSurface;
+}
+
+/// Colors that Home (F-024) needs beyond Material's roles.
+extension HomeColors on ColorScheme {
+  bool get _isLight => brightness == Brightness.light;
+
+  /// The session block. Its text is [onSessionFill]: 8.8:1 in light mode,
+  /// 12.3:1 in dark.
+  Color get sessionFill =>
+      _isLight ? HalaqatyColors.primaryDark : HalaqatyColors.homeSessionDark;
+  Color get onSessionFill => _isLight ? onPrimary : onSurface;
+
+  /// The panel inside the block.
+  Color get sessionPanel =>
+      _isLight ? HalaqatyColors.homePanelLight : HalaqatyColors.homePanelDark;
+
+  /// The one gold button of Home.
+  Color get goldAction => _isLight ? secondaryContainer : secondary;
+  Color get onGoldAction => _isLight ? onSecondaryContainer : onSecondary;
+
+  /// Text, and with [onCare] a fill, for what deserves attention.
+  Color get care =>
+      _isLight ? HalaqatyColors.careLight : HalaqatyColors.careDark;
+  Color get onCare => _isLight ? onPrimary : HalaqatyColors.onCareDark;
+
+  Color get neutralFill => _isLight
+      ? HalaqatyColors.neutralFillLight
+      : HalaqatyColors.neutralFillDark;
+
+  /// A started, unfinished chart mark.
+  Color get partialFill =>
+      Color.alphaBlend(primary.withValues(alpha: 0.42), surface);
 }
 
 /// The live room's circle area (F-020): green in light mode, charcoal in dark.

@@ -8,9 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -19,6 +19,7 @@ import 'package:halaqaty_mobile/main.dart';
 
 import 'fake_session_media.dart';
 import 'fake_session_room.dart';
+import 'home_server.dart';
 
 /// Starts the whole app against [server], signed in unless told otherwise.
 Future<void> startApp(WidgetTester tester, FakeAppServer server,
@@ -77,7 +78,9 @@ Future<void> leaveRoom(WidgetTester tester, {required bool isJoined}) async {
 }
 
 Future<void> openFirstCircle(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('homeCircle-circle-1')));
+  await tester.tap(find.text('Circles'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Fajr'));
   await tester.pumpAndSettle();
 }
 
@@ -168,30 +171,13 @@ class FakeAppServer {
       }
     }));
 
-  static String _inHours(int hours) =>
-      DateTime.now().toUtc().add(Duration(hours: hours)).toIso8601String();
-
   Object _answer(String path) => switch (path) {
         '/health' => {'status': 'ok'},
         '/auth/me' => accountStatus == 200 ? account : accountStatus,
         '/circles' => {
             'data': [_circle]
           },
-        '/calendar/me' => {
-            'items': [
-              {
-                'occurrence_key': 'one',
-                'circle_id': 'circle-1',
-                'circle_name': 'Fajr',
-                'title': 'Review',
-                'starts_at': _inHours(1),
-                'ends_at': _inHours(2),
-                'planning_timezone': 'Africa/Cairo',
-                'state': 'scheduled',
-              }
-            ],
-            'warnings': {'warnings': <Object>[]},
-          },
+        '/users/me/home' => homeExample('staff-normal'),
         '/circles/circle-1' => _circle,
         '/circles/circle-1/members' => {
             'data': [

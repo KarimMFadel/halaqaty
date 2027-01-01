@@ -13,6 +13,7 @@ const _deviceOnlyFiles = {
   'attendance_flow_test.dart',
   'chat_direct_flow_test.dart',
   'chat_media_flow_test.dart',
+  'home_visual_test.dart',
   'livekit_media_session_test.dart',
   'queue_grading_history_test.dart',
   'queue_late_join_opt_out_test.dart',

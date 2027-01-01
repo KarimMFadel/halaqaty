@@ -14,9 +14,19 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_
 final _publicJoinFailureProvider =
     StateProvider.autoDispose<CircleJoinFailure?>((ref) => null);
 
-class CircleDiscoveryScreen extends ConsumerStatefulWidget {
-  const CircleDiscoveryScreen({super.key, this.onOpenInvite});
+/// The pages of the Circles tab, for what has to return to its first one.
+final circlesNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'circlesNavigator');
 
+class CircleDiscoveryScreen extends ConsumerStatefulWidget {
+  const CircleDiscoveryScreen({
+    super.key,
+    this.onOpenInvite,
+    this.opensDiscover = false,
+  });
+
+  /// Whether the public circles show first, instead of the person's own.
+  final bool opensDiscover;
   final VoidCallback? onOpenInvite;
 
   @override
@@ -55,6 +65,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.opensDiscover ? 1 : 0,
       child: Builder(
         builder: (context) => Scaffold(
           appBar:

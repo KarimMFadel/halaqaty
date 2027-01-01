@@ -570,4 +570,35 @@ void main() {
     expect(cleared.unreadCount, isNull);
     expect(cleared.items, isEmpty);
   });
+
+  test('others hear the events of the one connection of the bell', () async {
+    final harness = _RealtimeHarness();
+    final container = ProviderContainer(overrides: [
+      authControllerProvider.overrideWith((_) => StubAuthNotifier(
+            initialState: const AuthState(
+              status: AuthStatus.authenticated,
+              sessionId: 'session-1',
+            ),
+          )),
+      notificationRepositoryProvider
+          .overrideWithValue(_FakeNotificationRepository(pages: [_page()])),
+      notificationCredentialsProvider
+          .overrideWithValue(_CredentialsSource(_creds)),
+      notificationRealtimeClientProvider
+          .overrideWithValue(_FakeRealtimeClient(harness.connect)),
+    ]);
+    addTearDown(container.dispose);
+    final heard = <NotificationRealtimeEvent>[];
+    container.read(notificationEventsProvider).stream.listen(heard.add);
+    container.listen(notificationHistoryControllerProvider, (_, __) {});
+    await _settle();
+
+    const notice = NotificationRealtimeEvent(unreadCount: 4);
+    harness.emit(notice);
+    await _settle();
+    expect(heard, [notice]);
+    expect(
+        container.read(notificationHistoryControllerProvider).unreadCount, 4);
+    expect(harness.openedWith, hasLength(1));
+  });
 }

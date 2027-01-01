@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
@@ -11,10 +10,9 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/chats_screen.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
+import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
-import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/phone_time_zone.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
@@ -33,17 +31,14 @@ import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
-import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/my_progress_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/recitation_detail_screen.dart';
-import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
-import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/staff_closure_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
@@ -60,6 +55,7 @@ import 'helpers/fake_password_reset_auth.dart';
 import 'helpers/fake_session_media.dart';
 import 'helpers/fake_session_room.dart';
 import 'helpers/floating_menu.dart';
+import 'helpers/home_server.dart';
 
 class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
     implements NotificationHistoryController {
@@ -356,41 +352,12 @@ class _TestCircleApiClient extends CircleApiClient {
       const CircleDiscoveryPage(circles: []);
 }
 
-class _TestCalendarController extends CalendarController {
-  _TestCalendarController({this.items = const []})
-      : super(
-          CalendarApiClient(Dio()),
-          () async => (token: 'token', sessionId: 'session'),
-          timezone: 'Africa/Cairo',
-        );
-
-  final List<CalendarItem> items;
-  bool failNext = false;
-  int loadCalls = 0;
-
-  @override
-  Future<void> load() async {
-    loadCalls++;
-    if (failNext) {
-      failNext = false;
-      state = state.copyWith(
-          status: CalendarStatus.error, error: CalendarFailure.network);
-      return;
-    }
-    state = CalendarState(
-      status: CalendarStatus.ready,
-      month: DateTime(DateTime.now().year, DateTime.now().month),
-      items: items,
-    );
-  }
-}
-
 Future<void> _pumpApp(
   WidgetTester tester,
   _TestAuthController controller, {
   List<_TestProfileController>? profileControllers,
   _TestCircleApiClient? circleApiClient,
-  _TestCalendarController? calendarController,
+  HomeServer? homeServer,
   String? firebaseToken,
   ProfileUser? profileToLoad,
   bool profileUpdateResult = false,
@@ -435,9 +402,7 @@ Future<void> _pumpApp(
             logout: controller.logout,
           ),
         ),
-        calendarControllerProvider.overrideWith(
-          (_) => calendarController ?? _TestCalendarController(),
-        ),
+        if (homeServer != null) ...homeOverrides(homeServer),
         ...overrides,
       ],
       child: reducedMotion
@@ -823,6 +788,7 @@ void main() {
         tester,
         _TestAuthController(const AuthState(
             status: AuthStatus.authenticated, sessionId: 'account-a')),
+        homeServer: HomeServer(homeExample('student-normal')),
         profileToLoad: ProfileUser(
             id: 'user-1',
             firebaseUid: 'firebase-1',
@@ -845,8 +811,8 @@ void main() {
       expect(find.byType(origin), findsOneWidget);
     }
 
-    await openAndReturn('homeQuickProgress', HomeScreen);
-    await tester.tap(find.byKey(const Key('homeProfileAction')));
+    await openAndReturn('homeOpenAssignment', HomeScreen);
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     await openAndReturn('profileProgressEntry', ProfileScreen);
     await openAndReturn('profileFormerCirclesEntry', ProfileScreen,
@@ -1107,12 +1073,13 @@ void main() {
       _TestAuthController(const AuthState(
           status: AuthStatus.authenticated, sessionId: 'session-1')),
       firebaseToken: 'firebase-token',
+      homeServer: HomeServer(homeExample('new-account')),
     );
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('appNavigationBar')), findsOneWidget);
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.byKey(const Key('homeNoCircles')), findsOneWidget);
+    expect(find.byKey(const Key('homeDiscover')), findsOneWidget);
     expect(find.text('Circles'), findsOneWidget);
     expect(find.text('Chats'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
@@ -1124,279 +1091,6 @@ void main() {
       theme.navigationBarTheme.indicatorColor,
       theme.colorScheme.secondaryContainer,
     );
-  });
-
-  testWidgets('shows a retryable offline state when Home cannot load circles',
-      (WidgetTester tester) async {
-    final apiClient = _TestCircleApiClient()
-      ..listCirclesError = DioException(
-        requestOptions: RequestOptions(path: '/circles'),
-        type: DioExceptionType.connectionError,
-      );
-    await _pumpApp(
-      tester,
-      _TestAuthController(
-        const AuthState(
-          status: AuthStatus.authenticated,
-          sessionId: 'session-1',
-        ),
-      ),
-      circleApiClient: apiClient,
-      firebaseToken: 'firebase-token',
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('circleLoadError')), findsOneWidget);
-    expect(find.text('We cannot reach the server right now'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('circleLoadRetry')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('circleLoadError')), findsNothing);
-    expect(apiClient.listCirclesCalls, 2);
-  });
-
-  testWidgets('shows the next scheduled session from the current calendar',
-      (WidgetTester tester) async {
-    final start = DateTime.now().toUtc().add(const Duration(hours: 1));
-    final calendar = _TestCalendarController(items: [
-      CalendarItem(
-        occurrenceKey: 'schedule-1:${start.toIso8601String()}',
-        circleId: 'circle-1',
-        circleName: 'Tajweed Circle',
-        title: 'Review session',
-        startsAt: start,
-        endsAt: start.add(const Duration(hours: 1)),
-        planningTimezone: 'Africa/Cairo',
-        state: 'scheduled',
-      ),
-    ]);
-    await _pumpApp(
-      tester,
-      _TestAuthController(
-        const AuthState(
-          status: AuthStatus.authenticated,
-          sessionId: 'session-1',
-        ),
-      ),
-      calendarController: calendar,
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
-    expect(find.text('Tajweed Circle'), findsOneWidget);
-    expect(find.text('Review session'), findsOneWidget);
-  });
-
-  testWidgets('home retains the next session on calendar failure and retries',
-      (tester) async {
-    final start = DateTime.now().toUtc().add(const Duration(hours: 1));
-    final calendar = _TestCalendarController(items: [
-      CalendarItem(
-        occurrenceKey: 'session-1',
-        circleId: 'circle-1',
-        circleName: 'Tajweed Circle',
-        title: 'Review session',
-        startsAt: start,
-        endsAt: start.add(const Duration(hours: 1)),
-        planningTimezone: 'Africa/Cairo',
-        state: 'scheduled',
-      ),
-    ]);
-    final circles = _TestCircleApiClient();
-    await _pumpApp(
-        tester,
-        _TestAuthController(const AuthState(
-          status: AuthStatus.authenticated,
-          sessionId: 'session-1',
-        )),
-        calendarController: calendar,
-        circleApiClient: circles,
-        firebaseToken: 'token');
-    await tester.pumpAndSettle();
-    calendar.failNext = true;
-    await calendar.load();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('homeCalendarError')), findsOneWidget);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
-    expect(calendar.loadCalls, 2);
-    await tester.tap(find.descendant(
-        of: find.byKey(const Key('homeCalendarError')),
-        matching: find.text('Retry')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('homeCalendarError')), findsNothing);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
-  });
-
-  testWidgets(
-      'home offers localized calendar retry when no session is available',
-      (tester) async {
-    final calendar = _TestCalendarController()..failNext = true;
-    await _pumpApp(
-      tester,
-      _TestAuthController(const AuthState(
-        status: AuthStatus.authenticated,
-        sessionId: 'session-1',
-      )),
-      calendarController: calendar,
-      platformLocale: const Locale('ar'),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.text('تعذّر تحميل التقويم. حاول مرة أخرى لمعرفة جلساتك القادمة.'),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('homeNextSession')), findsNothing);
-    await tester.tap(find.descendant(
-      of: find.byKey(const Key('homeCalendarError')),
-      matching: find.text('إعادة المحاولة'),
-    ));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('homeCalendarError')), findsNothing);
-  });
-
-  testWidgets('home follows the design with a named greeting and quick actions',
-      (WidgetTester tester) async {
-    final start = DateTime.now().toUtc().add(const Duration(days: 1));
-    final circleApi = _TestCircleApiClient()
-      ..circles = [
-        CircleSummary(
-          id: 'circle-1',
-          name: 'حلقة الإتقان',
-          description: 'المراجعة: الجزء الخامس',
-          maxCapacity: 20,
-          genderRestriction: 'mixed',
-          language: 'ar',
-          createdAt: DateTime.utc(2026, 1, 1),
-        ),
-      ];
-    await _pumpApp(
-      tester,
-      _TestAuthController(
-        AuthState(
-          status: AuthStatus.authenticated,
-          sessionId: 'session-1',
-          user: BackendUser(
-            termsVersion: currentTermsVersion,
-            id: 'user-1',
-            firebaseUid: 'firebase-1',
-            displayName: 'كريم',
-            preferredLanguage: 'ar',
-            birthYear: 1990,
-            createdAt: DateTime.utc(2026, 1, 1),
-          ),
-        ),
-      ),
-      circleApiClient: circleApi,
-      calendarController: _TestCalendarController(items: [
-        CalendarItem(
-          occurrenceKey: 'schedule-1:${start.toIso8601String()}',
-          circleId: 'circle-1',
-          circleName: 'حلقة الإتقان',
-          title: 'مراجعة سورة البقرة',
-          startsAt: start,
-          endsAt: start.add(const Duration(hours: 1)),
-          planningTimezone: 'Africa/Cairo',
-          state: 'scheduled',
-        ),
-      ]),
-      firebaseToken: 'firebase-token',
-      platformLocale: const Locale('ar'),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(Banner), findsNothing);
-    expect(find.text('حِلْقَتي'), findsOneWidget);
-    expect(find.byKey(const Key('homeProfileAction')), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('homeGreeting'))).data,
-      'أهلاً، كريم',
-    );
-    expect(find.byKey(const Key('homeQuickDiscover')), findsOneWidget);
-    expect(find.byKey(const Key('homeQuickInvite')), findsOneWidget);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
-    final nextSession = tester.widget<Card>(
-      find.byKey(const Key('homeNextSession')),
-    );
-    final scheme = Theme.of(
-      tester.element(find.byKey(const Key('homeNextSession'))),
-    ).colorScheme;
-    expect(
-      nextSession.color,
-      scheme.brightness == Brightness.light ? scheme.primary : scheme.surface,
-    );
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('homeCircle-circle-1')),
-      300,
-    );
-    expect(find.byKey(const Key('homeCircle-circle-1')), findsOneWidget);
-    expect(find.byKey(const Key('homeCircleInitial-circle-1')), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('homeQuickDiscover')),
-      -300,
-    );
-    await tester.tap(find.byKey(const Key('homeQuickDiscover')));
-    await tester.pumpAndSettle();
-    expect(find.byType(CircleDiscoveryScreen), findsOneWidget);
-  });
-
-  testWidgets('dark home uses green quick actions and circle initials',
-      (tester) async {
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final circleApi = _TestCircleApiClient()
-      ..circles = [
-        CircleSummary(
-          id: 'circle-1',
-          name: 'Circle',
-          description: '',
-          maxCapacity: 20,
-          genderRestriction: 'mixed',
-          language: 'ar',
-          createdAt: DateTime.utc(2026),
-        ),
-      ];
-    await _pumpApp(
-        tester,
-        _TestAuthController(const AuthState(
-            status: AuthStatus.authenticated, sessionId: 'session-1')),
-        circleApiClient: circleApi,
-        firebaseToken: 'token');
-    await tester.pumpAndSettle();
-    final quick = find.descendant(
-      of: find.byKey(const Key('homeQuickDiscover')),
-      matching: find.byIcon(Icons.search),
-    );
-    final scheme = Theme.of(tester.element(quick)).colorScheme;
-    expect(tester.widget<Icon>(quick).color, scheme.primary);
-    await tester.scrollUntilVisible(
-        find.byKey(const Key('homeCircleInitial-circle-1')), 300);
-    expect(
-        tester
-            .widget<Text>(find.byKey(const Key('homeCircleInitial-circle-1')))
-            .style!
-            .color,
-        scheme.primary);
-  });
-
-  testWidgets('home invite quick action opens the invite form',
-      (WidgetTester tester) async {
-    await _pumpApp(
-      tester,
-      _TestAuthController(
-        const AuthState(
-          status: AuthStatus.authenticated,
-          sessionId: 'session-1',
-        ),
-      ),
-      firebaseToken: 'firebase-token',
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const Key('homeQuickInvite')));
-    await tester.pumpAndSettle();
-    expect(find.byType(CircleJoinScreen), findsOneWidget);
   });
 
   testWidgets('switches to the chats tab', (WidgetTester tester) async {
@@ -1442,18 +1136,6 @@ void main() {
 
   testWidgets('switching back to Home resets a pushed detail screen',
       (WidgetTester tester) async {
-    final apiClient = _TestCircleApiClient()
-      ..circles = [
-        CircleSummary(
-          id: 'circle-1',
-          name: 'Circle',
-          description: null,
-          maxCapacity: 10,
-          genderRestriction: 'unspecified',
-          language: 'en',
-          createdAt: DateTime.utc(2026, 8, 1),
-        ),
-      ];
     await _pumpApp(
       tester,
       _TestAuthController(
@@ -1462,14 +1144,13 @@ void main() {
           sessionId: 'session-1',
         ),
       ),
-      circleApiClient: apiClient,
-      firebaseToken: 'firebase-token',
+      homeServer: HomeServer(homeExample('student-normal')),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('homeCircle-circle-1')));
+    await tester.tap(find.byKey(const Key('homeOpenAssignment')));
     await tester.pumpAndSettle();
-    expect(find.text('Circle details'), findsOneWidget);
+    expect(find.byType(MyProgressScreen), findsOneWidget);
 
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
@@ -1477,7 +1158,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('Circle details'), findsNothing);
+    expect(find.byType(MyProgressScreen), findsNothing);
   });
 
   testWidgets('switches to the profile tab and logs out',
@@ -2151,95 +1832,7 @@ void main() {
     });
   });
 
-  group('home and chats states (US1)', () {
-    for (final locale in [const Locale('ar'), const Locale('en')]) {
-      testWidgets(
-          'home quick actions remain readable at 200% in ${locale.languageCode}',
-          (tester) async {
-        await tester.binding.setSurfaceSize(const Size(320, 800));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        tester.platformDispatcher.textScaleFactorTestValue = 2;
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        await _pumpApp(
-            tester,
-            _TestAuthController(const AuthState(
-                status: AuthStatus.authenticated, sessionId: 'session-1')),
-            circleApiClient: _TestCircleApiClient(),
-            firebaseToken: 'token',
-            platformLocale: locale);
-        await tester.pumpAndSettle();
-        for (final entry in [
-          (
-            const Key('homeQuickDiscover'),
-            locale.languageCode == 'ar' ? 'اكتشاف حلقة' : 'Discover a circle'
-          ),
-          (
-            const Key('homeQuickInvite'),
-            locale.languageCode == 'ar' ? 'رابط الدعوة' : 'Invite link'
-          ),
-          (
-            const Key('homeQuickProgress'),
-            locale.languageCode == 'ar' ? 'تقدمي' : 'My progress'
-          ),
-        ]) {
-          final action = find.byKey(entry.$1);
-          await tester.ensureVisible(action);
-          await tester.pumpAndSettle();
-          expect(
-              tester
-                  .renderObject<RenderParagraph>(find.text(entry.$2))
-                  .didExceedMaxLines,
-              isFalse);
-          expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
-          expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
-          expect(action.hitTestable(), findsOneWidget);
-        }
-      });
-    }
-    testWidgets('home circle name remains readable at large text',
-        (tester) async {
-      const name = 'حلقة طويلة لتعليم تلاوة القرآن الكريم ومراجعته';
-      const description = 'مراجعة وحفظ آيات القرآن الكريم مع شرح معانيها';
-      final api = _TestCircleApiClient()
-        ..circles = [
-          CircleSummary(
-            id: 'long-name',
-            name: name,
-            description: description,
-            maxCapacity: 20,
-            genderRestriction: 'unspecified',
-            language: 'ar',
-            createdAt: DateTime.utc(2026),
-          )
-        ];
-      await tester.binding.setSurfaceSize(const Size(320, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await _pumpApp(
-          tester,
-          _TestAuthController(const AuthState(
-              status: AuthStatus.authenticated, sessionId: 'session-1')),
-          circleApiClient: api,
-          firebaseToken: 'token',
-          platformLocale: const Locale('ar'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text(name), 200);
-      final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
-      expect(paragraph.didExceedMaxLines, isFalse);
-      final descriptionParagraph =
-          tester.renderObject<RenderParagraph>(find.text(description));
-      expect(descriptionParagraph.didExceedMaxLines, isFalse);
-      final tile = find.byKey(const Key('homeCircle-long-name'));
-      expect(
-          tester
-              .getRect(tile)
-              .contains(tester.getBottomLeft(find.text(description))),
-          isTrue);
-      await tester.ensureVisible(tile);
-      await tester.pumpAndSettle();
-      expect(tile.hitTestable(), findsOneWidget);
-    });
+  group('chats states (US1)', () {
     CircleSummary circle(String id) => CircleSummary(
           id: id,
           name: 'Circle $id',
@@ -2254,97 +1847,6 @@ void main() {
           requestOptions: RequestOptions(path: '/circles'),
           type: DioExceptionType.connectionError,
         );
-
-    testWidgets('home shows branded loading while circles load',
-        (WidgetTester tester) async {
-      final apiClient = _TestCircleApiClient()
-        ..listCirclesCompleter = Completer<List<CircleSummary>>();
-      await _pumpApp(
-        tester,
-        _TestAuthController(
-          const AuthState(
-            status: AuthStatus.authenticated,
-            sessionId: 'session-1',
-          ),
-        ),
-        circleApiClient: apiClient,
-        firebaseToken: 'firebase-token',
-      );
-      await tester.pump();
-
-      expect(find.byKey(const Key('homeLoading')), findsOneWidget);
-      expect(find.byType(HalaqatyLogo), findsWidgets);
-
-      apiClient.listCirclesCompleter!.complete(const []);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('homeNoCircles')), findsOneWidget);
-    });
-
-    testWidgets(
-        'home shows an error instead of an empty state on initial failure',
-        (WidgetTester tester) async {
-      final apiClient = _TestCircleApiClient()
-        ..listCirclesError = connectionError();
-      await _pumpApp(
-        tester,
-        _TestAuthController(const AuthState(
-          status: AuthStatus.authenticated,
-          sessionId: 'session-1',
-        )),
-        circleApiClient: apiClient,
-        firebaseToken: 'firebase-token',
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('circleLoadError')), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('homeNoCircles')), findsNothing);
-    });
-
-    testWidgets(
-        'home keeps circles visible with a stale notice when refresh '
-        'fails', (WidgetTester tester) async {
-      final apiClient = _TestCircleApiClient()..circles = [circle('circle-1')];
-      await _pumpApp(
-        tester,
-        _TestAuthController(
-          const AuthState(
-            status: AuthStatus.authenticated,
-            sessionId: 'session-1',
-          ),
-        ),
-        circleApiClient: apiClient,
-        firebaseToken: 'firebase-token',
-      );
-      await tester.pumpAndSettle();
-      final homeCircle = find.byKey(const Key('homeCircle-circle-1'));
-      await tester.scrollUntilVisible(homeCircle, 250);
-      expect(find.byKey(const Key('homeCircle-circle-1')), findsOneWidget);
-
-      apiClient.listCirclesError = connectionError();
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(HomeScreen)),
-      );
-      await container
-          .read(circleDiscoveryControllerProvider.notifier)
-          .loadMyCircles();
-      await tester.pump();
-
-      expect(find.byKey(const Key('circleLoadError')), findsOneWidget);
-      await tester.scrollUntilVisible(homeCircle, 250);
-      expect(find.byKey(const Key('homeCircle-circle-1')), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('circleLoadRetry')),
-        -250,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('circleLoadRetry')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('circleLoadError')), findsNothing);
-      await tester.scrollUntilVisible(homeCircle, 250);
-      expect(find.byKey(const Key('homeCircle-circle-1')), findsOneWidget);
-    });
 
     testWidgets(
         'chats shows a retryable error instead of empty when load '

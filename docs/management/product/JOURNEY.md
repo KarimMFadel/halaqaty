@@ -378,7 +378,7 @@ An archived circle, and a person who is no longer staff, get the attendance only
 ## T-19 — Circle Management (Ongoing)
 
 **Actor:** Teacher  
-**Entry:** Circle Dashboard → Settings gear
+**Entry:** Circle Dashboard → Settings gear. Home shows staff what waits for them in all their circles, which students have no assignment for the next session, and who has not recited for long (F-024); each opens its own page.
 
 1. **Member management:**
    - Change another member's role to supervisor or student (teacher or supervisor). Making someone a teacher needs an accepted named invitation (T-06)
@@ -449,7 +449,7 @@ An archived circle, and a person who is no longer staff, get the attendance only
 
 ### S-02 — View My Progress
 
-1. Home screen → "My Progress" tab.
+1. Home shows the next session with its assignment, the nearest milestone, how a grade changed, and the memorised Surahs to revise (F-024). Each opens its place in My Progress.
 2. Four views: attendance history, Quran Map, recitation log, and statistics, for all circles or one.
 3. Tap a session or Surah → see its recitations with their own grades and teacher notes.
 4. **Cannot** edit own progress (no self-logging — OQ-020).

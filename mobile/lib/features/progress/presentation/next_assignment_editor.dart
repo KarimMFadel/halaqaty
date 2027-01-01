@@ -4,7 +4,9 @@ import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/progress/application/next_assignment_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_place.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/next_assignment_card.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
@@ -89,6 +91,8 @@ class AssignmentParts extends ConsumerWidget {
     final theme = Theme.of(context);
     final draft = ref.watch(nextAssignmentProvider(student));
     final controller = ref.read(nextAssignmentProvider(student).notifier);
+    // Asked for now, so that a picker opens at the right place at once.
+    final sessions = ref.watch(sessionsProvider(sessionsOf(student)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -101,6 +105,9 @@ class AssignmentParts extends ConsumerWidget {
             draft: draft,
             controller: controller,
             labels: labels,
+            opening: part == draft.opened
+                ? _opening(ref, part, draft, sessions.pages)
+                : null,
           ),
         ],
         if (open[AssignmentPart.unknown] case final part?) ...[
@@ -138,6 +145,25 @@ class AssignmentParts extends ConsumerWidget {
               'Use the open range or close it before you change another part or save.')),
       ],
     );
+  }
+
+  /// Where the picker of [part] starts: at what is set or left of it, or after
+  /// what the student recited last in this circle.
+  RecitationRange _opening(
+    WidgetRef ref,
+    AssignmentPart part,
+    NextAssignmentDraft draft,
+    List<List<SessionHistoryItem>> sessions,
+  ) {
+    final stored = open[part];
+    final set = draft.changes.containsKey(part)
+        ? draft.changes[part]
+        : stored?.rest ?? stored?.range;
+    if (set != null) return set;
+    final last = lastRecitation(sessions.expand((page) => page), part.wire);
+    if (last == null) return firstRange;
+    final divisions = ref.watch(quranDivisionsProvider).pages.lastOrNull;
+    return placeAfter(last, divisions) ?? firstRange;
   }
 
   String _failureMessage(ProgressFailure failure) => switch (failure) {
@@ -183,6 +209,7 @@ class _PartRow extends StatelessWidget {
     required this.draft,
     required this.controller,
     required this.labels,
+    required this.opening,
   });
 
   final AssignmentPart part;
@@ -193,12 +220,19 @@ class _PartRow extends StatelessWidget {
   final NextAssignmentController controller;
   final ProgressLabels labels;
 
+  /// Where the picker starts while this part is open, otherwise null.
+  final RecitationRange? opening;
+
   @override
   Widget build(BuildContext context) {
     final isChanged = draft.changes.containsKey(part);
     final range = isChanged ? draft.changes[part] : open?.range;
     final rest = open?.rest;
-    final isOpened = draft.opened == part;
+    final chosen = switch (opening) {
+      null => null,
+      final opening => draft.openedRange ?? opening,
+    };
+    final isOpened = chosen != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -230,7 +264,7 @@ class _PartRow extends StatelessWidget {
                   _ => labels.text('تغيير', 'Change'),
                 },
                 onPressed: draft.opened == null || isOpened
-                    ? () => controller.toggle(part, range)
+                    ? () => controller.toggle(part)
                     : null,
               ),
               if (range != null)
@@ -254,17 +288,17 @@ class _PartRow extends StatelessWidget {
                 'اقتراح: الباقي ${rest.text(rtl: true)}، اضغط للقبول',
                 'Suggestion: the rest, ${rest.text(rtl: false)}. Tap to accept')),
           ),
-        if (isOpened) ...[
+        if (chosen != null) ...[
           const SizedBox(height: 8),
           RecitationRangeFields(
-            initialRange: draft.openedRange!,
+            initialRange: chosen,
             onChanged: controller.chooseRange,
             isAssigning: true,
           ),
           const SizedBox(height: 8),
           OutlinedButton(
             key: const Key('assignmentUseRange'),
-            onPressed: controller.confirmRange,
+            onPressed: () => controller.set(part, chosen),
             child: Text(labels.text('اختيار هذا النطاق', 'Use this range')),
           ),
         ],

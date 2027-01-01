@@ -1017,6 +1017,8 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 **Built in the second part, the live room:** the student's turn starts from the matching part, or from what is left of it; the student sees their own; a round without grades asks to confirm the range when there is a matching part; the step that sets the next assignment opens right after the turn; and revision rounds are named near and far revision. It was tried on the emulator on 2026-12-24, not on a real phone.
 
+**Added on 2027-01-01, in the app and on the web:** the range pickers open where the student stopped, and a new round after the circle's last round of its kind, instead of at Al-Fatihah every time. The rule is in [JOURNEY.md](JOURNEY.md), T-13 step 4. Tests only; not tried on a phone.
+
 ---
 
 ### F-022: Report Review and Account Moderation

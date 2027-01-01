@@ -1,3 +1,4 @@
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 
 /// Surah status decided by the server. A value this version does not know
@@ -74,6 +75,7 @@ class Recitation {
     required this.toAyah,
     required this.type,
     required this.completedAt,
+    this.toSurahId,
     this.toSurahNameArabic,
     this.toSurahNameTransliterated,
     this.grade,
@@ -91,6 +93,7 @@ class Recitation {
 
   /// Set only when the recitation ended in another Surah, which [toAyah]
   /// then belongs to.
+  final int? toSurahId;
   final String? toSurahNameArabic;
   final String? toSurahNameTransliterated;
   final int toAyah;
@@ -107,6 +110,13 @@ class Recitation {
   /// hides both from them.
   final bool isHidden;
 
+  RecitationRange get range => (
+        surahId: surahId,
+        fromAyah: fromAyah,
+        toSurahId: toSurahId ?? surahId,
+        toAyah: toAyah,
+      );
+
   factory Recitation.fromJson(Map<String, dynamic> json) => Recitation(
         id: json['id'] as String,
         circleId: json['circle_id'] as String,
@@ -115,6 +125,7 @@ class Recitation {
         surahNameArabic: json['surah_name_arabic'] as String,
         surahNameTransliterated: json['surah_name_transliterated'] as String,
         fromAyah: json['from_ayah'] as int,
+        toSurahId: json['to_surah_id'] as int?,
         toSurahNameArabic: json['to_surah_name_arabic'] as String?,
         toSurahNameTransliterated:
             json['to_surah_name_transliterated'] as String?,

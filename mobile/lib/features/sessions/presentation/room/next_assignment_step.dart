@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/next_assignment_editor.dart';
@@ -54,8 +55,11 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
     }
     final open = students?[widget.turn.studentId];
     if (open == null) return widget.onClose();
-    // The student's page may still hold changes nobody saved.
-    ref.invalidate(nextAssignmentProvider(_student));
+    // The student's page may still hold changes nobody saved, and their
+    // sessions as they were before this turn.
+    ref
+      ..invalidate(nextAssignmentProvider(_student))
+      ..invalidate(sessionsProvider(sessionsOf(_student)));
     setState(() => _isStarted = true);
     final part = AssignmentPart.ofRound(widget.turn.roundType);
     final rest = open[part]?.rest;

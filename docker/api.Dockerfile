@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # API runtime for F-004 chat media parsing (ADR-022).
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27-bookworm AS build
 
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./

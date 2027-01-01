@@ -178,10 +178,13 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
     final currentUserId = ref.watch(authControllerProvider).user?.id;
     final members =
         ref.watch(circleMembersProvider(widget.circleId)).valueOrNull;
-    final isTeacher = members?.any((member) =>
-            member.userId == currentUserId &&
-            member.role == CircleRole.teacher) ??
-        false;
+    final myRole = members
+        ?.where((member) => member.userId == currentUserId)
+        .firstOrNull
+        ?.role;
+    final isTeacher = myRole == CircleRole.teacher;
+    // Students may not pin (ROLES.md); an unknown role is offered nothing.
+    final canPin = !state.readOnly && (myRole?.isStaff ?? false);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final memberNames = {
       for (final member in members ?? const <CircleMember>[])
@@ -300,7 +303,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                               userId: currentUserId ?? '',
                                               isTeacher: isTeacher,
                                               now: DateTime.now().toUtc()),
-                                      onTogglePin: state.readOnly
+                                      onTogglePin: !canPin
                                           ? null
                                           : () => unawaited(
                                                 message.pinnedAt == null

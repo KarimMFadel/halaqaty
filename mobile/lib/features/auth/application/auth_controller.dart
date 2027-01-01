@@ -970,7 +970,7 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {
-    if (!state.isAuthenticated || state.isLoading) return;
+    if (!mounted || !state.isAuthenticated || state.isLoading) return;
     final registration = Completer<void>();
     _tokenRegistrations.add(registration);
     try {

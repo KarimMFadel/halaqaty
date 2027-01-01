@@ -464,6 +464,25 @@ void main() {
       expect(h.storage.values['halaqaty_session_id'], isNull);
     }
 
+    test('a refused sign-in or registration says so', () async {
+      final h = await start();
+      h.api.createSessionError = _backendError();
+      await h.signIn();
+
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+      expect(h.controller.state.isLoading, isFalse);
+      expect(h.controller.state.errorMessage, 'invalid-credential');
+
+      h.api.registerAccountError = _backendError();
+      await h.controller.register(
+          email: 'a@example.com',
+          password: 'password',
+          displayName: 'A',
+          preferredLanguage: 'ar');
+
+      expect(h.controller.state.errorMessage, 'invalid-credential');
+    });
+
     test('a sign-in keeps the reason, explanation and date', () async {
       final h = await start();
       h.api.createSessionError = _closedByStaff();

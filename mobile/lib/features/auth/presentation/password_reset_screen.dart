@@ -88,6 +88,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
             controller: _emailController,
             enabled: !isSending,
             keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _submit(),
             decoration: InputDecoration(

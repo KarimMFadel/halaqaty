@@ -125,9 +125,6 @@ jobs:
     needs: detect-test-targets
     if: needs.detect-test-targets.outputs.flutter_enabled == 'true' && needs.detect-test-targets.outputs.flutter_integration_enabled == 'true'
     runs-on: ubuntu-24.04
-    env:
-      # flutter_secure_storage_linux vendors an older nlohmann/json header.
-      CXXFLAGS: -Wno-error=deprecated-literal-operator
     defaults:
       run:
         working-directory: mobile

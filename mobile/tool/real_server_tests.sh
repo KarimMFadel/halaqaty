@@ -71,7 +71,5 @@ copy_app
 cd /app/mobile
 flutter pub get >/dev/null
 for test_file in teacher_round_journey_test.dart livekit_media_session_test.dart; do
-  # Newer compilers reject a warning inside a plugin's bundled code.
-  CXXFLAGS=-Wno-error=deprecated-literal-operator \
-    xvfb-run -a flutter test "integration_test/$test_file" -d linux --no-pub
+  xvfb-run -a flutter test "integration_test/$test_file" -d linux --no-pub
 done

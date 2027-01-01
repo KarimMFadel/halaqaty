@@ -95,7 +95,7 @@ cannot run beside the temporary Android stack.
 | `halaqaty-flutter-ci:local` | Linux integration tests; base of `flutter-tools` | See the build command below |
 | `halaqaty-flutter-tools:local` | `halaqaty-dev-tools` | `docker compose build flutter-tools` |
 | `ghcr.io/cirruslabs/flutter:stable` | Flutter fallback | Pulled automatically |
-| `golangci/golangci-lint:v2.12.2` | Go lint at the CI version | Pulled automatically |
+| `golangci/golangci-lint:v2.16.0` | Go lint at the CI version | Pulled automatically |
 | `node:22-alpine` | Spectral | Pulled automatically |
 
 `halaqaty-flutter-ci:local` has no Dockerfile in the repository. Build it with:
@@ -121,14 +121,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends clang cmake nin
 |---|---|---|
 | Flutter | 3.47.4 | 3.47.4 |
 | Flutter in the Docker images | 3.44.0 | not used |
-| golangci-lint | 1.64.8 | 2.12.2 |
+| golangci-lint | 1.64.8 | 2.16.0 |
 | PostgreSQL | 16-alpine | 16-alpine |
 
 The local golangci-lint is older than CI, so a local pass does not prove that
 the CI lint job passes. To run the CI version from the repository root:
 
 ```powershell
-docker run --rm -v "${PWD}/backend:/app" -v halaqaty-go-mod-cache:/go/pkg/mod -v halaqaty-go-build-cache:/root/.cache -w /app golangci/golangci-lint:v2.12.2 golangci-lint run ./...
+docker run --rm -v "${PWD}/backend:/app" -v halaqaty-go-mod-cache:/go/pkg/mod -v halaqaty-go-build-cache:/root/.cache -w /app golangci/golangci-lint:v2.16.0 golangci-lint run ./...
 ```
 
 ### Check the environment

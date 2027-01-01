@@ -2043,13 +2043,13 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 | Module | Pinned Version | Notes |
 |--------|---------------|-------|
-| `net/http` | Go 1.26 standard library | HTTP server and routing (ADR-031) |
-| `livekit/server-sdk-go/v2` | `v2.18.1` | LiveKit room + token management |
+| `net/http` | Go 1.27 standard library | HTTP server and routing (ADR-031) |
+| `livekit/server-sdk-go/v2` | `v2.20.1` | LiveKit room + token management |
 | `gorilla/websocket` | `v1.5.4` pre-release | WebSocket upgrades |
-| `jackc/pgx/v5` | `v5.7.2` | PostgreSQL driver |
+| `jackc/pgx/v5` | `v5.14.1` | PostgreSQL driver |
 | `golang-migrate` CLI | Not in `go.mod` | Schema migrations (ADR-006) |
-| `firebase.google.com/go/v4` | `v4.15.1` | Firebase Admin SDK (identity and FCM) |
-| `minio/minio-go/v7` | `v7.3.0` | Narrow S3-compatible chat object/versioning client; talks to RustFS |
+| `firebase.google.com/go/v4` | `v4.23.0` | Firebase Admin SDK (identity and FCM) |
+| `minio/minio-go/v7` | `v7.4.1` | Narrow S3-compatible chat object/versioning client; talks to RustFS |
 
 ### Infrastructure
 

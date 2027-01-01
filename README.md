@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-blue.svg)](https://flutter.dev)
-[![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)](https://go.dev)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8.svg)](https://go.dev)
 [![LiveKit](https://img.shields.io/badge/Audio-LiveKit-orange.svg)](https://livekit.io)
 
 ---
@@ -80,7 +80,7 @@ halaqaty/
 │   └── memory/constitution.md       ← Governing document — read before writing any code
 ├── .github/                        ← Copilot agents, skills, prompts, workflows
 ├── .opencode/                      ← OpenCode agent and skill definitions
-├── backend/                        ← Go 1.26 service (module halaqaty/backend) — see backend/ layout
+├── backend/                        ← Go 1.27 service (module halaqaty/backend) — see backend/ layout
 ├── mobile/                         ← Flutter app (package halaqaty_mobile) — see mobile/ layout
 ├── specs/                          ← Spec-Kit per-feature specs (generated, do not edit manually)
 │                                   ← each subdirectory is a feature (e.g., 001-auth-roles-profile)

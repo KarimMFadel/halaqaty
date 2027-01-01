@@ -15,8 +15,14 @@ final _publicJoinFailureProvider =
     StateProvider.autoDispose<CircleJoinFailure?>((ref) => null);
 
 class CircleDiscoveryScreen extends ConsumerStatefulWidget {
-  const CircleDiscoveryScreen({super.key, this.onOpenInvite});
+  const CircleDiscoveryScreen({
+    super.key,
+    this.onOpenInvite,
+    this.opensDiscover = false,
+  });
 
+  /// Whether the public circles show first, instead of the person's own.
+  final bool opensDiscover;
   final VoidCallback? onOpenInvite;
 
   @override
@@ -55,6 +61,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.opensDiscover ? 1 : 0,
       child: Builder(
         builder: (context) => Scaffold(
           appBar:

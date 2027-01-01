@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
+import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/main.dart';
 
 import '../helpers/fake_session_media.dart';
 import '../helpers/fake_session_room.dart';
+import '../helpers/home_server.dart';
 
 final _progressRow = find.byKey(const Key('openCircleProgress'));
 
@@ -31,7 +32,7 @@ void main() {
     await _startApp(tester, server);
 
     server.isOffline = false;
-    await tester.tap(find.byKey(const Key('circleLoadRetry')));
+    await tester.tap(find.byKey(const Key('homeRetry')));
     await tester.pumpAndSettle();
     await _openCircle(tester);
 
@@ -60,13 +61,13 @@ void main() {
       (tester) async {
     final server = _Server()..accountStatus = 503;
     await _startApp(tester, server);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
+    expect(find.byKey(const Key('homeSession')), findsOneWidget);
 
     server.accountStatus = 200;
     await _returnToApp(tester);
 
     expect(find.text('Hello, Ali'), findsOneWidget);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
+    expect(find.byKey(const Key('homeSession')), findsOneWidget);
   });
 
   // A room that is open but not joined counts too: a new user would rebuild
@@ -215,7 +216,9 @@ Future<void> _leaveRoom(WidgetTester tester, {required bool isJoined}) async {
 }
 
 Future<void> _openCircle(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('homeCircle-circle-1')));
+  await tester.tap(find.text('Circles'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Fajr'));
   await tester.pumpAndSettle();
 }
 
@@ -298,29 +301,12 @@ class _Server {
       }
     }));
 
-  static String _inHours(int hours) =>
-      DateTime.now().toUtc().add(Duration(hours: hours)).toIso8601String();
-
   Object _answer(String path) => switch (path) {
         '/auth/me' => accountStatus == 200 ? account : accountStatus,
         '/circles' => {
             'data': [_circle]
           },
-        '/calendar/me' => {
-            'items': [
-              {
-                'occurrence_key': 'one',
-                'circle_id': 'circle-1',
-                'circle_name': 'Fajr',
-                'title': 'Review',
-                'starts_at': _inHours(1),
-                'ends_at': _inHours(2),
-                'planning_timezone': 'Africa/Cairo',
-                'state': 'scheduled',
-              }
-            ],
-            'warnings': {'warnings': <Object>[]},
-          },
+        '/users/me/home' => homeExample('staff-normal'),
         '/circles/circle-1' => _circle,
         '/circles/circle-1/members' => {
             'data': [

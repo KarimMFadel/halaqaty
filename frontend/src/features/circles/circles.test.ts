@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/errors'
-import type { Schema } from '@/api/client'
 import { isAccessLost, joinErrorText, staffErrorText } from './circleErrors'
 import { isWaitingRequest, readInvite, type JoinAnswer } from './invite'
-import { monthAfter, nextSession, type CalendarItem } from './nextSession'
 import { canChangeRole, canOpenDirectChat, canRemoveMember, circleTabs } from './roleRules'
 import type { CircleRole } from './useCircle'
 
@@ -77,20 +75,5 @@ describe('roles', () => {
     expect(circleTabs('teacher', false)).toEqual([...shared, 'progress', 'excuses', 'invitations', 'requests', 'manage'])
     expect(circleTabs('teacher', true)).toEqual([...shared, 'progress', 'excuses'])
     expect(circleTabs('student', true)).toEqual(shared)
-  })
-})
-
-describe('the next session', () => {
-  const item = (starts_at: string, state: Schema<'CalendarItem'>['state'] = 'scheduled') => ({ starts_at, state }) as CalendarItem
-  const now = new Date('2026-12-30T10:00:00Z')
-
-  it('is the earliest planned one that has not started', () => {
-    const items = [item('2026-12-31T10:00:00Z'), item('2026-12-30T12:00:00Z', 'cancelled'), item('2026-12-30T18:00:00Z'), item('2026-12-30T09:00:00Z')]
-    expect(nextSession(items, now)?.starts_at).toBe('2026-12-30T18:00:00Z')
-    expect(nextSession([item('2026-12-30T10:00:00Z')], now)).toBeNull()
-  })
-
-  it('looks into the next year after December', () => {
-    expect([monthAfter('2026-12'), monthAfter('2026-09')]).toEqual(['2027-01', '2026-10'])
   })
 })

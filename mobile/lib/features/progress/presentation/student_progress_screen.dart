@@ -50,13 +50,14 @@ class StudentProgressScreen extends ConsumerWidget {
           ? labels.text('اختر سورة لعرضها أو لتقييم حفظها.',
               'Choose a Surah to view it or assess memorization.')
           : null,
-      onOpenSurah: (surahId) => _openSurah(context, student, surahId),
+      onOpenSurah: (surahId) => openSurah(context, student, surahId),
       onOpenRecitation: (recitation) =>
           _openRecitation(context, student, recitation),
     );
   }
 
-  static void _openSurah(
+  /// Opens one Surah of [student], and from there its recitations.
+  static void openSurah(
           BuildContext context, StaffStudent student, int surahId) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (context) => SurahDetailScreen(
@@ -73,7 +74,7 @@ class StudentProgressScreen extends ConsumerWidget {
         builder: (context) => StudentRecitationScreen(
           student: student,
           recitation: recitation,
-          onOpenSurah: (surahId) => _openSurah(context, student, surahId),
+          onOpenSurah: (surahId) => openSurah(context, student, surahId),
         ),
       ));
 }

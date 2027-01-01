@@ -29,3 +29,17 @@ export const clockTime = (value: Date | string, language: Language, timeZone?: s
 /** `YYYY-MM-DD` of a moment in a time zone. */
 export const localDate = (value: Date | string, timeZone?: string) =>
   new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(new Date(value))
+
+const quarter = 900_000
+/** The moment a new day starts after `from` in a time zone. Days of 23 and 25 hours count too, and every zone changes its day at a quarter of an hour. */
+export function nextDayStart(from: number, timeZone: string): number {
+  const today = localDate(new Date(from), timeZone)
+  let last = Math.floor(from / quarter)
+  let next = last + 101
+  while (next - last > 1) {
+    const middle = Math.floor((last + next) / 2)
+    if (localDate(new Date(middle * quarter), timeZone) === today) last = middle
+    else next = middle
+  }
+  return next * quarter
+}

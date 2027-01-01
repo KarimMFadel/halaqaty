@@ -173,7 +173,7 @@ type CircleRepositoryTestSuite struct {
 func (s *CircleRepositoryTestSuite) SetupSuite() {
     ctx := context.Background()
 
-    container, err := postgres.Run(ctx, "postgres:16-alpine",
+    container, err := postgres.Run(ctx, "postgres:18-alpine",
         postgres.WithDatabase("halaqaty_test"),
         postgres.WithUsername("test"),
         postgres.WithPassword("test"),

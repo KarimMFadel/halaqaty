@@ -62,7 +62,7 @@ func TestQueueService_AddStudent(t *testing.T) {
 
 ### Integration Tests
 
-**Tool:** Go tests with `-tags=integration` against the PostgreSQL 16 in `DATABASE_URL`. Without it they skip.
+**Tool:** Go tests with `-tags=integration` against the PostgreSQL 18 in `DATABASE_URL`. Without it they skip.
 
 **Coverage target:** All HTTP handlers + all WebSocket event handlers
 

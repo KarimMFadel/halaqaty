@@ -361,6 +361,25 @@ void main() {
   });
 
   group('RegisterScreen — US5 hierarchy, targets, and direction', () {
+    testWidgets('offers the addresses and passwords saved on the phone',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_buildRegisterScreen(_StubAuthNotifier()));
+
+      Iterable<String>? hints(String key) => tester
+          .widget<EditableText>(find.descendant(
+              of: find.byKey(Key(key)), matching: find.byType(EditableText)))
+          .autofillHints;
+      expect(hints('emailField'), contains(AutofillHints.email));
+      expect(hints('passwordField'), [AutofillHints.newPassword]);
+      // One group, so the phone fills the address and its password together.
+      expect(
+        find.ancestor(
+            of: find.byKey(const Key('passwordField')),
+            matching: find.byType(AutofillGroup)),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('localized sign-in link opens login',
         (WidgetTester tester) async {
       final router = _authFlowRouter('/register');
@@ -572,6 +591,25 @@ void main() {
   });
 
   group('LoginScreen — US5 hierarchy, targets, and direction', () {
+    testWidgets('offers the addresses and passwords saved on the phone',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_buildLoginScreen(_StubAuthNotifier()));
+
+      Iterable<String>? hints(String key) => tester
+          .widget<EditableText>(find.descendant(
+              of: find.byKey(Key(key)), matching: find.byType(EditableText)))
+          .autofillHints;
+      expect(hints('emailField'), contains(AutofillHints.email));
+      expect(hints('passwordField'), [AutofillHints.password]);
+      // One group, so the phone fills the address and its password together.
+      expect(
+        find.ancestor(
+            of: find.byKey(const Key('passwordField')),
+            matching: find.byType(AutofillGroup)),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('localized create-account link opens registration',
         (WidgetTester tester) async {
       final router = _authFlowRouter('/login');

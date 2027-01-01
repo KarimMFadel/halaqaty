@@ -462,6 +462,15 @@ class _LifecycleObserver with WidgetsBindingObserver {
   }
 }
 
+/// The events of the bell's own connection, for whatever else shows data that a
+/// notice may have changed.
+final notificationEventsProvider =
+    Provider<StreamController<NotificationRealtimeEvent>>((ref) {
+  final events = StreamController<NotificationRealtimeEvent>.broadcast();
+  ref.onDispose(events.close);
+  return events;
+});
+
 /// App-wide bell/history authority. Non-autoDispose: the bell is always
 /// visible inside the shell while authenticated. Rebuilt by the auth
 /// session id only — login, restore, account switch (new id) and logout
@@ -472,6 +481,7 @@ final notificationHistoryControllerProvider = StateNotifierProvider<
     NotificationHistoryController, NotificationHistoryState>((ref) {
   final sessionId =
       ref.watch(authControllerProvider.select((s) => s.sessionId));
+  final events = ref.watch(notificationEventsProvider);
   final controller = NotificationHistoryController(
     repository: ref.watch(notificationRepositoryProvider),
     credentials: ref.watch(notificationCredentialsProvider),
@@ -483,6 +493,9 @@ final notificationHistoryControllerProvider = StateNotifierProvider<
         throw StateError('Notification session changed.');
       }
       return fresh;
+    }).map((event) {
+      events.add(event);
+      return event;
     }),
     logout: () async {
       if (ref.read(authControllerProvider).sessionId == sessionId) {

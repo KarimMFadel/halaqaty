@@ -125,6 +125,73 @@ void main() {
     });
   });
 
+  group('the direction of memorisation', () {
+    /// The place after [recited], from the oldest recitation to the newest.
+    RecitationRange? after(String type, List<RecitationRange> recited,
+            {String grade = 'good'}) =>
+        nextPlace([
+          SessionHistoryItem.fromJson(sessionJson('s', recitations: [
+            for (final (day, range) in recited.indexed)
+              recitationJson('r$day',
+                  surah: range.surahId,
+                  from: range.fromAyah,
+                  to: range.toAyah,
+                  toSurah: range.toSurahId,
+                  type: type,
+                  grade: grade,
+                  completedAt: '2026-12-${10 + day}T17:30:00Z'),
+          ])),
+        ], type, divisions);
+
+    for (final (name, recited, next) in [
+      (
+        'upward: the Surah before',
+        [_range(114, 1, 6), _range(113, 1, 5)],
+        _range(112, 1, 4)
+      ),
+      (
+        'upward, the last Surah in two parts',
+        [_range(114, 1, 6), _range(113, 1, 3), _range(113, 4, 5)],
+        _range(112, 1, 4)
+      ),
+      (
+        'upward, two Surahs at a time',
+        [_range(113, 1, 6, toSurah: 114), _range(111, 1, 4, toSurah: 112)],
+        _range(110, 1, 3)
+      ),
+      (
+        'upward, inside a Surah: its rest',
+        [_range(114, 1, 6), _range(113, 1, 3)],
+        _range(113, 4, 5)
+      ),
+      (
+        'downward: the next Surah',
+        [_range(112, 1, 4), _range(113, 1, 5)],
+        _range(114, 1, 6)
+      ),
+      ('one Surah only: the next one', [_range(113, 1, 5)], _range(114, 1, 6)),
+      (
+        'a jump to another place: the next one',
+        [_range(114, 1, 6), _range(67, 1, 30)],
+        _range(68, 1, 52)
+      ),
+      (
+        'before Al-Fatihah there is nothing: the next one',
+        [_range(2, 1, 286), _range(1, 1, 7)],
+        _range(2, 1, 286)
+      ),
+    ]) {
+      test(name, () => expect(after('new_memorization', recited), next));
+    }
+
+    test('does not matter in revision, nor after the grade "Repeat"', () {
+      final recited = [_range(114, 1, 6), _range(113, 1, 5)];
+      expect(after('revision', recited), _range(114, 1, 6));
+      expect(after('new_memorization', recited, grade: 'repeat'),
+          _range(113, 1, 5));
+    });
+  });
+
   group("the circle's last round of a kind", () {
     List<SessionTurn> turns(List<Json> recitations) => [
           for (final json in recitations)

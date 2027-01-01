@@ -522,7 +522,7 @@ timed by a person (T067). They are not reported as passed.
 
 #### Acceptance Criteria
 
-- Multiple recurring entries per circle: selected weekdays on weekly/biweekly patterns, positive whole-number day/week intervals, or explicitly selected dates; local start/end time, IANA planning timezone, and optional inclusive local end date
+- Multiple recurring entries per circle: selected weekdays on weekly/biweekly patterns, positive whole-number day/week intervals, or explicitly selected dates; local start time and duration, IANA planning timezone, and optional inclusive local end date
 - A circle can have multiple schedule entries (e.g., Sun + Wed)
 - Push notifications: configurable reminder intervals (1hr, 30min, 15min, 5min before session)
 - Attendance policy consumes F-005 `session_participant_presence` facts; it classifies attendance rather than treating a join as an automatic final status
@@ -1045,7 +1045,9 @@ A website with what the mobile app does, on the same backend and accounts: sign-
 
 **Priority:** P1 | **Status:** 🟠 In Progress (look, specification and plan approved by Karim, 2026-12-31) | **Phase:** 3
 
-Home on the phone and on the web says what is next, what waits for the person, how they are doing, and what is new, and opens the existing page for each. A student sees the next session with its assignment, the nearest milestone, how a grade changed, and the memorised Surahs to revise. A teacher or supervisor sees which students have no assignment, what needs an answer in all circles, and who has not recited for long. It has no ranking, points or streaks. The closed trial does not wait for it. The server part comes first, then both apps together.
+Home on the phone and on the web says what is next, what waits for the person, how they are doing, and what is new, and opens the existing page for each. A student sees the next session with its assignment, the nearest milestone, how a grade changed, and the memorised Surahs to revise. A teacher or supervisor sees which students have no assignment, what needs an answer in all circles, and who has not recited for long. It has no ranking, points or streaks. The closed trial does not wait for it.
+
+**Built on 2027-01-01:** the server part is merged, and both apps show the new Home. Not tried yet on a real phone or a real server.
 
 [Sample](../../engineering/design/home-dashboard-sample.html), [specification](../../../specs/024-home-dashboard/spec.md), [plan](../../../specs/024-home-dashboard/plan.md), [tasks](../../../specs/024-home-dashboard/tasks.md).
 

@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/my_progress_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/recitation_detail_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/surah_detail_screen.dart';
@@ -14,11 +15,14 @@ const notificationProgressPath = '/progress';
 const _surahs = 'surahs';
 const _recitations = 'recitations';
 const _circleParameter = 'circle_id';
+const _tabParameter = 'tab';
 
 /// The student progress screens under [basePath].
 GoRoute progressRoute(String basePath) => GoRoute(
       path: basePath,
       builder: (context, state) => MyProgressScreen(
+        initialTab: ProgressTab.values
+            .asNameMap()[state.uri.queryParameters[_tabParameter]],
         onOpenSurah: (surahId, circleId) => context
             .push(surahProgressPath(basePath, surahId, circleId: circleId)),
         onOpenRecitation: (recitationId, circleId) => context
@@ -50,6 +54,10 @@ GoRoute progressRoute(String basePath) => GoRoute(
         ),
       ],
     );
+
+/// My progress with [tab] open.
+String progressTabPath(String basePath, ProgressTab tab) =>
+    '$basePath?$_tabParameter=${tab.name}';
 
 String surahProgressPath(String basePath, int surahId, {String? circleId}) =>
     _path('$basePath/$_surahs/$surahId', circleId);

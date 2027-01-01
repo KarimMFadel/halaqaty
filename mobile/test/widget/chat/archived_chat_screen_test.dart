@@ -15,6 +15,8 @@ import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_media_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
 import '../../helpers/stub_auth_notifier.dart';
 
@@ -52,6 +54,15 @@ void main() {
                 )),
             groupChatControllerProvider('circle')
                 .overrideWith((_) => controller),
+            // A teacher, who would be offered pin and delete in an open circle.
+            circleMembersProvider('circle').overrideWith((_) async => [
+                  CircleMember(
+                    userId: 'me',
+                    displayName: 'Me',
+                    role: CircleRole.teacher,
+                    joinedAt: DateTime.utc(2026),
+                  ),
+                ]),
             chatMediaAccessControllerProvider('voice-1')
                 .overrideWith((_) => media.controller),
           ],

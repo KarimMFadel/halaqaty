@@ -34,16 +34,34 @@ export function rangeAfter(last: AyahRange, divisions: Schema<'QuranDivisions'> 
 const rangeOf = (recitation: Recitation) =>
   makeRange(recitation.surah_id, recitation.from_ayah, endSurahOf(recitation), recitation.to_ayah)
 
-/** The student's latest recitation in rounds of `type`. */
-export const lastRecitation = (sessions: { recitations: Recitation[] }[], type: string) =>
+/** The student's latest recitation in rounds of `type`, without those that start in a Surah of `outside`. */
+export const lastRecitation = (sessions: { recitations: Recitation[] }[], type: string, outside?: AyahRange) =>
   sessions
     .flatMap(({ recitations }) => recitations.filter((recitation) => recitation.type === type))
+    .filter(({ surah_id }) => !outside || surah_id < outside.surah_id || surah_id > endSurahOf(outside))
     .reduce<Recitation | undefined>((last, next) => (last && Date.parse(last.completed_at) >= Date.parse(next.completed_at) ? last : next), undefined)
 
 /** Where the student goes on after `last`. "Repeat" asks for the same range again, as for an open assignment (F-021, Q4). */
 export function placeAfter(last: Recitation | undefined, divisions: Schema<'QuranDivisions'> | undefined): AyahRange | null {
   if (!last) return null
   return last.grade === 'repeat' ? rangeOf(last) : rangeAfter(rangeOf(last), divisions)
+}
+
+/**
+ * Where the student goes on in rounds of `type`, after their `sessions`.
+ *
+ * Many students memorise from An-Nas upward. Whoever finished a Surah right
+ * after the one that follows it goes on to the Surah before it. Revision always
+ * follows the order of the Mushaf.
+ */
+export function nextPlace(sessions: { recitations: Recitation[] }[], type: string, divisions: Schema<'QuranDivisions'> | undefined): AyahRange | null {
+  const last = lastRecitation(sessions, type)
+  if (last && type === 'new_memorization' && last.grade !== 'repeat' && last.surah_id > 1) {
+    const end = endSurahOf(last)
+    const endsSurah = last.to_ayah >= ayahCountOf(end)
+    if (endsSurah && lastRecitation(sessions, type, rangeOf(last))?.surah_id === end + 1) return wholeSurah(last.surah_id - 1)
+  }
+  return placeAfter(last, divisions)
 }
 
 /**

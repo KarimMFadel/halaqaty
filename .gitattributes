@@ -1,0 +1,2 @@
+# Git on Windows changed the line endings of a test PDF and broke it.
+*.pdf binary

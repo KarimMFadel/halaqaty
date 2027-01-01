@@ -160,10 +160,10 @@ class AssignmentParts extends ConsumerWidget {
         ? draft.changes[part]
         : stored?.rest ?? stored?.range;
     if (set != null) return set;
-    final last = lastRecitation(sessions.expand((page) => page), part.wire);
-    if (last == null) return firstRange;
+    final recited = sessions.expand((page) => page);
+    if (lastRecitation(recited, part.wire) == null) return firstRange;
     final divisions = ref.watch(quranDivisionsProvider).pages.lastOrNull;
-    return placeAfter(last, divisions) ?? firstRange;
+    return nextPlace(recited, part.wire, divisions) ?? firstRange;
   }
 
   String _failureMessage(ProgressFailure failure) => switch (failure) {

@@ -6,7 +6,7 @@ import { Button, Loading } from '@/ui'
 import { assignmentParts, canSave, clearPart, emptyDraft, partOf, setPart, shownRange, togglePart, type AssignmentDraft, type AssignmentPartName, type OpenPart } from './assignment'
 import { useProgressLabels } from './labels'
 import { PartText } from './NextAssignmentCard'
-import { firstRange, lastRecitation, placeAfter } from './nextPlace'
+import { firstRange, nextPlace } from './nextPlace'
 import { isOffline, isRateLimited, Panel, RetryNote, StatusChip, tooManyRequests } from './parts'
 import { circleAssignmentsQuery, isUnavailable, quranDivisionsQuery, sessionsQuery } from './queries'
 import { rangeText, sameRange, type AyahRange } from './quran'
@@ -68,7 +68,7 @@ function usePlaces(circleId: string, studentId: string) {
   const pages = sessions.data?.pages.flatMap(({ data }) => data) ?? []
   const hasRecited = pages.some(({ recitations }) => recitations.length > 0)
   const divisions = useQuery({ ...quranDivisionsQuery, enabled: hasRecited }).data
-  return (part: AssignmentPartName) => placeAfter(lastRecitation(pages, part), divisions) ?? firstRange
+  return (part: AssignmentPartName) => nextPlace(pages, part, divisions) ?? firstRange
 }
 
 function AssignmentForm({ circleId, studentId, parts, completedRoundType, onSaved }: EditorProps & { parts: OpenPart[] }) {

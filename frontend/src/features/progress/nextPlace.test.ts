@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Schema } from '@/api/client'
 import type { Recitation } from './labels'
-import { lastRecitation, lastRoundRange, placeAfter, rangeAfter } from './nextPlace'
+import { lastRecitation, lastRoundRange, nextPlace, placeAfter, rangeAfter } from './nextPlace'
 import { makeRange } from './quran'
 
 const segment = (surah_id: number, from_ayah: number, to_ayah: number, rub: number) =>
@@ -56,6 +56,29 @@ describe('what the student recited last in a part', () => {
     expect(placeAfter(recitation({ grade: 'repeat' }), divisions)).toEqual(makeRange(67, 1, 67, 10))
     expect(placeAfter(recitation({ grade: null }), divisions)).toEqual(makeRange(67, 11, 67, 30))
     expect(placeAfter(undefined, divisions)).toBeNull()
+  })
+})
+
+describe('the direction of memorisation', () => {
+  /** Recitations from the oldest to the newest: first Surah, first Ayah, last Ayah, last Surah. */
+  const after = (type: Recitation['type'], recited: [number, number, number, number?][], grade = 'good') =>
+    nextPlace([{ recitations: recited.map(([surah_id, from_ayah, to_ayah, to_surah_id], day) =>
+      recitation({ type, surah_id, from_ayah, to_ayah, to_surah_id, grade: grade as Recitation['grade'], completed_at: `2026-12-${10 + day}T18:00:00Z` })) }], type, divisions)
+
+  it.each<[string, [number, number, number, number?][], ReturnType<typeof makeRange>]>([
+    ['upward: the Surah before', [[114, 1, 6], [113, 1, 5]], makeRange(112, 1, 112, 4)],
+    ['upward, the last Surah in two parts', [[114, 1, 6], [113, 1, 3], [113, 4, 5]], makeRange(112, 1, 112, 4)],
+    ['upward, two Surahs at a time', [[113, 1, 6, 114], [111, 1, 4, 112]], makeRange(110, 1, 110, 3)],
+    ['upward, inside a Surah: its rest', [[114, 1, 6], [113, 1, 3]], makeRange(113, 4, 113, 5)],
+    ['downward: the next Surah', [[112, 1, 4], [113, 1, 5]], makeRange(114, 1, 114, 6)],
+    ['one Surah only: the next one', [[113, 1, 5]], makeRange(114, 1, 114, 6)],
+    ['a jump to another place: the next one', [[114, 1, 6], [68, 1, 52]], makeRange(69, 1, 69, 52)],
+    ['before Al-Fatihah there is nothing: the next one', [[2, 1, 286], [1, 1, 7]], makeRange(2, 1, 2, 286)],
+  ])('%s', (_, recited, next) => expect(after('new_memorization', recited)).toEqual(next))
+
+  it('does not matter in revision, nor after the grade "Repeat"', () => {
+    expect(after('revision', [[114, 1, 6], [113, 1, 5]])).toEqual(makeRange(114, 1, 114, 6))
+    expect(after('new_memorization', [[114, 1, 6], [113, 1, 5]], 'repeat')).toEqual(makeRange(113, 1, 113, 5))
   })
 })
 

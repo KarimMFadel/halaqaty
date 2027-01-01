@@ -45,7 +45,7 @@ graph TD
     end
 
     subgraph DATA["🗄️ Data & Services Layer"]
-        PG[("PostgreSQL 16\nPrimary DB\n(source of truth)")]
+        PG[("PostgreSQL 18\nPrimary DB\n(source of truth)")]
         RustFS[("RustFS\nFile Store\n(voice · images · files)")]
         LK["LiveKit SFU\n(WebRTC · audio-only MVP)"]
         FB["Firebase\nAuth (identity)\nFCM (push notifs)"]
@@ -2055,8 +2055,8 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 | Component | Minimum Version | Notes |
 |-----------|----------------|-------|
-| LiveKit Server | `v1.8.3` | Pinned in `docker-compose.yml` |
-| PostgreSQL | `16.x` | Requires `gen_random_uuid()` (PG 13+) |
+| LiveKit Server | `v1.14.1` | Pinned in `docker-compose.yml` |
+| PostgreSQL | `18.x` | Requires `gen_random_uuid()` (PG 13+) |
 | RustFS | `1.1.0` | Pinned by digest in `docker-compose.yml` (ADR-047); private chat bucket uses versioning |
 | Docker | `26.x` | Local dev and production |
 

@@ -32,6 +32,8 @@ export function useMarkRead() {
         : unwrap(api.PUT('/notifications/{notificationId}/read', { params: { path: { notificationId: id } } })),
     onSuccess: ({ unread_count: unread }, id) => {
       client.setQueryData(unreadQuery.queryKey, unread)
+      // Home lists unread notices.
+      void client.invalidateQueries({ queryKey: ['home'] })
       client.setQueryData(historyQuery.queryKey, (history: InfiniteData<Page, string | undefined> | undefined) => history && {
         ...history,
         pages: history.pages.map((page) => ({ ...page, items: page.items.map((item) => (id === undefined || item.id === id ? { ...item, is_read: true } : item)) })),

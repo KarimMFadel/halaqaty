@@ -3,6 +3,7 @@ import { accountRoutes, gateRoutes, heldRoutes, legalRoutes, visitorRoutes } fro
 import { attendanceRoutes, circleAttendanceRoutes } from '@/features/attendance/routes'
 import { chatRoutes, circleChatRoutes } from '@/features/chat/routes'
 import { circleHomeRoutes, circlesRoutes } from '@/features/circles/routes'
+import { homeRoutes } from '@/features/home/routes'
 import { moderationRoutes } from '@/features/moderation/routes'
 import { notificationRoutes } from '@/features/notifications/routes'
 import { circleProgressRoutes, progressRoutes } from '@/features/progress/routes'
@@ -33,7 +34,7 @@ export const routes: RouteObject[] = [
               {
                 errorElement: <CrashPage />,
                 children: [
-                  ...circlesRoutes,
+                  ...homeRoutes, ...circlesRoutes,
                   {
                     path: 'circles/:circleId',
                     lazy: async () => ({ Component: (await import('@/features/circles/CircleLayout')).CircleLayout }),

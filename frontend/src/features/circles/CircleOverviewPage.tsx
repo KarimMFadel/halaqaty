@@ -52,7 +52,7 @@ export function CircleOverviewPage() {
   )
 }
 
-export function Shortcut({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
+function Shortcut({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
   return (
     <Link to={to} className="flex min-h-16 items-center gap-3 rounded-xl border border-line bg-surface p-3 font-semibold transition-colors hover:border-primary">
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-soft text-on-soft"><Icon className="size-5" aria-hidden /></span>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 
 /// A [MaterialApp] that always carries the app's real light and dark themes.
@@ -14,13 +15,15 @@ class HalaqatyTestApp extends StatelessWidget {
     this.initialRoute,
     this.builder,
     this.brightness,
-  }) : routerConfig = null;
+  })  : routerConfig = null,
+        locale = null;
 
   const HalaqatyTestApp.router({
     super.key,
     required RouterConfig<Object> this.routerConfig,
     this.builder,
     this.brightness,
+    this.locale,
   })  : home = null,
         routes = const {},
         initialRoute = null;
@@ -30,6 +33,9 @@ class HalaqatyTestApp extends StatelessWidget {
   final String? initialRoute;
   final RouterConfig<Object>? routerConfig;
   final TransitionBuilder? builder;
+
+  /// The language of the app. A screen reader takes its direction from it.
+  final Locale? locale;
 
   /// Forces one appearance; null follows the device setting.
   final Brightness? brightness;
@@ -52,6 +58,9 @@ class HalaqatyTestApp extends StatelessWidget {
         themeMode: themeMode,
         builder: builder,
         routerConfig: router,
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
       );
     }
     return MaterialApp(

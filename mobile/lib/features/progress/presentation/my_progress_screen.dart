@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
@@ -7,18 +9,37 @@ import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.d
 import 'package:halaqaty_mobile/features/progress/presentation/progress_tabs_screen.dart';
 
 /// The signed-in student's progress, with one circle filter over every tab.
-class MyProgressScreen extends ConsumerWidget {
+class MyProgressScreen extends ConsumerStatefulWidget {
   const MyProgressScreen({
     super.key,
     required this.onOpenSurah,
     required this.onOpenRecitation,
+    this.initialTab,
   });
 
+  /// The tab to open at first, or null for the usual one.
+  final ProgressTab? initialTab;
   final void Function(int surahId, String? circleId) onOpenSurah;
   final void Function(String recitationId, String? circleId) onOpenRecitation;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyProgressScreen> createState() => _MyProgressScreenState();
+}
+
+class _MyProgressScreenState extends ConsumerState<MyProgressScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final tab = widget.initialTab;
+    if (tab == null) return;
+    // Providers cannot change while this is being built.
+    scheduleMicrotask(() {
+      if (mounted) ref.read(progressViewProvider(null).notifier).openTab(tab);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final labels = watchMyProgressLabels(context, ref);
     final view = progressViewProvider(null);
     final circleId = ref.watch(view.select((view) => view.circleId));
@@ -37,9 +58,9 @@ class MyProgressScreen extends ConsumerWidget {
           NextAssignmentCard(circleId: circleId, labels: labels),
         ],
       ),
-      onOpenSurah: (surahId) => onOpenSurah(surahId, circleId),
+      onOpenSurah: (surahId) => widget.onOpenSurah(surahId, circleId),
       onOpenRecitation: (recitation) =>
-          onOpenRecitation(recitation.id, circleId),
+          widget.onOpenRecitation(recitation.id, circleId),
     );
   }
 }

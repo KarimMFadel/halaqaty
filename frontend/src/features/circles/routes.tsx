@@ -13,7 +13,6 @@ export const circleHomeRoutes: RouteObject[] = [
 ]
 
 export const circlesRoutes: RouteObject[] = [
-  { path: 'home', lazy: async () => ({ Component: (await import('./HomePage')).HomePage }) },
   { path: 'circles', lazy: async () => ({ Component: (await import('./CirclesPage')).CirclesPage }) },
   { path: 'circles/new', lazy: async () => ({ Component: (await import('./CreateCirclePage')).CreateCirclePage }) },
   { path: 'circles/join', lazy: joinPage },

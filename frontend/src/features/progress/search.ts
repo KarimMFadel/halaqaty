@@ -1,11 +1,12 @@
+import { asciiDigits } from '@/lib/asciiDigits'
+
 const letterForms: Record<string, string> = {
   أ: 'ا', إ: 'ا', آ: 'ا', ٱ: 'ا', ة: 'ه', ى: 'ي', ئ: 'ي', ؤ: 'و',
   å: 'a', ã: 'a', ç: 'c', é: 'e', í: 'i', ô: 'o', ü: 'u',
 }
 
 const foldLetters = (text: string) =>
-  text.toLowerCase()
-    .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf))
+  asciiDigits(text.toLowerCase())
     .replace(/./gu, (letter) => letterForms[letter] ?? letter)
 
 /** What people actually type: one form per letter, ASCII digits, no marks, hamza, spaces or punctuation. */

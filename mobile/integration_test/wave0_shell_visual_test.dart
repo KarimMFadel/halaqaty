@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -11,6 +10,8 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
+
+import '../test/helpers/home_server.dart';
 
 /// Wave 0 (US1) visual evidence harness: boots the real `MyApp` shell with
 /// faked auth/profile/circle providers and captures the splash, welcome,
@@ -95,31 +96,12 @@ class _Wave0ProfileController extends StateNotifier<ProfileState>
 class _Wave0CircleApi extends CircleApiClient {
   _Wave0CircleApi() : super(Dio());
 
-  static final circle = CircleSummary(
-    id: 'visual-circle',
-    name: 'حلقة الإتقان لاختبار العرض',
-    description: 'Visual regression fixture',
-    maxCapacity: 20,
-    genderRestriction: 'mixed',
-    language: 'ar',
-    createdAt: DateTime.utc(2026, 1, 1),
-  );
-
-  List<CircleSummary> circles = const [];
-  DioException? listCirclesError;
-
   @override
   Future<List<CircleSummary>> listCircles({
     required String firebaseIdToken,
     required String sessionId,
-  }) async {
-    // Keep failing while set: the shell issues overlapping loads per mount,
-    // and a one-shot throw makes the final state racy.
-    if (listCirclesError case final error?) {
-      throw error;
-    }
-    return circles;
-  }
+  }) async =>
+      const [];
 
   @override
   Future<CircleDiscoveryPage> discoverCircles({
@@ -139,7 +121,7 @@ Future<void> _pumpWave0App(
   required AuthState auth,
   required Locale platformLocale,
   required Brightness brightness,
-  required _Wave0CircleApi circleApi,
+  HomeServer? home,
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
@@ -155,12 +137,13 @@ Future<void> _pumpWave0App(
               .overrideWith((_) => _Wave0ProfileController()),
           circleDiscoveryControllerProvider.overrideWith(
             (_) => CircleDiscoveryController(
-              apiClient: circleApi,
+              apiClient: _Wave0CircleApi(),
               loadFirebaseIdToken: () async => 'visual-token',
               readAuthState: () => auth,
               logout: () async {},
             ),
           ),
+          if (home != null) ...homeOverrides(home),
         ],
         child: const MyApp(),
       ),
@@ -176,9 +159,8 @@ void main() {
     sessionId: 'visual-session',
   );
 
-  /// Pumps until [finder] stays visible for 3 consecutive frames: each
-  /// `loadMyCircles` briefly clears `failure` at start, so a one-shot
-  /// sentinel can capture a transient frame.
+  /// Pumps until [sentinel] stays visible for 3 consecutive frames, so that a
+  /// passing frame is not captured.
   Future<void> pumpUntilShown(
     WidgetTester tester,
     Finder sentinel, {
@@ -202,23 +184,6 @@ void main() {
     throw StateError('Sentinel never appeared: $sentinel');
   }
 
-  /// The circles sit below the quick actions, so a short screen must scroll to
-  /// them before the lazy list builds them.
-  Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
-    await pumpUntilShown(tester, find.byKey(const Key('homeQuickProgress')));
-    await tester.scrollUntilVisible(
-      target,
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byType(HomeScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await pumpUntilShown(tester, target);
-  }
-
   Future<void> captureMatrix(
     WidgetTester tester,
     IntegrationTestWidgetsFlutterBinding binding,
@@ -234,7 +199,6 @@ void main() {
         auth: const AuthState(status: AuthStatus.unknown),
         platformLocale: locale,
         brightness: brightness,
-        circleApi: _Wave0CircleApi(),
       );
       await pumpUntilShown(tester, find.byKey(const Key('authInitializing')));
       await binding.takeScreenshot('wave0_splash_${lang}_$theme');
@@ -245,7 +209,6 @@ void main() {
         auth: const AuthState(status: AuthStatus.unauthenticated),
         platformLocale: locale,
         brightness: brightness,
-        circleApi: _Wave0CircleApi(),
       );
       await pumpUntilShown(
         tester,
@@ -254,45 +217,21 @@ void main() {
       );
       await binding.takeScreenshot('wave0_welcome_${lang}_$theme');
 
-      // Home loaded with one circle.
-      await _pumpWave0App(
-        tester,
-        auth: authenticated,
-        platformLocale: locale,
-        brightness: brightness,
-        circleApi: _Wave0CircleApi()..circles = [_Wave0CircleApi.circle],
-      );
-      await scrollHomeTo(
-        tester,
-        find.byKey(const Key('homeCircle-visual-circle')),
-      );
-      await binding.takeScreenshot('wave0_home_loaded_${lang}_$theme');
-
-      // Home empty after a successful load.
-      await _pumpWave0App(
-        tester,
-        auth: authenticated,
-        platformLocale: locale,
-        brightness: brightness,
-        circleApi: _Wave0CircleApi(),
-      );
-      await scrollHomeTo(tester, find.byKey(const Key('homeNoCircles')));
-      await binding.takeScreenshot('wave0_home_empty_${lang}_$theme');
-
-      // Home recoverable error (network failure, nothing cached).
-      await _pumpWave0App(
-        tester,
-        auth: authenticated,
-        platformLocale: locale,
-        brightness: brightness,
-        circleApi: _Wave0CircleApi()
-          ..listCirclesError = DioException(
-            requestOptions: RequestOptions(path: '/circles'),
-            type: DioExceptionType.connectionError,
-          ),
-      );
-      await pumpUntilShown(tester, find.byKey(const Key('circleLoadError')));
-      await binding.takeScreenshot('wave0_home_error_${lang}_$theme');
+      for (final (state, home, sentinel) in [
+        ('loaded', homeExample('student-normal'), 'homeJourney'),
+        ('empty', homeExample('new-account'), 'homeDiscover'),
+        ('error', null, 'homeLoadError'),
+      ]) {
+        await _pumpWave0App(
+          tester,
+          auth: authenticated,
+          platformLocale: locale,
+          brightness: brightness,
+          home: HomeServer(home),
+        );
+        await pumpUntilShown(tester, find.byKey(Key(sentinel)));
+        await binding.takeScreenshot('wave0_home_${state}_${lang}_$theme');
+      }
 
       // Chats tab empty state inside the shell. The unselected destination
       // icon is a stable, language-independent tap target for this harness.
@@ -301,7 +240,6 @@ void main() {
         auth: authenticated,
         platformLocale: locale,
         brightness: brightness,
-        circleApi: _Wave0CircleApi(),
       );
       await pumpUntilShown(tester, find.byIcon(Icons.forum_outlined));
       await tester.tap(find.byIcon(Icons.forum_outlined));

@@ -22,15 +22,63 @@ void main() {
     });
   }
 
-  testWidgets('invalid start time does not crash end-time validation',
+  testWidgets('an empty typed duration is refused at its field',
       (tester) async {
     await tester.pumpWidget(_screen(now: DateTime.utc(2026, 10, 6, 17)));
-    await tester.enterText(find.byKey(const Key('oneOffStart')), 'bad-time');
+    await chooseInMenu(tester, 'Duration', 'Other');
+    await tester.enterText(find.byKey(const Key('durationMinutesField')), '');
     await tester.tap(find.byKey(const Key('oneOffCreate')));
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('Enter a valid time'), findsOneWidget);
+    expect(
+        find.text('Enter a duration from 1 minute to 31 days (44640 minutes)'),
+        findsOneWidget);
+  });
+
+  testWidgets('a session over a clock change keeps its length when edited',
+      (tester) async {
+    Object? sent;
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))
+      ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        sent = options.data;
+        handler.reject(DioException(requestOptions: options));
+      }));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        oneOffControllerProvider.overrideWith((ref, circleId) =>
+            OneOffController(CalendarApiClient(dio),
+                () async => (token: 't', sessionId: 's'), circleId)),
+      ],
+      child: MaterialApp(
+        home: OneOffScreen.edit(
+          // Cairo moves its clocks forward at midnight, so these two hours
+          // from 23:00 end at 02:00 there. The server asks for the plain sum.
+          editing: CalendarItem(
+            occurrenceKey: 'one-1',
+            sessionId: 'one-1',
+            version: 3,
+            viewerRole: 'teacher',
+            circleId: 'circle-1',
+            circleName: 'Tajweed Circle',
+            title: 'Circle Session',
+            startsAt: DateTime.utc(2027, 4, 29, 21),
+            endsAt: DateTime.utc(2027, 4, 29, 23),
+            planningTimezone: 'Africa/Cairo',
+            state: 'scheduled',
+          ),
+          now: () => DateTime.utc(2027, 4, 1),
+        ),
+      ),
+    ));
+    expect(menuValue(tester, 'Duration'), '2 hours');
+    await tester.tap(find.byKey(const Key('oneOffSave')));
+    await tester.pumpAndSettle();
+
+    final plan = (sent! as Map)['plan'] as Map;
+    expect(plan['anchor_local_date'], '2027-04-29');
+    expect(plan['local_start_time'], '23:00');
+    expect(plan['local_end_time'], '01:00');
+    expect(plan['duration_minutes'], 120);
   });
 
   testWidgets('rejects a start date before today in the planning timezone',

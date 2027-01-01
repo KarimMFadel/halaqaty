@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/schedule_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/start_and_duration_fields.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 
 /// F-006 US1 schedule manager: list, create, change/stop series and edit or
@@ -445,7 +446,6 @@ class _SchedulePlanForm extends ConsumerStatefulWidget {
 
 class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   final _titleController = TextEditingController();
-  final _durationController = TextEditingController(text: '60');
   final _intervalCountController = TextEditingController(text: '1');
   late String _timezone;
 
@@ -455,10 +455,11 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   String _intervalUnit = 'day';
   late DateTime _anchorDate;
   TimeOfDay _startTime = const TimeOfDay(hour: 18, minute: 0);
-  TimeOfDay _endTime = const TimeOfDay(hour: 19, minute: 0);
+  String _duration = '60';
   DateTime? _endDate;
   final List<String> _selectedDates = [];
   String? _formError;
+  String? _durationError;
 
   bool get _isEdit => widget.existing != null;
 
@@ -478,7 +479,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
           ? plan.mode
           : ScheduleModes.weekdayPattern;
       _titleController.text = plan.title ?? '';
-      _durationController.text = '${plan.durationMinutes}';
+      _duration = '${plan.durationMinutes}';
       _weekCadence = plan.weekCadence ?? 1;
       _weekdays.addAll(plan.weekdays ?? const []);
       _intervalUnit = plan.intervalUnit ?? 'day';
@@ -487,7 +488,6 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
       }
       _selectedDates.addAll(plan.selectedDates ?? const []);
       _startTime = _parseClock(plan.localStartTime) ?? _startTime;
-      _endTime = _parseClock(plan.localEndTime) ?? _endTime;
       _endDate = plan.endLocalDate == null
           ? null
           : DateTime.tryParse(plan.endLocalDate!);
@@ -509,7 +509,6 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   @override
   void dispose() {
     _titleController.dispose();
-    _durationController.dispose();
     _intervalCountController.dispose();
     super.dispose();
   }
@@ -532,10 +531,6 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
-
-  static String _formatClock(TimeOfDay time) =>
-      '${time.hour.toString().padLeft(2, '0')}:'
-      '${time.minute.toString().padLeft(2, '0')}';
 
   void _syncAnchorToWeekdays({bool selectionChanged = false}) {
     if (_isEdit && !selectionChanged) return;
@@ -617,42 +612,15 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
               onPicked: (date) => setState(() => _anchorDate = date),
             ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _timeButton(
-                  key: const Key('scheduleStartTimeButton'),
-                  label: rtl ? _Labels.startTimeAr : _Labels.startTimeEn,
-                  time: _startTime,
-                  onPicked: (time) => setState(() {
-                    _startTime = time;
-                    _syncDurationToClocks();
-                  }),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _timeButton(
-                  key: const Key('scheduleEndTimeButton'),
-                  label: rtl ? _Labels.endTimeAr : _Labels.endTimeEn,
-                  time: _endTime,
-                  onPicked: (time) => setState(() {
-                    _endTime = time;
-                    _syncDurationToClocks();
-                  }),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            key: const Key('scheduleDurationField'),
-            controller: _durationController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              labelText: rtl ? _Labels.durationAr : _Labels.durationEn,
-            ),
+          StartAndDurationFields(
+            start: _startTime,
+            duration: _duration,
+            onStartChanged: (time) => setState(() => _startTime = time),
+            onDurationChanged: (duration) => setState(() {
+              _duration = duration;
+              _durationError = null;
+            }),
+            durationError: _durationError,
           ),
           const SizedBox(height: 16),
           TimeZoneField(
@@ -831,24 +799,6 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
     );
   }
 
-  Widget _timeButton({
-    required Key key,
-    required String label,
-    required TimeOfDay time,
-    required ValueChanged<TimeOfDay> onPicked,
-  }) {
-    return OutlinedButton.icon(
-      key: key,
-      onPressed: () async {
-        final picked =
-            await showTimePicker(context: context, initialTime: time);
-        if (picked != null) onPicked(picked);
-      },
-      icon: const Icon(Icons.schedule_outlined),
-      label: Text('$label: ${_formatClock(time)}'),
-    );
-  }
-
   Future<DateTime?> _pickDate({required DateTime initial}) {
     final today = DateTime.now();
     return showDatePicker(
@@ -876,24 +826,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
     });
   }
 
-  void _syncDurationToClocks() {
-    final minutes =
-        (_clockMinutes(_endTime) - _clockMinutes(_startTime)) % 1440;
-    _durationController.text = '${minutes == 0 ? 1440 : minutes}';
-  }
-
-  static int _clockMinutes(TimeOfDay time) => time.hour * 60 + time.minute;
-
   String? _validate(bool rtl) {
-    final duration = int.tryParse(_durationController.text.trim());
-    if (duration == null || duration < 1 || duration > 44640) {
-      return rtl ? _Labels.durationInvalidAr : _Labels.durationInvalidEn;
-    }
-    final clockDelta =
-        (_clockMinutes(_endTime) - _clockMinutes(_startTime)) % 1440;
-    if (clockDelta != duration % 1440) {
-      return rtl ? _Labels.durationMismatchAr : _Labels.durationMismatchEn;
-    }
     final anchor = _mode == ScheduleModes.selectedDates
         ? (_selectedDates.isEmpty ? null : DateTime.parse(_selectedDates.first))
         : _anchorDate;
@@ -928,16 +861,16 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
     }
   }
 
-  SchedulePlanInput _buildPlan() {
+  SchedulePlanInput _buildPlan(int duration) {
     final title = _titleController.text.trim();
     return SchedulePlanInput(
       mode: _mode,
       anchorLocalDate: _mode == ScheduleModes.selectedDates
           ? _selectedDates.first
           : _formatDate(_anchorDate),
-      localStartTime: _formatClock(_startTime),
-      localEndTime: _formatClock(_endTime),
-      durationMinutes: int.parse(_durationController.text.trim()),
+      localStartTime: formatClock(_startTime),
+      localEndTime: formatClock(endClock(_startTime, duration)),
+      durationMinutes: duration,
       timezone: _timezone,
       title: title.isEmpty ? null : storedSessionTitle(title),
       endLocalDate: _endDate == null ? null : _formatDate(_endDate!),
@@ -957,15 +890,16 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   Future<void> _submit() async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final error = _validate(rtl);
-    if (error != null) {
-      setState(() => _formError = error);
-      return;
-    }
-    setState(() => _formError = null);
+    final duration = durationMinutes(_duration);
+    setState(() {
+      _formError = error;
+      _durationError = duration == null ? durationErrorText(rtl) : null;
+    });
+    if (error != null || duration == null) return;
     final controller =
         ref.read(scheduleControllerProvider(widget.scope).notifier);
     final existing = widget.existing;
-    final plan = _buildPlan();
+    final plan = _buildPlan(duration);
     final saved = await saveWithOverlapReconfirmation(
       context: context,
       rtl: rtl,
@@ -1019,9 +953,10 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
   late DateTime _originalDate = _tomorrow();
   DateTime? _replacementDate;
   TimeOfDay? _replacementStart;
-  TimeOfDay? _replacementEnd;
+  String? _replacementDuration;
   bool _cancel = false;
   String? _formError;
+  String? _durationError;
 
   static DateTime _tomorrow() {
     final now = DateTime.now();
@@ -1089,37 +1024,29 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('occurrenceReplacementStartButton'),
-                    onPressed: () => _pickTime(isStart: true),
-                    icon: const Icon(Icons.schedule_outlined),
-                    label: Text(
-                      _replacementStart == null
-                          ? (rtl ? _Labels.newStartAr : _Labels.newStartEn)
-                          : _SchedulePlanFormState._formatClock(
-                              _replacementStart!),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('occurrenceReplacementEndButton'),
-                    onPressed: () => _pickTime(isStart: false),
-                    icon: const Icon(Icons.schedule_outlined),
-                    label: Text(
-                      _replacementEnd == null
-                          ? (rtl ? _Labels.newEndAr : _Labels.newEndEn)
-                          : _SchedulePlanFormState._formatClock(
-                              _replacementEnd!),
-                    ),
-                  ),
-                ),
-              ],
+            StartAndDurationFields(
+              isReplacement: true,
+              start: _replacementStart,
+              duration: _replacementDuration,
+              onStartChanged: (time) =>
+                  setState(() => _replacementStart = time),
+              onDurationChanged: (duration) => setState(() {
+                _replacementDuration = duration;
+                _durationError = null;
+              }),
+              durationError: _durationError,
             ),
+            if (_replacementStart != null || _replacementDuration != null)
+              TextButton.icon(
+                key: const Key('occurrenceKeepTimes'),
+                onPressed: () => setState(() {
+                  _replacementStart = null;
+                  _replacementDuration = null;
+                  _durationError = null;
+                }),
+                icon: const Icon(Icons.undo),
+                label: Text(rtl ? _Labels.keepTimesAr : _Labels.keepTimesEn),
+              ),
           ],
           if (_formError != null) ...[
             const SizedBox(height: 12),
@@ -1157,49 +1084,31 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
     );
   }
 
-  Future<void> _pickTime({required bool isStart}) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: const TimeOfDay(hour: 18, minute: 0),
-    );
-    if (picked == null) return;
-    setState(() {
-      if (isStart) {
-        _replacementStart = picked;
-      } else {
-        _replacementEnd = picked;
-      }
-    });
-  }
-
   Future<void> _submit() async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    if (!_cancel &&
-        _replacementDate == null &&
-        _replacementStart == null &&
-        _replacementEnd == null) {
-      setState(() {
-        _formError =
-            rtl ? _Labels.occurrenceNoChangeAr : _Labels.occurrenceNoChangeEn;
-      });
-      return;
-    }
-    // The server accepts a clock replacement only as a full start/end/
-    // duration triple, so one picked time without the other cannot submit.
-    if (!_cancel && (_replacementStart == null) != (_replacementEnd == null)) {
-      setState(() {
-        _formError =
+    final start = _replacementStart;
+    final duration = durationMinutes(_replacementDuration);
+    String? error;
+    String? durationError;
+    if (!_cancel) {
+      // The server takes new clock times only together with their length, and
+      // the app does not know the times this one session has now.
+      if ((start == null) != (_replacementDuration == null)) {
+        error =
             rtl ? _Labels.occurrenceTimesPairAr : _Labels.occurrenceTimesPairEn;
-      });
-      return;
+      } else if (start == null && _replacementDate == null) {
+        error =
+            rtl ? _Labels.occurrenceNoChangeAr : _Labels.occurrenceNoChangeEn;
+      }
+      if (_replacementDuration != null && duration == null) {
+        durationError = durationErrorText(rtl);
+      }
     }
-    int? durationMinutes;
-    if (_replacementStart != null && _replacementEnd != null) {
-      final start = _replacementStart!.hour * 60 + _replacementStart!.minute;
-      final end = _replacementEnd!.hour * 60 + _replacementEnd!.minute;
-      final delta = (end - start) % 1440;
-      durationMinutes = delta == 0 ? 1440 : delta;
-    }
+    setState(() {
+      _formError = error;
+      _durationError = durationError;
+    });
+    if (error != null || durationError != null) return;
     final controller =
         ref.read(scheduleControllerProvider(widget.scope).notifier);
     final saved = await saveWithOverlapReconfirmation(
@@ -1213,13 +1122,11 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
         localDate: _formatDate(_originalDate),
         replacementLocalDate:
             _replacementDate == null ? null : _formatDate(_replacementDate!),
-        replacementLocalTime: _replacementStart == null
+        replacementLocalTime: start == null ? null : formatClock(start),
+        replacementEndLocalTime: start == null || duration == null
             ? null
-            : _SchedulePlanFormState._formatClock(_replacementStart!),
-        replacementEndLocalTime: _replacementEnd == null
-            ? null
-            : _SchedulePlanFormState._formatClock(_replacementEnd!),
-        durationMinutes: durationMinutes,
+            : formatClock(endClock(start, duration)),
+        durationMinutes: duration,
         cancel: _cancel,
         confirmOverlaps: confirmed,
         confirmedWarningIDs: warningIDs,
@@ -1335,12 +1242,6 @@ abstract final class _Labels {
   static const cadenceBiweeklyEn = 'Every two weeks';
   static const anchorDateAr = 'أول تاريخ';
   static const anchorDateEn = 'First date';
-  static const startTimeAr = 'البداية';
-  static const startTimeEn = 'Start';
-  static const endTimeAr = 'النهاية';
-  static const endTimeEn = 'End';
-  static const durationAr = 'المدة (بالدقائق)';
-  static const durationEn = 'Duration (minutes)';
   static const endDateNoneAr = 'تاريخ الانتهاء (اختياري)';
   static const endDateNoneEn = 'End date (optional)';
   static const endDateAr = 'تاريخ الانتهاء';
@@ -1365,13 +1266,6 @@ abstract final class _Labels {
   static const intervalInvalidEn = 'Enter a positive whole number';
   static const datesRequiredAr = 'أضف تاريخًا واحدًا على الأقل';
   static const datesRequiredEn = 'Add at least one date';
-  static const durationInvalidAr = 'أدخل مدة بين 1 و44640 دقيقة';
-  static const durationInvalidEn =
-      'Enter a duration between 1 and 44640 minutes';
-  static const durationMismatchAr =
-      'وقت النهاية يجب أن يطابق وقت البداية مضافًا إليه المدة';
-  static const durationMismatchEn =
-      'End time must match start time plus duration';
   static const endDateInvalidAr =
       'تاريخ الانتهاء يجب أن يكون في أو بعد أول تاريخ';
   static const endDateInvalidEn =
@@ -1385,14 +1279,13 @@ abstract final class _Labels {
   static const occurrenceNoChangeAr = 'اختر تغييرًا أو ألغِ الجلسة';
   static const occurrenceNoChangeEn =
       'Pick a new date or time, or cancel the occurrence';
-  static const occurrenceTimesPairAr = 'حدد وقتي البداية والنهاية معًا';
-  static const occurrenceTimesPairEn = 'Pick both a new start and a new end';
+  static const occurrenceTimesPairAr = 'حدد البداية والمدة معًا';
+  static const occurrenceTimesPairEn =
+      'Pick both a new start and a new duration';
   static const moveDateAr = 'تاريخ جديد';
   static const moveDateEn = 'New date';
-  static const newStartAr = 'بداية جديدة';
-  static const newStartEn = 'New start';
-  static const newEndAr = 'نهاية جديدة';
-  static const newEndEn = 'New end';
+  static const keepTimesAr = 'إلغاء تغيير الوقت';
+  static const keepTimesEn = 'Undo time change';
   static const savePastAr = 'لا يمكن جدولة تواريخ سابقة';
   static const savePastEn = 'Past dates cannot be scheduled';
   static const saveValidationAr = 'تم رفض الموعد. تحقق من القيم.';

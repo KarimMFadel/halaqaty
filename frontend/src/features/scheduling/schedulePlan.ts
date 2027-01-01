@@ -2,7 +2,7 @@ import type { Schema } from '@/api/client'
 import type { Text } from '@/i18n/locale'
 import { defaultSessionTitle, sessionTitle, storedSessionTitle } from '@/lib/sessionTitle'
 import { wallClock } from '@/lib/timeZones'
-import { addDays, clockMinutes, clockOf, daysBetween, minutesBetween, weekdayOf } from './localDates'
+import { addDays, clockMinutes, clockOf, daysBetween, weekdayOf } from './localDates'
 
 /** The parts of a plan the server stores, without the confirmation of overlaps. */
 export type Plan = Omit<Schema<'PlanInput'>, 'confirm_overlaps' | 'confirmed_warning_ids'>
@@ -11,7 +11,6 @@ export type RecurringMode = Exclude<Plan['mode'], 'one_off'>
 /** The clock fields shared by the recurring and the one-off form, as typed. */
 export interface TimesForm {
   start: string
-  end: string
   duration: string
   timezone: string
 }
@@ -31,13 +30,14 @@ export interface ScheduleForm extends TimesForm {
 const maxDuration = 44_640 // 31 days
 const maxSelectedDates = 366
 
-/** Changing a clock time sets the duration that belongs to it. */
-export function withClock<Form extends TimesForm>(form: Form, change: Partial<Pick<TimesForm, 'start' | 'end'>>): Form {
-  const next = { ...form, ...change }
-  const start = clockMinutes(next.start)
-  const end = clockMinutes(next.end)
-  return start === null || end === null ? next : { ...next, duration: String(minutesBetween(start, end)) }
-}
+/**
+ * The clock time at which a plan ends. Daylight saving does not count here:
+ * the server wants this sum, and works out the real end of each day itself.
+ */
+const endClock = (start: string, duration: string) => clockOf((clockMinutes(start) ?? 0) + Number(duration))
+
+export const isDuration = (text: string) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= maxDuration
+const durationProblem: Text = ['أدخل مدة من دقيقة إلى 31 يوماً (44640 دقيقة)', 'Enter a duration from 1 minute to 31 days (44640 minutes)']
 
 export const todayIn = (timeZone: string, now = new Date()) => wallClock(now, timeZone).date
 
@@ -65,7 +65,7 @@ export function withPattern(form: ScheduleForm, change: Partial<Pick<ScheduleFor
 }
 
 export const newScheduleForm = (timezone: string, now = new Date()): ScheduleForm => ({
-  title: '', mode: 'weekday_pattern', start: '18:00', end: '19:00', duration: '60', timezone,
+  title: '', mode: 'weekday_pattern', start: '18:00', duration: '60', timezone,
   firstDate: addDays(todayIn(timezone, now), 1), endDate: '',
   weekCadence: 1, weekdays: [], intervalCount: '1', intervalUnit: 'day', selectedDates: [],
 })
@@ -75,7 +75,6 @@ export const scheduleFormOf = (plan: Plan, pick: (text: Text) => string): Schedu
   title: pick(sessionTitle(plan.title)),
   mode: plan.mode === 'one_off' ? 'weekday_pattern' : plan.mode,
   start: plan.local_start_time.slice(0, 5),
-  end: plan.local_end_time.slice(0, 5),
   duration: String(plan.duration_minutes),
   timezone: plan.timezone,
   firstDate: plan.anchor_local_date,
@@ -89,16 +88,16 @@ export const scheduleFormOf = (plan: Plan, pick: (text: Text) => string): Schedu
 
 const pastDate: Text = ['لا يمكن جدولة تواريخ سابقة', 'Past dates cannot be scheduled']
 
-/** The first problem of a schedule form. `stored` is the plan being changed: its own past dates may stay. */
-export function scheduleFormError(form: ScheduleForm, stored: Plan | null, now = new Date()): Text | null {
-  const start = clockMinutes(form.start)
-  const end = clockMinutes(form.end)
-  if (start === null || end === null) return ['أدخل وقتاً صالحاً', 'Enter a valid time']
-  const duration = Number(form.duration)
-  if (!isDuration(form.duration)) return ['أدخل مدة بين 1 و44640 دقيقة', 'Enter a duration between 1 and 44640 minutes']
-  if ((end - start + 1440) % 1440 !== duration % 1440) {
-    return ['وقت النهاية يجب أن يطابق وقت البداية مضافًا إليه المدة', 'End time must match start time plus duration']
+/** What a schedule form shows at its clock fields. */
+export function timesErrors(form: TimesForm): Partial<Record<'start' | 'duration', Text>> {
+  return {
+    ...(clockMinutes(form.start) === null && { start: ['أدخل وقتاً صالحاً', 'Enter a valid time'] as const }),
+    ...(!isDuration(form.duration) && { duration: durationProblem }),
   }
+}
+
+/** The first problem of a schedule form outside its clock fields. `stored` is the plan being changed: its own past dates may stay. */
+export function scheduleFormError(form: ScheduleForm, stored: Plan | null, now = new Date()): Text | null {
   const modeError = patternError(form)
   if (modeError) return modeError
   const dates = form.mode === 'selected_dates' ? form.selectedDates : [form.firstDate]
@@ -124,16 +123,14 @@ function patternError(form: ScheduleForm): Text | null {
   return form.weekdays.includes(weekdayOf(form.firstDate)) ? null : ['يجب تحديد يوم التاريخ الأول', "The first date's weekday must be selected"]
 }
 
-const isDuration = (text: string) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= maxDuration
-
-/** The plan of a form that `scheduleFormError` accepted. */
+/** The plan of a form without problems. */
 export function planOf(form: ScheduleForm): Plan {
   return {
     mode: form.mode,
     title: storedSessionTitle(form.title),
     anchor_local_date: form.mode === 'selected_dates' ? form.selectedDates[0]! : form.firstDate,
     local_start_time: form.start,
-    local_end_time: form.end,
+    local_end_time: endClock(form.start, form.duration),
     duration_minutes: Number(form.duration),
     timezone: form.timezone,
     ...(form.endDate && { end_local_date: form.endDate }),
@@ -221,32 +218,25 @@ export interface OneOffForm extends TimesForm {
 }
 
 export const newOneOffForm = (timezone: string, pick: (text: Text) => string, now = new Date()): OneOffForm => ({
-  date: todayIn(timezone, now), title: pick(sessionTitle(defaultSessionTitle)), start: '18:00', end: '19:00', duration: '60', timezone,
+  date: todayIn(timezone, now), title: pick(sessionTitle(defaultSessionTitle)), start: '18:00', duration: '60', timezone,
 })
 
 /** A one-off session as it was entered, in its planning time zone. */
 export function oneOffFormOf(item: Pick<Schema<'CalendarItem'>, 'title' | 'starts_at' | 'ends_at' | 'planning_timezone'>, pick: (text: Text) => string): OneOffForm {
   const { date, minutes } = wallClock(item.starts_at, item.planning_timezone)
   const duration = Math.round((Date.parse(item.ends_at) - Date.parse(item.starts_at)) / 60_000)
-  return { date, title: pick(sessionTitle(item.title)), start: clockOf(minutes), end: clockOf(minutes + duration), duration: String(duration), timezone: item.planning_timezone }
+  return { date, title: pick(sessionTitle(item.title)), start: clockOf(minutes), duration: String(duration), timezone: item.planning_timezone }
 }
 
 /** The problems of a one-off form by field. "Now" is read in the planning time zone. */
 export function oneOffFormErrors(form: OneOffForm, now = new Date()): Partial<Record<keyof OneOffForm, Text>> {
-  const errors: Partial<Record<keyof OneOffForm, Text>> = {}
+  const errors: Partial<Record<keyof OneOffForm, Text>> = timesErrors(form)
   const here = wallClock(now, form.timezone)
   const start = clockMinutes(form.start)
-  const end = clockMinutes(form.end)
   if (!form.date) errors.date = ['أدخل تاريخاً صالحاً', 'Enter a valid date']
   else if (form.date < here.date) errors.date = ['تاريخ البدء يجب أن يكون اليوم أو بعده', 'Start date must be today or later']
-  if (start === null) errors.start = ['أدخل وقتاً صالحاً', 'Enter a valid time']
-  else if (form.date === here.date && (start < here.minutes || (start === here.minutes && now.getTime() % 60_000 > 0))) {
+  if (start !== null && form.date === here.date && (start < here.minutes || (start === here.minutes && now.getTime() % 60_000 > 0))) {
     errors.start = ['وقت البدء يجب أن يكون الآن أو بعده', 'Start time must be now or later']
-  }
-  if (!isDuration(form.duration)) errors.duration = ['أدخل مدة من دقيقة إلى 31 يوماً', 'Enter a duration from 1 minute to 31 days']
-  if (end === null) errors.end = ['أدخل وقتاً صالحاً', 'Enter a valid time']
-  else if (start !== null && !errors.duration && (start + Number(form.duration)) % 1440 !== end) {
-    errors.end = ['وقت الانتهاء لا يطابق المدة', 'End time must match the duration']
   }
   return errors
 }
@@ -256,7 +246,7 @@ export const oneOffPlanOf = (form: OneOffForm): Plan => ({
   title: storedSessionTitle(form.title),
   anchor_local_date: form.date,
   local_start_time: form.start,
-  local_end_time: form.end,
+  local_end_time: endClock(form.start, form.duration),
   duration_minutes: Number(form.duration),
   timezone: form.timezone,
 })
@@ -267,25 +257,29 @@ export interface OccurrenceForm {
   isCancelled: boolean
   date: string
   start: string
-  end: string
+  /** Null keeps the length the session has. */
+  duration: string | null
 }
 
 /** Why a change of one occurrence cannot be sent, or null. */
-export function occurrenceProblem({ original, isCancelled, date, start, end }: OccurrenceForm): Text | null {
+export function occurrenceProblem({ original, isCancelled, date, start, duration }: OccurrenceForm): Text | null {
   if (!original) return ['أدخل تاريخاً صالحاً', 'Enter a valid date']
   if (isCancelled) return null
-  if (!date && !start && !end) return ['اختر تغييرًا أو ألغِ الجلسة', 'Pick a new date or time, or cancel the occurrence']
-  // The server takes new clock times only as a start, an end and a duration.
-  return Boolean(start) === Boolean(end) ? null : ['حدد وقتي البداية والنهاية معًا', 'Pick both a new start and a new end']
+  if (!date && !start && duration === null) return ['اختر تغييرًا أو ألغِ الجلسة', 'Pick a new date or time, or cancel the occurrence']
+  // The server takes new clock times only together with their length, and the
+  // page does not know the times this one session has now.
+  return Boolean(start) === (duration !== null) ? null : ['حدد البداية والمدة معًا', 'Pick both a new start and a new duration']
 }
 
-/** The fields to send for a form that `occurrenceProblem` accepted. */
-export function occurrenceChange({ isCancelled, date, start, end }: OccurrenceForm) {
+/** What the form shows at the typed duration. */
+export const occurrenceErrors = ({ isCancelled, duration }: OccurrenceForm): { duration?: Text } =>
+  !isCancelled && duration !== null && !isDuration(duration) ? { duration: durationProblem } : {}
+
+/** The fields to send for a form without problems. */
+export function occurrenceChange({ isCancelled, date, start, duration }: OccurrenceForm) {
   if (isCancelled) return { cancelled: true }
-  const from = clockMinutes(start)
-  const to = clockMinutes(end)
   return {
     ...(date && { replacement_local_date: date }),
-    ...(from !== null && to !== null && { replacement_local_time: start, replacement_end_local_time: end, duration_minutes: minutesBetween(from, to) }),
+    ...(start && duration !== null && { replacement_local_time: start, replacement_end_local_time: endClock(start, duration), duration_minutes: Number(duration) }),
   }
 }

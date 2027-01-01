@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { utcOffset, wallClock } from '@/lib/timeZones'
 import { canStart, hasExcuseEntry, isOpenOneOff, itemsByDay, nextStartChange, type CalendarItem } from './calendarItems'
 import { addMonths, monthWeeks } from './monthWeeks'
-import { changeDate, effectiveDate, newScheduleForm, monthsUntil, nextChanged, nextOccurrence, occurrenceChange, occurrenceProblem, occursOn, oneOffFormErrors, oneOffFormOf, planOf, scheduleFormError, scheduleFormOf, withClock, withPattern, type Plan } from './schedulePlan'
+import { changeDate, effectiveDate, newScheduleForm, monthsUntil, nextChanged, nextOccurrence, occurrenceChange, occurrenceProblem, occursOn, oneOffFormErrors, oneOffFormOf, oneOffPlanOf, planOf, scheduleFormError, scheduleFormOf, timesErrors, withPattern, type Plan } from './schedulePlan'
 
 const arabic = (text: readonly [string, string]) => text[0]
 const item = (change: Partial<CalendarItem> = {}): CalendarItem => ({
@@ -82,12 +82,18 @@ describe('schedule form', () => {
     expect(scheduleFormError(form, null, now)).toBeNull()
     expect(planOf(form)).toMatchObject({ mode: 'weekday_pattern', title: 'Circle Session', weekdays: [3, 6], week_cadence: 1, anchor_local_date: '2027-01-02' })
   })
-  it('sets the duration from the clocks, over midnight too', () => {
-    expect(withClock(form, { start: '23:00', end: '01:30' }).duration).toBe('150')
-    expect(withClock(form, { end: '18:00' }).duration).toBe('1440')
+  it('sets the end from the start and the duration, over midnight too', () => {
+    const endOf = (start: string, duration: string) => planOf({ ...form, start, duration }).local_end_time
+    expect([endOf('18:00', '60'), endOf('23:00', '150'), endOf('23:30', '30'), endOf('18:00', '1440'), endOf('18:00', '44640')])
+      .toEqual(['19:00', '01:30', '00:00', '18:00', '18:00'])
+  })
+  it('refuses a missing start and a duration outside 1 to 44640 minutes', () => {
+    expect(timesErrors(form)).toEqual({})
+    expect(timesErrors({ ...form, start: '' })).toHaveProperty('start')
+    for (const duration of ['', '0', '1.5', '44641']) expect(timesErrors({ ...form, duration })).toHaveProperty('duration')
+    for (const duration of ['1', '44640']) expect(timesErrors({ ...form, duration })).toEqual({})
   })
   it('refuses what the server refuses', () => {
-    expect(scheduleFormError({ ...form, duration: '90' }, null, now)?.[1]).toMatch(/End time/)
     expect(scheduleFormError({ ...form, weekdays: [3] }, null, now)?.[1]).toMatch(/first date's weekday/)
     expect(scheduleFormError({ ...form, endDate: '2027-01-01' }, null, now)?.[1]).toMatch(/end date/)
     expect(scheduleFormError({ ...form, mode: 'interval', intervalCount: '0' }, null, now)?.[1]).toMatch(/positive/)
@@ -123,6 +129,12 @@ describe('changing a stored schedule', () => {
     const mondays = (plan: Plan) => ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'].filter((date) => occursOn(plan, date))
     expect(mondays(biweekly)).toEqual(['2027-01-11', '2027-01-25'])
     expect(mondays(planOf(withPattern(scheduleFormOf(biweekly, arabic), { weekdays: [1] }, biweekly, now)))).toEqual(['2027-01-11', '2027-01-25'])
+  })
+  it('keeps the clock times and the length of a stored plan', () => {
+    for (const [start, end, minutes] of [['18:00', '18:50', 50], ['23:00', '01:30', 150], ['20:00', '20:00', 1440], ['20:00', '21:00', 2940]] as const) {
+      const plan: Plan = { ...stored, local_start_time: start, local_end_time: end, duration_minutes: minutes }
+      expect(planOf(scheduleFormOf(plan, arabic))).toEqual(plan)
+    }
   })
   it('starts tomorrow when the new start time has passed today', () => {
     const morning = { ...stored, local_start_time: '10:00', local_end_time: '10:30' }
@@ -166,23 +178,31 @@ describe('occurrences', () => {
 describe('one-off form', () => {
   it('shows a stored session in its planning zone and refuses the past there', () => {
     const form = oneOffFormOf(item({ starts_at: '2026-07-01T20:30:00Z', ends_at: '2026-07-01T22:00:00Z' }), arabic)
-    expect(form).toMatchObject({ date: '2026-07-01', start: '23:30', end: '01:00', duration: '90', title: 'جلسة الحلقة' })
+    expect(form).toMatchObject({ date: '2026-07-01', start: '23:30', duration: '90', title: 'جلسة الحلقة' })
     expect(oneOffFormErrors(form, new Date('2026-07-01T20:00:00Z'))).toEqual({})
     expect(oneOffFormErrors(form, new Date('2026-07-01T20:31:00Z'))).toHaveProperty('start')
     expect(oneOffFormErrors(form, new Date('2026-07-01T21:30:00Z'))).toHaveProperty('date')
   })
+  it('keeps the length of a session over a clock change', () => {
+    // Cairo moves its clocks forward at midnight, so these two hours end at 02:00 there. The server asks for the plain sum.
+    const form = oneOffFormOf(item({ starts_at: '2027-04-29T21:00:00Z', ends_at: '2027-04-29T23:00:00Z' }), arabic)
+    expect(oneOffPlanOf(form)).toMatchObject({ anchor_local_date: '2027-04-29', local_start_time: '23:00', local_end_time: '01:00', duration_minutes: 120 })
+  })
 })
 
 describe('changing one occurrence', () => {
-  const form = { original: '2026-12-30', isCancelled: false, date: '', start: '', end: '' }
-  it('needs a change, and both clock times together', () => {
+  const form = { original: '2026-12-30', isCancelled: false, date: '', start: '', duration: null }
+  it('needs a change, and a start with a duration', () => {
     expect(occurrenceProblem(form)).not.toBeNull()
     expect(occurrenceProblem({ ...form, start: '20:00' })).not.toBeNull()
+    expect(occurrenceProblem({ ...form, duration: '60' })).not.toBeNull()
+    expect(occurrenceProblem({ ...form, start: '20:00', duration: '60' })).toBeNull()
+    expect(occurrenceProblem({ ...form, date: '2027-01-01' })).toBeNull()
     expect(occurrenceProblem({ ...form, isCancelled: true })).toBeNull()
   })
   it('sends only what changed', () => {
     expect(occurrenceChange({ ...form, isCancelled: true, date: '2027-01-01' })).toEqual({ cancelled: true })
     expect(occurrenceChange({ ...form, date: '2027-01-01' })).toEqual({ replacement_local_date: '2027-01-01' })
-    expect(occurrenceChange({ ...form, start: '23:30', end: '00:30' })).toEqual({ replacement_local_time: '23:30', replacement_end_local_time: '00:30', duration_minutes: 60 })
+    expect(occurrenceChange({ ...form, start: '23:30', duration: '60' })).toEqual({ replacement_local_time: '23:30', replacement_end_local_time: '00:30', duration_minutes: 60 })
   })
 })

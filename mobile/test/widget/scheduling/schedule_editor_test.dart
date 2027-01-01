@@ -35,6 +35,7 @@ class _StubScheduleController extends StateNotifier<ScheduleEditorState>
   CircleScheduleEntry? stoppedSchedule;
   String? occurrenceDate;
   bool? occurrenceCancel;
+  ({String? date, String? start, String? end, int? duration})? replacement;
 
   @override
   String get circleId => 'circle-1';
@@ -91,6 +92,12 @@ class _StubScheduleController extends StateNotifier<ScheduleEditorState>
   }) async {
     occurrenceDate = localDate;
     occurrenceCancel = cancel;
+    replacement = (
+      date: replacementLocalDate,
+      start: replacementLocalTime,
+      end: replacementEndLocalTime,
+      duration: durationMinutes,
+    );
     return _finishSave();
   }
 
@@ -161,6 +168,9 @@ CircleScheduleEntry _entry({
   String? title,
   String? stoppedFrom,
   String anchorLocalDate = '2026-10-06',
+  String start = '18:00',
+  String end = '19:30',
+  int duration = 90,
 }) =>
     CircleScheduleEntry.fromJson({
       'id': id,
@@ -171,9 +181,9 @@ CircleScheduleEntry _entry({
         'mode': 'weekday_pattern',
         'title': title,
         'anchor_local_date': anchorLocalDate,
-        'local_start_time': '18:00',
-        'local_end_time': '19:30',
-        'duration_minutes': 90,
+        'local_start_time': start,
+        'local_end_time': end,
+        'duration_minutes': duration,
         'timezone': 'Africa/Cairo',
         'week_cadence': 2,
         'weekdays': [1, 3],
@@ -608,7 +618,7 @@ void main() {
       expect(stub.createdPlan?.timezone, 'Asia/Riyadh');
     });
 
-    testWidgets('the end time must match start plus the entered duration',
+    testWidgets('the end time is the start plus the chosen duration',
         (tester) async {
       final stub = _StubScheduleController(initialState: _readyWith(const []));
       await tester.pumpWidget(_buildScreen(stub));
@@ -616,19 +626,47 @@ void main() {
 
       await _openCreateForm(tester);
       await _selectAnchorWeekday(tester);
-      await tester.enterText(
-        find.byKey(const Key('scheduleDurationField')),
-        '45',
-      );
+      await chooseInMenu(tester, 'Duration', '45 minutes');
       await tester.ensureVisible(find.byKey(const Key('scheduleSubmitButton')));
       await tester.tap(find.byKey(const Key('scheduleSubmitButton')));
+      await tester.pumpAndSettle();
+
+      expect(stub.createdPlan?.localStartTime, '18:00');
+      expect(stub.createdPlan?.localEndTime, '18:45');
+      expect(stub.createdPlan?.durationMinutes, 45);
+    });
+
+    testWidgets('a typed duration the server refuses is not sent',
+        (tester) async {
+      final stub = _StubScheduleController(initialState: _readyWith(const []));
+      await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
-      expect(
-        find.text('End time must match start time plus duration'),
-        findsOneWidget,
-      );
+      await _openCreateForm(tester);
+      await _selectAnchorWeekday(tester);
+      await chooseInMenu(tester, 'Duration', 'Other');
+      final minutes = find.byKey(const Key('durationMinutesField'));
+      final submit = find.byKey(const Key('scheduleSubmitButton'));
+      const problem =
+          'Enter a duration from 1 minute to 31 days (44640 minutes)';
+      for (final refused in ['', '0', '44641']) {
+        await tester.enterText(minutes, refused);
+        await tester.pump();
+        expect(find.text(problem), findsNothing);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(find.text(problem), findsOneWidget);
+        expect(tester.widget<TextField>(minutes).focusNode!.hasFocus, isTrue);
+      }
       expect(stub.createdPlan, isNull);
+
+      await tester.enterText(minutes, '44640');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(stub.createdPlan?.durationMinutes, 44640);
+      expect(stub.createdPlan?.localEndTime, '18:00');
     });
 
     testWidgets('a failed save keeps the sheet open with an error copy',
@@ -668,6 +706,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(stub.changedPlan?.anchorLocalDate, '2025-10-06');
     });
+
+    for (final (start, end, duration) in [
+      ('18:00', '19:30', 90),
+      ('18:00', '18:50', 50),
+      ('23:00', '01:30', 150),
+      ('20:00', '20:00', 1440),
+      ('20:00', '21:00', 2940),
+    ]) {
+      testWidgets('a title edit keeps $start for $duration minutes',
+          (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final stub = _StubScheduleController(
+            initialState: _readyWith([
+          _entry(
+              anchorLocalDate: '2025-10-06',
+              start: start,
+              end: end,
+              duration: duration)
+        ]));
+        await tester.pumpWidget(_buildScreen(stub));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('scheduleEdit-sched-1')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+            find.byKey(const Key('scheduleTitleField')), 'New title');
+        final submit = find.byKey(const Key('scheduleSubmitButton'));
+        await tester.ensureVisible(submit);
+        await tester.pumpAndSettle();
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(stub.changedPlan?.localStartTime, start);
+        expect(stub.changedPlan?.localEndTime, end);
+        expect(stub.changedPlan?.durationMinutes, duration);
+      });
+    }
 
     testWidgets('date picker allows planning after year 2100', (tester) async {
       final stub = _StubScheduleController(initialState: _readyWith(const []));
@@ -787,6 +862,74 @@ void main() {
 
       expect(stub.occurrenceCancel, isTrue);
       expect(stub.occurrenceDate, isNotNull);
+    });
+
+    for (final rtl in [false, true]) {
+      testWidgets('one occurrence takes a new start with a duration, rtl: $rtl',
+          (tester) async {
+        final stub =
+            _StubScheduleController(initialState: _readyWith([_entry()]));
+        await tester.pumpWidget(_buildScreen(stub, rtl: rtl));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('scheduleOccurrence-sched-1')));
+        await tester.pumpAndSettle();
+        final duration = rtl ? 'مدة جديدة' : 'New duration';
+        final unchanged = rtl ? 'بدون تغيير' : 'No change';
+        final submit = find.byKey(const Key('occurrenceSubmitButton'));
+        final pair = find.text(rtl
+            ? 'حدد البداية والمدة معًا'
+            : 'Pick both a new start and a new duration');
+        expect(menuValue(tester, duration), unchanged);
+
+        // The app does not know this session's own start, so it must ask.
+        await chooseInMenu(tester, duration, rtl ? 'ساعة ونصف' : '1.5 hours');
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(pair, findsOneWidget);
+        expect(stub.replacement, isNull);
+
+        await tester.tap(find.byKey(const Key('occurrenceKeepTimes')));
+        await tester.pumpAndSettle();
+        expect(menuValue(tester, duration), unchanged);
+
+        await tester.tap(find.byKey(const Key('startTimeField')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(pair, findsOneWidget);
+
+        await chooseInMenu(tester, duration, rtl ? 'ساعتان' : '2 hours');
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(stub.replacement,
+            (date: null, start: '18:00', end: '20:00', duration: 120));
+      });
+    }
+
+    testWidgets('moving one occurrence to another date leaves its times',
+        (tester) async {
+      final stub =
+          _StubScheduleController(initialState: _readyWith([_entry()]));
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('scheduleOccurrence-sched-1')));
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.byKey(const Key('occurrenceReplacementDateButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('occurrenceSubmitButton')));
+      await tester.pumpAndSettle();
+      expect(stub.replacement?.date, isNotNull);
+      expect(stub.replacement?.start, isNull);
+      expect(stub.replacement?.end, isNull);
+      expect(stub.replacement?.duration, isNull);
     });
   });
 

@@ -425,6 +425,8 @@ describe('the session block', () => {
     await showHome(staff({ session: { ...staff().circles!.session!, ...due } }))
     expect(link('افتح التقويم')).toHaveAttribute('href', '/calendar')
     expect(goldButtons()).toHaveLength(1)
+    expect(page()).toContain('8 من 10 طلاب لهم واجب')
+    expect(screen.queryByText('حدّد الواجب')).toBeNull()
   })
 
   it('says that no session is planned and still shows the assignment', async () => {
@@ -497,6 +499,7 @@ describe('the learning side', () => {
     ['today', { starts_at: '2027-01-07T19:00:00Z' }, 'راجعه قبل جلسة اليوم'],
     ['next week', { starts_at: '2027-01-14T19:00:00Z' }, 'راجعه قبل الجلسة القادمة'],
     ['in a state from a newer server', { state: 'paused' as 'live' }, 'راجعه قبل جلسة الغد'],
+    ['live', { state: 'live' as const }, 'راجعهالقلم'],
     ['never', null, 'راجعهالقلم'],
   ])('asks to review before a session that is %s', async (_, session, words) => {
     const weak = example('student-weak-grade')

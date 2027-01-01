@@ -61,7 +61,7 @@ const passageName = ({ range }: Passage, { t, range: text, surahOf }: HomeTexts)
 /** A passage whose grade is weak, with what the teacher said about it. */
 export function WeakGradeCard({ passage, session, now }: { passage: Passage; session: Schema<'HomeSession'> | undefined; now: number }) {
   const { t, range, daysTo } = useHomeTexts()
-  const days = session && daysTo(session.starts_at, now)
+  const days = session && session.state !== 'live' ? daysTo(session.starts_at, now) : undefined
   const title =
     days === undefined ? t('راجعه', 'Review it')
     : days === 1 ? t('راجعه قبل جلسة الغد', "Review before tomorrow's session")

@@ -27,7 +27,7 @@ export function Circles({ side: circles, readNow, isNarrow, news }: Omit<SidePro
         readNow={readNow}
         isStaff
         isNarrow={isNarrow}
-        preparation={({ isLive, hasGold }) => session && readiness && readiness.student_count > 0 && <ReadinessPreparation readiness={readiness} circleId={session.circle_id} isLive={isLive} hasGold={hasGold} />}
+        preparation={({ isLive, isDue }) => session && readiness && readiness.student_count > 0 && <ReadinessPreparation readiness={readiness} circleId={session.circle_id} hasButton={!isLive && !isDue} />}
       />
       {isNarrow
         ? <>{waitingCell.content}{tiles.length > 0 && <Tiles cells={tiles} />}{others.map(({ id, content }) => <div key={id}>{content}</div>)}</>

@@ -161,7 +161,7 @@ The web Home lists up to three unread things. The phone keeps them on the bell.
 
 ### Edge Cases
 
-- **Start time passed, not started yet:** the block says it is time. A student has no button; staff get a button that opens Calendar, where Start is.
+- **Start time passed, not started yet:** the block says it is time. A student has no button; staff get only a button that opens Calendar, where Start is.
 - **Unplanned live session:** it shows as live, like a planned one.
 - **Two live sessions, or two at the same time:** the one that started first, then by circle name.
 - **Cancelled, moved or stopped occurrences:** as Calendar shows them.
@@ -170,7 +170,7 @@ The web Home lists up to three unread things. The phone keeps them on the bell.
 - **The countdown:** days when 48 hours or more are left, then hours, then minutes. It moves by itself, and Home reloads when it ends. A wrong clock on the device does not change it.
 - **Nearest milestone:** the Surah already named in the session block is not repeated. A Surah with less than half recited says how many Ayahs were recited, not how many are left. Surahs over 60 Ayahs show a bar instead of one mark per Ayah. A Surah approved as memorised is left out.
 - **A first grade, or a recitation without a grade:** no comparison is made.
-- **A weak grade:** shows until the same passage, or a longer recitation that contains it, gets a grade that is not weak, or for 30 days. Its title says "before tomorrow's session", "before today's session" or "before the next session"; without a planned session, only "Review it".
+- **A weak grade:** shows until the same passage, or a longer recitation that contains it, gets a grade that is not weak, or for 30 days. Its title says "before tomorrow's session", "before today's session" or "before the next session"; without a planned session, or while it is live, only "Review it".
 - **An excuse nobody can answer**, because the session was cancelled or is the person's own: not counted.
 - **A planned session that ended without starting:** Home loads again at its end and shows the next one.
 - **A member without any recitation:** the journey shows the 30 Juz' empty with the promise of the first one, as for a new account. It is the only chart that may be empty.

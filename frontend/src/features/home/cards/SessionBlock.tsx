@@ -17,7 +17,7 @@ const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
 
-/** The one gold button of Home, or its quiet form when something else is more important. */
+/** The one gold button of Home, or its quiet form after an accepted excuse. */
 export const roomButton = (isGold: boolean) =>
   cx('inline-flex min-h-12 items-center justify-center rounded-xl px-5 py-2 text-center font-bold transition-colors max-sm:w-full max-sm:px-0',
     isGold ? 'bg-accent text-on-accent hover:bg-accent-soft hover:text-on-accent' : 'border border-on-room hover:bg-room')
@@ -41,8 +41,8 @@ interface SessionBlockProps {
   readNow: () => number
   isStaff: boolean
   isNarrow: boolean
-  /** What the session is waiting for. While it is live only a wide screen has room for that, and nothing to press. It leaves the gold to the button of the session when that has one. */
-  preparation?: (state: { isLive: boolean; isDue: boolean; hasGold: boolean; isCircleNamed: boolean }) => ReactNode
+  /** What the session is waiting for. While it is live only a wide screen has room for that, and nothing to press. After an accepted excuse its button is not gold. */
+  preparation?: (state: { isLive: boolean; isDue: boolean; isExcused: boolean; isCircleNamed: boolean }) => ReactNode
 }
 
 /** The next session of one side: how long is left, or that it is time, or that it is live. */
@@ -72,7 +72,7 @@ export function SessionBlock({ session: given, sessionDays, readNow, isStaff, is
         {opensCalendar && <Link to="/calendar" className={roomButton(true)}>{t('افتح التقويم', 'Open calendar')}</Link>}
         {!isLive && (!isNarrow || isUnknown) && <SevenDays marked={sessionDays} now={now} />}
       </div>
-      {!(isLive && isNarrow) && preparation?.({ isLive, isDue, hasGold: opensCalendar || session?.excuse_status === 'approved', isCircleNamed: session !== undefined })}
+      {!(isLive && isNarrow) && preparation?.({ isLive, isDue, isExcused: session?.excuse_status === 'approved', isCircleNamed: session !== undefined })}
     </section>
   )
 }
@@ -147,7 +147,7 @@ function partText({ part, range, rest }: Schema<'AssignmentPart'>, texts: HomeTe
 }
 
 /** What the student prepares. Without a planned session the circle is named, because the block names none. */
-export function AssignmentPreparation({ assignment, isCircleNamed, isLive, isDue, hasGold }: { assignment: Schema<'HomeAssignment'> | undefined; isCircleNamed: boolean; isLive: boolean; isDue: boolean; hasGold: boolean }) {
+export function AssignmentPreparation({ assignment, isCircleNamed, isLive, isDue, isExcused }: { assignment: Schema<'HomeAssignment'> | undefined; isCircleNamed: boolean; isLive: boolean; isDue: boolean; isExcused: boolean }) {
   const texts = useHomeTexts()
   const { t } = texts
   if (!assignment) {
@@ -156,7 +156,7 @@ export function AssignmentPreparation({ assignment, isCircleNamed, isLive, isDue
   const [first, ...others] = inPartOrder(assignment.parts)
   const completes = assignment.completes_surah_id
   return (
-    <Preparation title={first && partText(first, texts)} action={!isLive && !isDue && <Link to={myProgressPath()} className={roomButton(!hasGold)}>{t('افتح الواجب', 'Open assignment')}</Link>}>
+    <Preparation title={first && partText(first, texts)} action={!isLive && !isDue && <Link to={myProgressPath()} className={roomButton(!isExcused)}>{t('افتح الواجب', 'Open assignment')}</Link>}>
       {others.map((part) => <p key={part.part}>{t('و', 'and ')}{partText(part, texts)}</p>)}
       {completes !== undefined && (
         <p className="flex flex-wrap items-center gap-x-2 font-bold text-accent-soft">

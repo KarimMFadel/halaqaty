@@ -16,7 +16,7 @@ const studentPath = (circleId: string, studentId: string) => `${staffPath(circle
 const marksAtMost = 26
 
 /** Which students of the session's circle still have no assignment. */
-export function ReadinessPreparation({ readiness, circleId, isLive, hasGold }: { readiness: Schema<'HomeReadiness'>; circleId: string; isLive: boolean; hasGold: boolean }) {
+export function ReadinessPreparation({ readiness, circleId, hasButton }: { readiness: Schema<'HomeReadiness'>; circleId: string; hasButton: boolean }) {
   const { t, count, names, person } = useHomeTexts()
   const { student_count: students, without_assignment: left } = readiness
   const ready = students - left.length
@@ -26,7 +26,7 @@ export function ReadinessPreparation({ readiness, circleId, isLive, hasGold }: {
     : t(`${ready} من ${count('student', students, true)} لهم واجب`, `${ready} of ${count('student', students)} have an assignment`)
   const destinations = left.map(({ student_id, display_name }) => ({ id: student_id, label: person(display_name), to: studentPath(circleId, student_id) }))
   return (
-    <Preparation title={title} action={!isLive && <OpenOne destinations={destinations} label={label} className={roomButton(!hasGold)}>{label}</OpenOne>}>
+    <Preparation title={title} action={hasButton && <OpenOne destinations={destinations} label={label} className={roomButton(true)}>{label}</OpenOne>}>
       {students <= marksAtMost && (
         <div aria-hidden className="my-1 flex flex-wrap gap-1">
           {Array.from({ length: students }, (_, index) => <i key={index} className={cx('size-4.5 rounded-full', index < ready ? 'bg-accent' : 'border-2 border-dashed border-accent-soft')} />)}

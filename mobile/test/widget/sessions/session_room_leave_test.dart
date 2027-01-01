@@ -326,6 +326,24 @@ void main() {
     expectInRoom();
   });
 
+  testWidgets('a room that closes while the people are read asks nothing',
+      (tester) async {
+    await enter(tester);
+    presentAsLastManager(1);
+    final people = api.participantsGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pump();
+
+    // What a changed sign-in does to the room.
+    ProviderScope.containerOf(tester.element(find.byType(SessionRoomScreen)))
+        .invalidate(sessionRoomControllerProvider(roomSessionId));
+    people.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('lastManagerDialog')), findsNothing);
+    expect(find.byKey(_question), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a notice about this session keeps the room, any other asks',
       (tester) async {
     await enter(tester, isModerator: false);

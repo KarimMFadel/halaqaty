@@ -785,6 +785,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   /// Asks again for what the phone refused while the app was hidden.
   void appShown() {
+    // A sign-in that ended while the app was hidden has closed this room.
+    if (!mounted) return;
     if (_entersWhenShown && _liveSessionId != null) {
       unawaited(_connect(_liveSessionId!, false, isAutomatic: true));
       return;

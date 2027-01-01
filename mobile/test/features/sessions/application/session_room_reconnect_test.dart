@@ -398,6 +398,21 @@ void main() {
       expect(api.joins, 2);
     });
 
+    testWidgets('a room that closed while the app was hidden does not return',
+        (tester) async {
+      room.dispose();
+      room = createRoom(isAppHidden: () => true);
+      await room.join(roomSessionId);
+      await loseAudio(tester);
+      await expectNoAttempts(tester);
+
+      room.dispose();
+      room.appShown();
+      await tester.pump();
+      expect(api.joins, 1);
+      room = createRoom();
+    });
+
     testWidgets('waits for a tap when the person is on another device',
         (tester) async {
       await room.join(roomSessionId);

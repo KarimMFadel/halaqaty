@@ -38,6 +38,12 @@ class StubAuthNotifier extends StateNotifier<AuthState>
   }) async {}
 
   @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
+
+  @override
   Future<void> logout() async {}
 
   @override

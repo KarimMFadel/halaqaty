@@ -108,6 +108,8 @@ func (a *Adapter) IssueConnection(_ context.Context, roomRef sessions.MediaRoomR
 	issuedAt := time.Now().UTC().Truncate(time.Second)
 	grant := &auth.VideoGrant{RoomJoin: true, Room: string(roomRef)}
 	grant.SetCanSubscribe(true)
+	// The app sends only audio. LiveKit allows data too unless told otherwise.
+	grant.SetCanPublishData(false)
 	if grants.CanPublishAudio {
 		grant.SetCanPublish(true)
 		grant.SetCanPublishSources(audioPublishSources)

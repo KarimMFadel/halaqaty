@@ -59,10 +59,10 @@ Open an issue before coding:
 
 | Tool | Version |
 |------|---------|
-| Go | ≥ 1.23 |
+| Go | ≥ 1.27 |
 | Flutter | ≥ 3.24 |
 | Docker + Docker Compose | ≥ 26 |
-| PostgreSQL (via Docker) | 16 |
+| PostgreSQL (via Docker) | 18 |
 
 ### First-time setup
 

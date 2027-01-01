@@ -30,7 +30,7 @@ Halaqaty is a Quran memorization platform. Every decision — UX, monetization, 
 - **File storage**: RustFS (S3-compatible, self-hosted) for voice notes and media attachments
 - **Push notifications**: Firebase Cloud Messaging (FCM)
 - **DNS/TLS**: Cloudflare
-- **Deployment (MVP)**: Docker Compose on a single Hetzner CX22 (~$8–12/month)
+- **Deployment (MVP)**: Docker Compose on a single small Hetzner server; size and price in `docs/engineering/deployment/DEPLOYMENT.md`
 
 No library, framework, or infrastructure change may be introduced without a new ADR in `docs/engineering/architecture/adr/`.
 
@@ -187,4 +187,6 @@ All Copilot agents must verify constitutional compliance before generating code.
 
 **Amendment 1.6.0 (2026-12-31)**: Replaced MinIO with RustFS for file storage, because the free MinIO no longer gets security fixes. Accepted through ADR-047 by Karim.
 
-**Version**: 1.6.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-31
+**Amendment 1.6.1 (2027-01-01)**: Removed the server type and its old price, which Hetzner no longer offers. The deployment itself does not change. Karim asked for the prices to be corrected.
+
+**Version**: 1.6.1 | **Ratified**: 2026-04-26 | **Last Amended**: 2027-01-01

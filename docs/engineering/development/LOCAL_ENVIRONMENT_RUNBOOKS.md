@@ -56,10 +56,12 @@ docker stop halaqaty-minio
 
 **Coming from PostgreSQL 16.** PostgreSQL 18 cannot open the old files, so it
 uses a new, empty volume. Copy the development database once. The old volume
-`halaqaty-dev_halaqaty-postgres-data` stays as it was. Run from the repository
-root, while no test is running:
+`halaqaty-dev_halaqaty-postgres-data` stays as it was. Do this before any
+`make dev` on the new checkout, from the repository root, while no test is
+running. The first line must print 16; stop if any line fails:
 
 ```powershell
+docker exec halaqaty-postgres psql -U postgres -tAc "SHOW server_version"
 docker exec halaqaty-postgres pg_dump -U postgres -Fc -f /tmp/halaqaty.dump halaqaty
 docker cp halaqaty-postgres:/tmp/halaqaty.dump "$env:TEMP\halaqaty.dump"
 docker compose up -d --wait postgres
@@ -67,6 +69,20 @@ docker cp "$env:TEMP\halaqaty.dump" halaqaty-postgres:/tmp/halaqaty.dump
 docker exec halaqaty-postgres pg_restore -U postgres --no-owner --exit-on-error -d halaqaty /tmp/halaqaty.dump
 Remove-Item "$env:TEMP\halaqaty.dump"
 ```
+
+If the first line already prints 18, the new database started empty. Take the
+dump from the old volume, then continue with `docker cp`:
+
+```powershell
+docker run -d --name halaqaty-old-pg -v halaqaty-dev_halaqaty-postgres-data:/var/lib/postgresql/data postgres:16-alpine
+docker exec halaqaty-old-pg pg_dump -U postgres -Fc -f /tmp/halaqaty.dump halaqaty
+docker cp halaqaty-old-pg:/tmp/halaqaty.dump "$env:TEMP\halaqaty.dump"
+docker rm -f halaqaty-old-pg
+```
+
+An older branch or worktree still names PostgreSQL 16, and all of them share
+one Compose project. `docker compose up` there goes back to the old volume;
+run it again on a current checkout to return.
 
 ```powershell
 docker compose up -d                          # everything except LiveKit (same as: make dev)

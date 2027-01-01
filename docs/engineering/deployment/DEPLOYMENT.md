@@ -69,7 +69,7 @@ flowchart LR
 |------|-------|
 | Provider | Hetzner Cloud |
 | Server Type | CX23 |
-| vCPU | 2 AMD vCPU |
+| vCPU | 2 (Intel or AMD) |
 | RAM | 4 GB |
 | Storage | 40 GB NVMe SSD |
 | Bandwidth | 20 TB/month |

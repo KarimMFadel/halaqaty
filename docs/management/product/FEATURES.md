@@ -1,6 +1,6 @@
 # Halaqaty — Feature Specification & Status Board
 
-> **Version:** 1.0 | **Status:** Implementation Phase | **Last Updated:** 2026-12-23
+> **Version:** 1.0 | **Status:** Implementation Phase | **Last Updated:** 2027-01-01
 
 **Related Documents:** [FEATURES_AR.md](../arabic/FEATURES_AR.md) · [PROJECT_PLAN.md](../planning/PROJECT_PLAN.md) · [ARCHITECTURE.md](../../engineering/architecture/ARCHITECTURE.md) · [DEVELOPMENT.md](../../../DEVELOPMENT.md) · [AGENT_COLLABORATION_GUIDE.md](../../engineering/collaboration/AGENT_COLLABORATION_GUIDE.md)
 
@@ -81,15 +81,17 @@ teacher says after the [closed trial](TASK_TRACKER.md#release-gaps).
 | Order | Work | Where it lives | Before the trial? |
 |---|---|---|---|
 | 1 | Password reset by email | Built in F-001 (OQ-079, T162); one try on a phone is left (T163) | Yes |
-| 2 | Next assignment for each student | [F-021](#f-021-next-assignment), a new feature | Yes |
-| 3 | Follow-up report the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | The trial does not wait for it |
+| 2 | Next assignment for each student | Built in [F-021](#f-021-next-assignment); a try on two phones is left | Yes |
+| 3 | Follow-up report the teacher shares | Built in [F-011](#f-011-reports--statistics), first part; sharing it from a phone is left (T027) | The trial does not wait for it |
 | 4 | Children under 13 | A study only, no feature number yet ([after the first version](AFTER_PILOT.md)) | No |
 
 ### Built, tested on phones, ready to release
 
 "Done" means the approved scope is built and merged. It does not mean every check ran on a real
 phone, and it does not mean the feature can be released. Checked against `main` at `9c17146`,
-2026-12-23, with an independent review by Codex.
+2026-12-23, with an independent review by Codex. The rows of F-011, F-021 and F-023 and the open tasks of
+F-001 and F-020 were brought up to date on 2027-01-01 from the task files. The tests still to run are in
+[Real tests left](TASK_TRACKER.md#real-tests-left).
 
 The phone column covers automated journeys on two Android phones (33 of 34 test files, in Arabic,
 at `5fb7f31`) and Karim's own session with a teacher and a student. PRs 72, 78, 80, 82 and 83 merged
@@ -97,7 +99,7 @@ later, so what they added was not tried on a phone.
 
 | Feature | Built and merged | Tested on real phones (Android, 2026-12-23) | Left |
 |---|---|---|---|
-| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T135 (Karim accepted its untested parts on 2026-12-23; its tick is on the way), T090, T136–T140, T153–T155 |
+| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T090, T136–T140, T153–T155, T163, T165, T175, T176, T178 |
 | F-002 | Yes | Joining, members, invitations, transfer | Nothing |
 | F-003 | Yes | One graded turn by a teacher and a student; queue screens | Nothing. Two teachers finishing a round together was accepted without a test |
 | F-004 | Yes | Group, direct and media chat, and live messages more than two minutes after opening the room. Not tried: report and block | Nothing |
@@ -105,10 +107,13 @@ later, so what they added was not tried on a phone.
 | F-006 | Yes | Schedules, calendar and attendance, in Arabic. Not tried: Start appearing only from the start time | T066 (reminders on a phone), T067 (English run and a timed run) |
 | F-007 | Yes | In part; the rest was accepted by Karim without a test | Run migration `000026` before the backend at the first deployment |
 | F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
+| F-011 | First part | Nothing yet | Sharing to WhatsApp from a phone (T027) |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes | The teacher's and student's room, in Arabic | Karim's look at the pictures (T045) |
+| F-020 | Yes | The teacher's and student's room, in Arabic | Karim's look at the pictures (T045), the lock-screen notification on phones (T067) |
+| F-021 | Yes | Nothing yet; tried on the emulator | A try on two phones |
 | F-022 | Built; merge approved by Karim on 2026-12-24 | Nothing yet | A try on a phone, `CLOSED_EMAIL_KEY` and the first app staff account on the server, and a support email address |
+| F-023 | Yes, not published | Not in a phone's browser; tried in desktop Chrome with a simulated microphone | The [web tests](TASK_TRACKER.md#on-the-web-app-f-023), and the publishing steps in F-023 below |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
 privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
@@ -758,7 +763,7 @@ F-007 already built the student's progress screens and the teacher's circle prog
 
 Give staff a summary when a session ends, and a report about one student that they share from their own phone, for example with a parent on WhatsApp. The report is a read-only picture with sections. The application sends nothing by itself and stores no parent contact.
 
-**Specification:** [`specs/011-follow-up-message/`](../../../specs/011-follow-up-message/spec.md), with the approved look in the [sample](../../engineering/design/follow-up-message-sample.html). It is In Progress until the independent review and the check on a real phone pass (T027, T028).
+**Specification:** [`specs/011-follow-up-message/`](../../../specs/011-follow-up-message/spec.md), with the approved look in the [sample](../../engineering/design/follow-up-message-sample.html). The independent review is done (T028). It is In Progress until the check on a real phone passes (T027).
 
 #### Acceptance Criteria
 

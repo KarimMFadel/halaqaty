@@ -90,6 +90,15 @@ void main() {
     });
   }
 
+  testWidgets('offers the addresses saved on the phone', (tester) async {
+    await _openReset(tester, FakePasswordResetAuth());
+
+    final field = tester.widget<EditableText>(find.descendant(
+        of: find.byKey(const Key('passwordResetEmailField')),
+        matching: find.byType(EditableText)));
+    expect(field.autofillHints, [AutofillHints.email]);
+  });
+
   testWidgets('the typed email never appears in the route address',
       (tester) async {
     await _openReset(tester, FakePasswordResetAuth(), typedEmail: 'a@b.com');

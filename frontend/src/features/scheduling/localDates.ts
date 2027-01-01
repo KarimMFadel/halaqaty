@@ -24,6 +24,3 @@ export const clockOf = (minutes: number) => {
   const ofDay = minutes % dayMinutes
   return `${String(Math.floor(ofDay / 60)).padStart(2, '0')}:${String(ofDay % 60).padStart(2, '0')}`
 }
-
-/** Minutes from one clock time to the next time the clock shows the other. The same time is a whole day later. */
-export const minutesBetween = (start: number, end: number) => (end - start + dayMinutes) % dayMinutes || dayMinutes

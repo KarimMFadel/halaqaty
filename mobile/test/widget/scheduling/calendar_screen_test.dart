@@ -870,15 +870,14 @@ void main() {
           tester.widget<TextFormField>(find.byKey(Key(key))).controller!.text;
       expect(find.text('Edit session'), findsOneWidget);
       expect(field('oneOffDate'), '2026-10-06');
-      expect(field('oneOffStart'), '18:00');
-      expect(field('oneOffEnd'), '19:30');
-      expect(field('oneOffDuration'), '90');
+      expect(find.text('18:00'), findsOneWidget);
+      expect(menuValue(tester, 'Duration'), '1.5 hours');
+      expect(find.text('Ends at 19:30'), findsOneWidget);
       expect(field('oneOffTitle'), 'One lesson');
 
       await tester.enterText(
           find.byKey(const Key('oneOffTitle')), 'Moved lesson');
-      await tester.enterText(find.byKey(const Key('oneOffStart')), '19:00');
-      await tester.enterText(find.byKey(const Key('oneOffEnd')), '20:30');
+      await chooseInMenu(tester, 'Duration', '2 hours');
       await tester.tap(find.byKey(const Key('oneOffSave')));
       await tester.pumpAndSettle();
 
@@ -889,9 +888,9 @@ void main() {
           'mode': 'one_off',
           'title': 'Moved lesson',
           'anchor_local_date': '2026-10-06',
-          'local_start_time': '19:00',
-          'local_end_time': '20:30',
-          'duration_minutes': 90,
+          'local_start_time': '18:00',
+          'local_end_time': '20:00',
+          'duration_minutes': 120,
           'timezone': 'Africa/Cairo',
         },
         'confirm_overlaps': false,

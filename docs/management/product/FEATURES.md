@@ -522,7 +522,7 @@ timed by a person (T067). They are not reported as passed.
 
 #### Acceptance Criteria
 
-- Multiple recurring entries per circle: selected weekdays on weekly/biweekly patterns, positive whole-number day/week intervals, or explicitly selected dates; local start/end time, IANA planning timezone, and optional inclusive local end date
+- Multiple recurring entries per circle: selected weekdays on weekly/biweekly patterns, positive whole-number day/week intervals, or explicitly selected dates; local start time and duration, IANA planning timezone, and optional inclusive local end date
 - A circle can have multiple schedule entries (e.g., Sun + Wed)
 - Push notifications: configurable reminder intervals (1hr, 30min, 15min, 5min before session)
 - Attendance policy consumes F-005 `session_participant_presence` facts; it classifies attendance rather than treating a join as an automatic final status

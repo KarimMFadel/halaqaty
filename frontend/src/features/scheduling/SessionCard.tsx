@@ -73,6 +73,12 @@ function StartButton({ item }: { item: CalendarItem }) {
   const keyFor = useRetryKey()
   const start = useMutation({
     mutationFn: async () => {
+      // A one-off session starts like an ad-hoc one; repeating that is safe.
+      if (!item.schedule_id) {
+        const sessionId = item.session_id!
+        await unwrap(api.POST('/sessions/{sessionId}/start', { params: { path: { sessionId } } }))
+        return sessionId
+      }
       const path = { circleId: item.circle_id, scheduleId: item.schedule_id!, localDate: item.original_local_date! }
       const header = { 'Idempotency-Key': keyFor(path) }
       return (await unwrap(api.POST('/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}/start', { params: { path, header } }))).session.id

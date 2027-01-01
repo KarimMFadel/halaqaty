@@ -51,7 +51,9 @@ describe('what a calendar card offers', () => {
     expect(canStart(item(), at('2026-12-30T17:00:00Z'))).toBe(false)
     expect(canStart(item({ viewer_role: 'student' }), at('2026-12-30T16:10:00Z'))).toBe(false)
     expect(canStart(item({ state: 'cancelled' }), at('2026-12-30T16:10:00Z'))).toBe(false)
-    expect(canStart(item({ schedule_id: null }), at('2026-12-30T16:10:00Z'))).toBe(false)
+    expect(canStart(item({ schedule_id: null, session_id: null }), at('2026-12-30T16:10:00Z'))).toBe(false)
+    expect(canStart(item({ schedule_id: null, session_id: 'one' }), at('2026-12-30T16:10:00Z'))).toBe(true)
+    expect(canStart(item({ schedule_id: null, session_id: 'one' }), at('2026-12-30T15:59:59Z'))).toBe(false)
   })
   it('knows when that changes next', () => {
     expect(nextStartChange([item()], at('2026-12-30T15:00:00Z'))).toBe(at('2026-12-30T16:00:00Z'))

@@ -544,7 +544,7 @@ void main() {
       ('a completed session', today(state: 'completed')),
       ('a cancelled session', today(state: 'cancelled')),
       ('a later day', _item(role: 'teacher')),
-      ('a one-off session', _oneOff()),
+      ('a one-off session on a later day', _oneOff()),
     ]) {
       testWidgets('$name has no Start', (tester) async {
         await tester.pumpWidget(_buildAtStart(_calendarDio([item])));
@@ -725,6 +725,102 @@ void main() {
             find.text(rtl
                 ? 'لم يحن موعد هذه الجلسة بعد. ابدأها عند وقتها.'
                 : 'This session has not reached its start time yet. Start it when it is due.'),
+            findsOneWidget);
+      });
+    }
+  });
+
+  group('starting a one-off session', () {
+    // 15:00 to 16:30 UTC on 6 October.
+    final start = find.byKey(const Key('calendarStart-one-1'));
+    DateTime due() => DateTime.utc(2026, 10, 6, 15);
+
+    for (final rtl in [false, true]) {
+      testWidgets(
+          'Start appears by itself beside edit and cancel at 320dp and 200% text, rtl: $rtl',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        var clock = DateTime.utc(2026, 10, 6, 14, 59, 59);
+        await tester.pumpWidget(_buildScreen(_calendarDio([_oneOff()]),
+            rtl: rtl, textScale: 2, now: () => clock));
+        await tester.pumpAndSettle();
+        expect(start, findsNothing);
+
+        clock = due();
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+            find.descendant(
+                of: start,
+                matching: find.text(rtl ? 'بدء الجلسة' : 'Start session')),
+            findsOneWidget);
+        expect(find.byKey(const Key('oneOffEdit-one-1')), findsOneWidget);
+        expect(find.byKey(const Key('oneOffCancel-one-1')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final (name, item) in [
+      ('a student', _oneOff(role: 'student')),
+      ('a live session', _oneOff(state: 'active')),
+      ('a cancelled session', _oneOff(state: 'cancelled')),
+    ]) {
+      testWidgets('$name has no Start', (tester) async {
+        await tester.pumpWidget(_buildScreen(_calendarDio([item]), now: due));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('calendarItem-one-1')), findsOneWidget);
+        expect(start, findsNothing);
+      });
+    }
+
+    for (final (name, code) in [
+      ('enters its room', null),
+      ('says that it is too early', 'ERR_SESSION_TOO_EARLY'),
+      ('says that it can no longer start', 'ERR_CONFLICT'),
+    ]) {
+      testWidgets('Start sends the session start and $name', (tester) async {
+        final posts = <String>[];
+        await tester.pumpWidget(_buildScreen(
+            _calendarDio(const [], onRequest: (options, handler) {
+              if (options.method == 'POST') posts.add(options.path);
+              if (options.method == 'POST' && code != null) {
+                handler.reject(DioException.badResponse(
+                    statusCode: 409,
+                    requestOptions: options,
+                    response: Response<Json>(
+                        requestOptions: options,
+                        statusCode: 409,
+                        data: {
+                          'error': {'code': code, 'message': code}
+                        })));
+                return;
+              }
+              handler.resolve(Response<Json>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'items': [_oneOff()],
+                    'warnings': {'warnings': <Json>[]},
+                  }));
+            }),
+            now: due));
+        await tester.pumpAndSettle();
+
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+
+        expect(posts, ['/sessions/one-1/start']);
+        final room = find.byType(SessionRoomScreen);
+        if (code == null) {
+          expect(tester.widget<SessionRoomScreen>(room).sessionId, 'one-1');
+          return;
+        }
+        expect(room, findsNothing);
+        expect(
+            find.textContaining(code == 'ERR_CONFLICT'
+                ? 'can no longer be started'
+                : 'has not reached its start time'),
             findsOneWidget);
       });
     }

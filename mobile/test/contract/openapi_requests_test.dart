@@ -642,6 +642,8 @@ _Requests _scheduleRequests(RecordingDio dio) {
         scheduleId: _otherId,
         localDate: '2026-12-01',
         idempotencyKey: _key),
+    () => calendar.startOneOff(
+        token: _token, sessionId: _session, plannedSessionId: _otherId),
   ];
 }
 

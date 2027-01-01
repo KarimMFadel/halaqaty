@@ -5,11 +5,11 @@ export type CalendarItem = Schema<'CalendarItem'>
 
 export const isManager = (item: CalendarItem) => item.viewer_role === 'teacher' || item.viewer_role === 'supervisor'
 
-/** A planned occurrence that staff start from the calendar once its time comes. */
+/** A planned session that staff start from the calendar once its time comes. */
 const mayStart = (item: CalendarItem) =>
-  item.state === 'scheduled' && isManager(item) && Boolean(item.schedule_id && item.original_local_date)
+  item.state === 'scheduled' && isManager(item) && Boolean(item.schedule_id ? item.original_local_date : item.session_id)
 
-/** Whether staff may start the occurrence now: its start has come and its end has not. */
+/** Whether staff may start the session now: its start has come and its end has not. */
 export const canStart = (item: CalendarItem, now: number) =>
   mayStart(item) && now >= Date.parse(item.starts_at) && now < Date.parse(item.ends_at)
 

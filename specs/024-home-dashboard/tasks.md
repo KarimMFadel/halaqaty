@@ -103,10 +103,10 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 - [X] T038 [W] Pictures of the same states at 1280 and 390 wide
 - [X] T039 No scrolling at 390 by 844 in every state (FR-009); nothing cut off at 360 by 640 with 130% text and at 320 dp with 200% text, both apps and languages
 - [ ] T040 Screen reader names, order, one reading of the countdown, keyboard use on the web, targets and contrast in both themes (FR-023, FR-024)
-- [ ] T041 Put the phone, the web and the sample side by side for every state, fix what differs, and compare the words with `HOME_COPY.md` (SC-005)
-- [ ] T042 Run `quickstart.md` on an emulator and in a browser; write down what was not tried on a real phone
+- [X] T041 Put the phone, the web and the sample side by side for every state, fix what differs, and compare the words with `HOME_COPY.md` (SC-005)
+- [X] T042 Run `quickstart.md` on an emulator and in a browser; write down what was not tried on a real phone
 - [ ] T043 Karim's review of the access part, or the independent review he names instead, and an attack review of the whole change with each reviewer's percentage
-- [ ] T044 Gates of the changed apps: Flutter tests, analyze, format, the affected integration files; `npm run typecheck && npm run lint && npm test && npm run build`; the server gates again if it changed
+- [X] T044 Gates of the changed apps: Flutter tests, analyze, format, the affected integration files; `npm run typecheck && npm run lint && npm test && npm run build`; the server gates again if it changed
 - [X] T045 Documents: `$docs-guard` on the contract; remove the Home row from `docs/management/product/TASK_TRACKER.md` and close finding 9 in `docs/engineering/audits/ARCHITECTURE-REVIEW-2026-12-25.md`; close the Home items in `docs/engineering/design/FUTURE_UI_FOLLOW_UPS.md`; `JOURNEY.md` S-02 and staff steps with `JOURNEY_AR.md`; the feature table of `frontend/README.md`; the status in `FEATURES.md` and `FEATURES_AR.md`
 
 ## Dependencies

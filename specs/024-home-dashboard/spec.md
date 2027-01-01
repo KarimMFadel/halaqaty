@@ -131,7 +131,7 @@ students finished reciting a Surah this week, and one Surah with many weak grade
 
 1. **Given** three students past the limit of Q1, **When** Home shows, **Then** they are listed from the longest time, each opening their own progress in that circle. No grade and no rank is shown.
 2. **Given** six ended sessions of the next session's circle, **When** Home shows, **Then** each shows how many attended and how many recited.
-3. **Given** students who finished reciting a Surah in the last 7 days, **Then** the card names at most three and counts the rest.
+3. **Given** students who finished reciting a Surah in the last 7 days with no weak grade left in it, **Then** the card names at most three and counts the rest.
 4. **Given** a Surah with weak grades from at least two students in 30 days, **Then** the card names it and suggests a revision round.
 
 ---
@@ -214,7 +214,7 @@ The web Home lists up to three unread things. The phone keeps them on the bell.
 - **FR-016**: "Waiting for you" MUST count pending join requests, pending excuses that this person can still answer and, for teachers only, fully recited Surahs waiting for a decision (Q3), with the rule the Surah page uses.
 - **FR-017**: "Who needs you" MUST follow Q1 and list at most three students. On the phone it is the second tile; when nobody is listed, the good news takes its place. It MUST NOT replace or change the support mark (OQ-030).
 - **FR-018**: No list of students MUST be ordered by grade or by amount recited, and no student MUST see another student's facts.
-- **FR-019**: "This week's good news" MUST count a Surah whose last missing Ayahs were recited in the last 7 days.
+- **FR-019**: "This week's good news" MUST count a fully recited Surah in which no Ayah's last grade is weak ("Repeat" or "Needs review"), when that was not yet so 7 days ago. A recitation without a grade counts as recited, but does not make up for a weak grade (Karim, 2027-01-01). Waiting for assessment (FR-016) does not depend on the grade.
 
 **New account and news**
 

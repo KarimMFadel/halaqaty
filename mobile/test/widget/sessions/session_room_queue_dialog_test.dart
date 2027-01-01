@@ -962,6 +962,115 @@ void main() {
     });
   });
 
+  group('the form of a new round opens', () {
+    const sessionsPath = '/circles/circle-1/sessions';
+    Json session(String id, String start, {String status = 'ended'}) => {
+          'id': id,
+          'circle_id': 'circle-1',
+          'status': status,
+          'media_mode': 'audio_only',
+          'actual_start': start,
+        };
+    Json turns(List<Json> recitations) => {
+          'data': [
+            for (final recitation in recitations)
+              {
+                'student_id': 'student',
+                'student_name': 'يوسف',
+                'recitation': recitation,
+              },
+          ],
+        };
+
+    /// The latest session had a test only; the one before, two kinds.
+    FakeProgressServer history() => FakeProgressServer()
+      ..onRequest = (request) => switch (request.path) {
+            sessionsPath => {
+                'data': [
+                  session('older', '2026-12-10T17:00:00Z'),
+                  session('latest', '2026-12-17T17:00:00Z'),
+                  session('now', '2026-12-18T17:00:00Z', status: 'active'),
+                ],
+              },
+            '$sessionsPath/latest/recitations' =>
+              turns([recitationJson('t', type: 'test', to: 2)]),
+            '$sessionsPath/older/recitations' => turns([
+                recitationJson('a', to: 15),
+                recitationJson('b', to: 15),
+                recitationJson('c', to: 4),
+                recitationJson('d', surah: 71, to: 28, type: 'old_revision'),
+              ]),
+            _ => null,
+          };
+
+    Future<_ManagerRoomFixture> open(
+        WidgetTester tester, FakeProgressServer server,
+        {String? roundType, bool rtl = true}) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: rtl ? TextDirection.rtl : TextDirection.ltr,
+          roundType: roundType,
+          server: server);
+      addTearDown(fixture.queue.dispose);
+      await _manage(tester, rtl ? 'إعداد الجولة 2' : 'Prepare round 2');
+      return fixture;
+    }
+
+    testWidgets("after the circle's last round of the chosen kind",
+        (tester) async {
+      final server = history();
+      final fixture = await open(tester, server);
+      expect(visibleText('النطاق: الملك 16–30'), findsOneWidget);
+      await chooseInMenu(tester, SessionUiLabels.roundType, 'مراجعة بعيدة');
+      expect(visibleText('النطاق: الجن 1–28'), findsOneWidget);
+      await chooseInMenu(tester, SessionUiLabels.roundType, 'اختبار');
+      expect(visibleText('النطاق: الملك 3–30'), findsOneWidget);
+      expect(fixture.api.preparedRanges, isEmpty);
+
+      await tester.tap(find.text(SessionUiLabels.confirm));
+      await tester.pumpAndSettle();
+      expect(fixture.api.preparedRanges,
+          [(surahId: 67, fromAyah: 3, toSurahId: 67, toAyah: 30)]);
+      expect(server.requestsTo('$sessionsPath/now/recitations'), isEmpty);
+    });
+
+    testWidgets('after the round in the room, without asking for more',
+        (tester) async {
+      final server = history();
+      await open(tester, server, roundType: 'revision', rtl: false);
+      expect(visibleText('Range: Al-Baqarah 6–286'), findsOneWidget);
+      expect(server.requestsTo(sessionsPath), isEmpty);
+    });
+
+    testWidgets('and keeps a chosen range when the kind changes',
+        (tester) async {
+      await open(tester, history());
+      await chooseInMenu(tester, SessionUiLabels.toAyah, '20');
+      await chooseInMenu(tester, SessionUiLabels.roundType, 'اختبار');
+      expect(visibleText('النطاق: الملك 16–20'), findsOneWidget);
+    });
+
+    testWidgets('and sends the range on screen once its end is being moved',
+        (tester) async {
+      final fixture = await open(tester, history());
+      await tester.ensureVisible(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.tap(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await chooseInMenu(tester, SessionUiLabels.roundType, 'اختبار');
+      expect(visibleText('النطاق: الملك 16–30'), findsOneWidget);
+      await tester.tap(find.text(SessionUiLabels.confirm));
+      await tester.pumpAndSettle();
+      expect(fixture.api.preparedRanges,
+          [(surahId: 67, fromAyah: 16, toSurahId: 67, toAyah: 30)]);
+    });
+
+    testWidgets('at the start when nothing is known', (tester) async {
+      await open(tester, FakeProgressServer());
+      expect(visibleText('النطاق: الفاتحة 1–7'), findsOneWidget);
+    });
+  });
+
   group('an open menu', () {
     for (final size in const [Size(320, 568), Size(568, 320)]) {
       testWidgets('finds a Surah over the keyboard at $size', (tester) async {
@@ -1367,6 +1476,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   String visibilityPolicy = 'managers_and_student',
   double textScale = 1,
   FakeProgressServer? server,
+  String? roundType,
 }) async {
   tester.view.physicalSize = surfaceSize;
   tester.view.devicePixelRatio = 1;
@@ -1377,6 +1487,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
     ..completed = completed
     ..gradingRequired = gradingRequired
     ..visibilityPolicy = visibilityPolicy;
+  if (roundType != null) api.roundType = roundType;
   final queue = QueueController(
     api,
     () async => (token: 'token', sessionId: 'backend-session'),
@@ -1444,6 +1555,9 @@ class _DialogQueueApi extends QueueApiClient {
   bool longRound = false;
   bool completed = false;
   bool gradingRequired = false;
+
+  /// Not the kind that the form of a new round starts with.
+  String roundType = 'new_memorization';
 
   /// The waiting student asked to skip their turn.
   bool skipRequested = false;
@@ -1593,7 +1707,7 @@ class _DialogQueueApi extends QueueApiClient {
         'session_id': _sessionId,
         'round_id': 'round-1',
         'round_number': 1,
-        'round_type': 'revision',
+        'round_type': roundType,
         'lifecycle': prepared ? 'prepared' : 'active',
         'surah_id': longRound ? 78 : 2,
         'from_ayah': 1,

@@ -371,8 +371,8 @@ func TestHome_CirclesSideNamesEachStudentOnce(t *testing.T) {
 	quiet := func(id, circle string, days int) progress.QuietStudent {
 		return progress.QuietStudent{HomeStudent: progress.HomeStudent{ID: id}, CircleID: circle, Since: testNow.AddDate(0, 0, -days), HasRecited: true}
 	}
-	surah := func(student string, id int, isNew bool) progress.CompleteSurah {
-		return progress.CompleteSurah{HomeStudent: progress.HomeStudent{ID: student}, SurahID: id, IsNew: isNew}
+	surah := func(student string, id int, isGoodNews bool) progress.CompleteSurah {
+		return progress.CompleteSurah{HomeStudent: progress.HomeStudent{ID: student}, SurahID: id, IsGoodNews: isGoodNews}
 	}
 	f := bothSides()
 	f.staff.Quiet = []progress.QuietStudent{quiet("a", staffedCircle, 40), quiet("a", otherCircle, 30), quiet("b", staffedCircle, 20), quiet("c", staffedCircle, 16), quiet("d", staffedCircle, 15)}

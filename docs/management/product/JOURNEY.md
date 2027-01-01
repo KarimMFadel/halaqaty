@@ -276,7 +276,10 @@ Cross-Cutting: Offline Behavior
    - Creates or idempotently updates the completed turn's progress/practice record
    - Clears the current turn; nobody is called by itself. The teacher's main button becomes **Next: *name*** (T-12), and pressing it calls that student (F-020)
    - The student coming up soon gets "You're next" (`queue.next_soon`)
-4. **Next assignment** (F-021): once the turn is saved, a step in the same place offers new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is filled in. **Save assignment** sets it from the next session; **Not now** changes nothing. It can also be set on the student's progress page.
+4. **Next assignment** (F-021): once the turn is saved, a step in the same place offers new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is filled in. **Save assignment** sets it from the next session; **Not now** changes nothing. It can also be set on the student's progress page. The range picker of a part opens at what is set, or at what is left of it; with nothing set, it goes on after what the student last recited of that kind in this circle.
+   - **After a range:** the rest of the Surah, then the next Surah. A range that was exactly a Juz, Hizb or Rub' leads to the next one. In new memorisation, a student who goes from An-Nas upward (the Surah before this one was the one that follows it in the Mushaf) gets the previous Surah instead; revision stays in Mushaf order (Karim, 2027-01-01). After "Repeat" the picker opens at the same range. After An-Nas, or with nothing known, it opens at Al-Fatihah.
+   - **A new round** has no single student, so its picker goes on after the circle's last round of the same kind: the one in this room, otherwise the range most students recited in the latest of the last five sessions that had that kind.
+   - It is only where the picker starts. Nothing is set until the teacher confirms a range, and recording what was recited still starts from the assignment or the round.
 
 **Decision from MVP Register:** Multiple passes allowed, full history retained (OQ-021). No self-logging (OQ-020). Five-grade scale (GRADE-ENUM, ADR-013).
 

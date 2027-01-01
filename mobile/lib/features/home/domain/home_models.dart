@@ -257,7 +257,7 @@ typedef HomeLastSessions = ({
 
 typedef HomeCompletion = ({String circleId, HomeStudent student, int surahId});
 
-/// Students who completed the recitation of a Surah this week. [students]
+/// Students who finished a Surah this week, with no weak grade left in it. [students]
 /// names the first of them.
 typedef HomeGoodNews = ({int studentCount, List<HomeCompletion> students});
 

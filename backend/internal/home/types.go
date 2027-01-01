@@ -110,7 +110,7 @@ type LastSessions struct {
 	Sessions   []progress.SessionTotals `json:"sessions"`
 }
 
-// GoodNews counts who completed the recitation of a Surah this week.
+// GoodNews counts who finished a Surah this week with no weak grade left in it.
 type GoodNews struct {
 	StudentCount int          `json:"student_count"`
 	Students     []Completion `json:"students"`

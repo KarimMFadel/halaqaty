@@ -1,5 +1,5 @@
 import type { Schema } from '@/api/client'
-import { makeRange, type AyahRange } from './quran'
+import type { AyahRange } from './quran'
 
 export type OpenPart = Schema<'AssignmentPart'>
 export type AssignmentPartName = OpenPart['part']
@@ -28,22 +28,22 @@ export function dueRange(parts: OpenPart[], roundType: string | undefined, sessi
 export interface AssignmentDraft {
   /** Parts that were confirmed, accepted, or cleared (null). Only these are sent, so saving never undoes someone else's change. */
   changes: Schema<'UpdateAssignmentRequest'>
-  /** The part whose range is being chosen. It is no change until it is confirmed. */
-  opened: { part: AssignmentPartName; range: AyahRange } | null
+  /**
+   * The part whose range is being chosen. It is no change until it is confirmed.
+   * The range is null until the teacher changes the one the picker opened at.
+   */
+  opened: { part: AssignmentPartName; range: AyahRange | null } | null
 }
 
 export const emptyDraft: AssignmentDraft = { changes: {}, opened: null }
 
-/** Offered for a part that has no range yet. */
-const firstRange = makeRange(1, 1, 1, 7)
-
 /** An open range has to be confirmed or closed first, or it would be left out without notice. */
 export const canSave = ({ changes, opened }: AssignmentDraft) => opened === null && Object.keys(changes).length > 0
 
-/** Opens a part from its current range, or closes it unchanged. While another part is open nothing happens. */
-export function togglePart(draft: AssignmentDraft, part: AssignmentPartName, current: AyahRange | null): AssignmentDraft {
+/** Opens a part, or closes it unchanged. While another part is open nothing happens. */
+export function togglePart(draft: AssignmentDraft, part: AssignmentPartName): AssignmentDraft {
   if (draft.opened && draft.opened.part !== part) return draft
-  return { ...draft, opened: draft.opened ? null : { part, range: current ?? firstRange } }
+  return { ...draft, opened: draft.opened ? null : { part, range: null } }
 }
 
 const closing = ({ opened }: AssignmentDraft, part: AssignmentPartName) => (opened?.part === part ? null : opened)

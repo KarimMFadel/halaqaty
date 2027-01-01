@@ -70,8 +70,8 @@ func TestCircleManagementMigration_PreservesLegacyRowsAndRollsBack(t *testing.T)
 		t.Fatal("hard delete unexpectedly removed a circle with retained membership history")
 	} else {
 		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
-			t.Fatalf("hard delete error: got %v, want foreign-key violation", err)
+		if !errors.As(err, &pgErr) || pgErr.Code != "23001" {
+			t.Fatalf("hard delete error: got %v, want restrict violation", err)
 		}
 	}
 

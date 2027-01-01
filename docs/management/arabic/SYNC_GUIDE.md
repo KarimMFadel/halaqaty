@@ -28,6 +28,7 @@ Technical deep-dive docs are maintained in English only.
 | Frozen MVP decisions | [`MVP_DECISION_REGISTER.md`](../product/MVP_DECISION_REGISTER.md) | [`DECISIONS_AR.md`](DECISIONS_AR.md) |
 | Market and competitor research | [`QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md`](../business/QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md) | [`COMPETITOR_ANALYSIS_AR.md`](COMPETITOR_ANALYSIS_AR.md) |
 | Children under 13 study | [`CHILDREN_UNDER_13_STUDY.md`](../business/CHILDREN_UNDER_13_STUDY.md) | [`CHILDREN_UNDER_13_STUDY_AR.md`](CHILDREN_UNDER_13_STUDY_AR.md) |
+| Technology register | None, Arabic only | [`TECHNOLOGY_AR.md`](TECHNOLOGY_AR.md) |
 
 ### Source-of-truth rules
 

@@ -56,6 +56,7 @@ export function Waiting({ circleId, session, isStaff, isLoading, error, onRetry,
       </StatePage>
     )
   }
+  if (session.status !== 'scheduled') return <StatePage icon={CircleAlert} title={t('حالة الجلسة: غير معروف', 'Session status: Unknown')} detail={t('أعد تحميل الصفحة.', 'Reload the page.')}>{back}</StatePage>
   const title = t('لم تبدأ الجلسة بعد', 'The session has not started')
   if (!isStaff) return <StatePage icon={CalendarClock} title={title} detail={t('يمكنك الدخول عندما يبدأ المعلم الجلسة.', 'You can enter when the teacher starts it.')}>{back}</StatePage>
   return (

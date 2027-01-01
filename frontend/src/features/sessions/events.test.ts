@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decodeSessionEvent } from './events'
-import { withEvent } from './participants'
+import { isManager, withEvent } from './participants'
 
 const event = (type: string, payload: Record<string, unknown>, event_id?: string) =>
   ({ type, event_id, occurred_at: '2026-12-30T10:00:00Z', payload: { session_id: 's1', ...payload } }) as never
@@ -42,5 +42,11 @@ describe('withEvent', () => {
   it('keeps someone who left, no longer present, and adds someone new', () => {
     expect(apply('session.participant_removed', { user_id: 'a' })).toEqual([{ ...person, is_currently_present: false }])
     expect(apply('session.participant_joined', { user_id: 'b', display_name: 'B', role: 'teacher' })).toHaveLength(2)
+  })
+
+  it('adds someone of an unknown role under that role, who manages nothing', () => {
+    const joined = apply('session.participant_joined', { user_id: 'b', display_name: 'B', role: 'from_newer_server' })[1]!
+    expect(joined.role).toBe('from_newer_server')
+    expect(isManager(joined)).toBe(false)
   })
 })

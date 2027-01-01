@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_hub_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
-import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/update_app_screen.dart';
 
 /// Where a signed-in person accepts the terms of use (OQ-078).
 const termsOfUsePath = '/terms';
@@ -103,22 +102,12 @@ class TermsOfUseText {
       : 'Tick your agreement first so you can continue.';
   String get accept => rtl ? 'أوافق على الشروط' : 'I agree to the terms';
   String get saving => rtl ? 'جارٍ الحفظ' : 'Saving';
-  String get signOut => rtl ? 'تسجيل الخروج' : 'Sign out';
-  String get closeAccount =>
-      rtl ? 'إيقاف الحساب أو حذفه' : 'Deactivate or delete account';
   String get failed => rtl
       ? 'تعذر حفظ موافقتك، حاول مرة أخرى'
       : 'Could not save your agreement. Try again.';
-  String get updateBar => rtl ? 'تحديث' : 'Update';
-  String get updateTitle =>
-      rtl ? 'حدّث التطبيق للمتابعة' : 'Update the app to continue';
   String get updateBody => rtl
       ? 'تغيرت الشروط، وهذه النسخة من التطبيق لا تعرض النص الجديد. حدّث التطبيق لتقرأه وتوافق عليه.'
       : 'The terms have changed, and this version of the app cannot show the new text. Update the app to read it and agree.';
-  String get noConnection => rtl
-      ? 'تعذر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.'
-      : 'Could not connect. Check your internet and try again.';
-  String get tryAgain => rtl ? 'حاول مرة أخرى' : 'Try again';
 }
 
 /// Shown at sign-up and, once, to accounts that agreed to an earlier version
@@ -157,7 +146,8 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
     });
     if (result == TermsAcceptance.failed) {
       messenger.showSnackBar(SnackBar(
-        content: Text(_outdatedApp ? text.noConnection : text.failed),
+        content: Text(
+            _outdatedApp ? UpdateAppText(text.rtl).noConnection : text.failed),
       ));
     }
   }
@@ -170,7 +160,7 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text(_outdatedApp ? text.updateBar : text.title),
+        title: Text(_outdatedApp ? UpdateAppText(text.rtl).bar : text.title),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -179,70 +169,40 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_outdatedApp) ..._update(text) else ..._agreement(text),
+              if (_outdatedApp)
+                UpdateAppNotice(body: text.updateBody)
+              else
+                ..._agreement(text),
               const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('termsAcceptButton'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _saving ? null : _accept,
-                child: _saving
-                    ? SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          semanticsLabel: text.saving,
-                        ),
-                      )
-                    : Text(_outdatedApp ? text.tryAgain : text.accept),
-              ),
+              if (_outdatedApp)
+                UpdateTryAgainButton(
+                  key: const Key('termsAcceptButton'),
+                  isBusy: _saving,
+                  onPressed: _accept,
+                )
+              else
+                FilledButton(
+                  key: const Key('termsAcceptButton'),
+                  style:
+                      FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: _saving ? null : _accept,
+                  child: _saving
+                      ? SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: text.saving,
+                          ),
+                        )
+                      : Text(text.accept),
+                ),
               const SizedBox(height: 8),
-              TextButton(
-                key: const Key('termsSignOutButton'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _saving
-                    ? null
-                    : () => ref.read(authControllerProvider.notifier).logout(),
-                child: Text(text.signOut),
-              ),
-              TextButton(
-                key: const Key('termsCloseAccount'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed:
-                    _saving ? null : () => context.push(accountClosurePath),
-                child: Text(text.closeAccount),
-              ),
+              LeaveAccountButtons(isEnabled: !_saving),
             ],
           ),
         ),
       ),
     );
-  }
-
-  List<Widget> _update(TermsOfUseText text) {
-    final theme = Theme.of(context);
-    return [
-      const SizedBox(height: 16),
-      ExcludeSemantics(
-        child: Icon(Icons.system_update,
-            size: 56, color: theme.colorScheme.primary),
-      ),
-      const SizedBox(height: 16),
-      Semantics(
-        header: true,
-        liveRegion: true,
-        child: Text(
-          text.updateTitle,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleLarge,
-        ),
-      ),
-      const SizedBox(height: 12),
-      Text(
-        text.updateBody,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodyLarge,
-      ),
-    ];
   }
 
   List<Widget> _agreement(TermsOfUseText text) {

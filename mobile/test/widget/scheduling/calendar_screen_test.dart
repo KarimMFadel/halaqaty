@@ -67,6 +67,26 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('one session with unknown values does not hide the month',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio([
+        _item(title: 'Known lesson'),
+        _item(
+            key: 'new',
+            title: 'New lesson',
+            state: 'added_later',
+            role: 'added_later',
+            sessionId: 's-new',
+            excuse: 'added_later'),
+      ])));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Known lesson'), findsOneWidget);
+      expect(find.text('New lesson'), findsOneWidget);
+      expect(find.text('Unknown'), findsOneWidget);
+      expect(find.byKey(const Key('calendarStart-new')), findsNothing);
+    });
+
     testWidgets('a day filters the list and a second tap clears it',
         (tester) async {
       await tester.pumpWidget(_buildScreen(_calendarDio(october)));

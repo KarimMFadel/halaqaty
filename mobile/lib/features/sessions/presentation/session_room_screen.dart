@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
@@ -811,7 +812,7 @@ String _queuePolicyValueLabel(String value, bool rtl) => switch (value) {
       'before_round_finalization' =>
         rtl ? 'قبل إنهاء الجولة' : 'Before round finalization',
       'immutable' => rtl ? 'غير قابل للتعديل' : 'Immutable',
-      _ => value,
+      _ => unknownValueLabel(rtl),
     };
 
 Future<void> _showGradeDialog(

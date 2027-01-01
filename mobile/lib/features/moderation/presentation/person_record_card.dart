@@ -52,6 +52,14 @@ class _HistoryEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final words = ModerationLabels(labels.rtl);
+    final reverse = switch (action.kind) {
+      AccountActionKind.warning =>
+        labels.text('سحب التحذير', 'Withdraw warning'),
+      AccountActionKind.closure =>
+        labels.text('إعادة فتح الحساب', 'Reopen account'),
+      // Nobody reverses what this version cannot name.
+      AccountActionKind.unknown => null,
+    };
     return Column(
       key: Key('action-${action.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,7 +75,7 @@ class _HistoryEntry extends ConsumerWidget {
           ProgressNote(labels.text(
               'القرار المسجل على هذا البلاغ', 'Decided on this report')),
         ProgressNote(_standing()),
-        if (action.counts)
+        if (reverse != null && action.counts)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton(
@@ -79,12 +87,7 @@ class _HistoryEntry extends ConsumerWidget {
                 unawaited(showReversalDialog(context,
                     reportId: reportId, action: action));
               },
-              child: Text(switch (action.kind) {
-                AccountActionKind.warning =>
-                  labels.text('سحب التحذير', 'Withdraw warning'),
-                AccountActionKind.closure =>
-                  labels.text('إعادة فتح الحساب', 'Reopen account'),
-              }),
+              child: Text(reverse),
             ),
           ),
       ],

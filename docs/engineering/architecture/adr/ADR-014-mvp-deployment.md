@@ -4,6 +4,8 @@
 **Date:** 2026-08-09  
 **Deciders:** Karim (product owner)
 
+> **2027-01-01:** the deployment guide now names CX23, which has the same 2 CPUs, 4 GB and 40 GB.
+
 ## Context
 
 The MVP targets 10–50 users and is operated by one developer. The deployment must

@@ -132,7 +132,8 @@ class _ReversalDialogState extends ConsumerState<_ReversalDialog> {
                 'The person can sign in again, and the other reports about them are open again for review.',
                 'Reopen'
               ),
-        AccountActionKind.warning => rtl
+        // The page offers no reversal of an unknown kind.
+        AccountActionKind.warning || AccountActionKind.unknown => rtl
             ? ('سحب التحذير؟', 'لن يُحسب هذا التحذير بعد الآن.', 'سحب')
             : (
                 'Withdraw the warning?',

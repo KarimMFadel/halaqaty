@@ -1,18 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarX2, CircleCheck, Clock, Pencil, Play, Radio, type LucideIcon } from 'lucide-react'
+import { CalendarX2, CircleCheck, CircleQuestionMark, Clock, Pencil, Play, Radio, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ExcuseEntry } from '@/features/attendance/ExcuseEntry'
 import { asksBeforeLeaving, liveSession } from '@/features/sessions/liveSession'
-import { useLocale, type Text } from '@/i18n/locale'
+import { unknownText, useLocale, type Text } from '@/i18n/locale'
 import { dayMonth, weekday } from '@/lib/dates'
 import { sessionTitle } from '@/lib/sessionTitle'
 import { timeZoneCity } from '@/lib/timeZones'
 import { useDateTexts } from '@/lib/useDateTexts'
 import { useRetryKey } from '@/lib/useRetryKey'
 import { Badge, Button, Card, ConfirmDialog, LinkButton, toast } from '@/ui'
-import { canStart, hasExcuseEntry, isOpenOneOff, type CalendarItem, type OpenOneOff } from './calendarItems'
+import { canStart, hasExcuseEntry, isManager, isOpenOneOff, type CalendarItem, type OpenOneOff } from './calendarItems'
 import { OneOffDialog } from './OneOffDialog'
 import { oneOffChangeErrorText, startErrorText } from './planErrors'
 import { reloadPlans } from './queries'
@@ -31,7 +31,7 @@ const roomPath = (circleId: string, sessionId: string) => `/circles/${circleId}/
 export function SessionCard({ item, now, showDate }: { item: CalendarItem; now: number; showDate: boolean }) {
   const { t, pick, language } = useLocale()
   const dates = useDateTexts()
-  const { text, icon: Icon, tone } = stateLabels[item.state]
+  const { text, icon: Icon, tone } = stateLabels[item.state] ?? { text: unknownText, icon: CircleQuestionMark, tone: 'neutral' }
   const when = `${showDate ? `${weekday(item.starts_at, language, dates.zone)}${t('', ',')} ${dayMonth(item.starts_at, language, dates.zone)}${t('، ', ' · ')}` : ''}${dates.time(item.starts_at)}\u2060–\u2060${dates.time(item.ends_at)}`
   const isLive = item.state === 'active' && item.session_id
   return (
@@ -56,9 +56,9 @@ export function SessionCard({ item, now, showDate }: { item: CalendarItem; now: 
           {canStart(item, now) && <StartButton item={item} />}
           {isLive && <LinkButton to={roomPath(item.circle_id, item.session_id!)} icon={Radio}>{t('انضمام', 'Join')}</LinkButton>}
           {item.state === 'completed' && item.session_id && (
-            item.viewer_role === 'student'
-              ? <LinkButton variant="text" to={`/circles/${item.circle_id}/sessions/${item.session_id}/attendance`}>{t('الحضور', 'Attendance')}</LinkButton>
-              : <LinkButton variant="text" to={`/circles/${item.circle_id}/progress/sessions/${item.session_id}`}>{t('ملخص الجلسة', 'Session summary')}</LinkButton>
+            isManager(item)
+              ? <LinkButton variant="text" to={`/circles/${item.circle_id}/progress/sessions/${item.session_id}`}>{t('ملخص الجلسة', 'Session summary')}</LinkButton>
+              : <LinkButton variant="text" to={`/circles/${item.circle_id}/sessions/${item.session_id}/attendance`}>{t('الحضور', 'Attendance')}</LinkButton>
           )}
         </div>
       </div>

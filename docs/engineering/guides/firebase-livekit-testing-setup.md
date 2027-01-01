@@ -181,8 +181,8 @@ FlutterFire CLI. The Compose services are:
 
 | Service | Image | Container | Purpose |
 |---|---|---|---|
-| `postgres` | `postgres:16-alpine` | `halaqaty-postgres` | Authoritative test database |
-| `livekit` | `livekit/livekit-server:v1.8.3` | `halaqaty-livekit` | Local self-hosted media server |
+| `postgres` | `postgres:18-alpine` | `halaqaty-postgres` | Authoritative test database |
+| `livekit` | `livekit/livekit-server:v1.14.1` | `halaqaty-livekit` | Local self-hosted media server |
 | `flutter-tools` | `halaqaty-flutter-tools:local` | `halaqaty-dev-tools` | Flutter tests and Firebase CLI |
 
 The Flutter tools container mounts the repository at `/workspace`, persists

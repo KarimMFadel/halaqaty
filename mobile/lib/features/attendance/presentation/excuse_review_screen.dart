@@ -163,11 +163,12 @@ class _Decision extends StatelessWidget {
             ..._choices(context)
           else ...[
             Text(labels.staffEffect(request), key: const Key('excuseEffect')),
-            OutlinedButton(
-              key: const Key('excuseChange'),
-              onPressed: controller.change,
-              child: Text(labels.text('تغيير القرار', 'Change decision')),
-            ),
+            if (request.status != ExcuseStatus.unknown)
+              OutlinedButton(
+                key: const Key('excuseChange'),
+                onPressed: controller.change,
+                child: Text(labels.text('تغيير القرار', 'Change decision')),
+              ),
           ],
         ],
       );

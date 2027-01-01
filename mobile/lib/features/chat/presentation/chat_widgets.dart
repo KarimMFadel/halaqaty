@@ -105,6 +105,10 @@ class ChatMessageBubble extends StatelessWidget {
                   : 'Message deleted')
             else if (message.type == ChatMessageType.text)
               Text(message.content)
+            else if (message.type == ChatMessageType.unknown)
+              Text(Directionality.of(context) == TextDirection.rtl
+                  ? 'رسالة لا تعرضها هذه النسخة. حدّث التطبيق.'
+                  : 'This version cannot show this message. Update the app.')
             else
               ChatMediaMessageBody(key: ValueKey(message.id), message: message),
             if (onTogglePin != null)

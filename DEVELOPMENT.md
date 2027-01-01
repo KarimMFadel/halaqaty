@@ -34,7 +34,7 @@ tokens, passwords, and Firebase Admin service-account files local and ignored.
 | `specify-cli` | 0.8.1 | See below |
 | Coding agent | — | Codex, OpenCode, or GitHub Copilot with the required Spec-Kit integration |
 | Git | 2.x+ | — |
-| `golangci-lint` | v2.12.2 (same as CI) | `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2` |
+| `golangci-lint` | v2.16.0 (same as CI) | `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0` |
 | `gitleaks` | latest | `go install github.com/zricethezav/gitleaks/v8@latest` |
 | Node.js | 20+ | [nodejs.org](https://nodejs.org) — required for Spectral (API linting) |
 | `spectral` + OAS ruleset | latest | `npm install -g @stoplight/spectral-cli` |

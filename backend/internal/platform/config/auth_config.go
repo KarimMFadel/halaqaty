@@ -49,6 +49,9 @@ type AuthConfig struct {
 	// ClosedEmailKey keys the fingerprint of an email kept for a year after
 	// staff closed the account (F-022). Empty keeps none. Never log it.
 	ClosedEmailKey string
+	// MinAppBuild is the oldest build number of the mobile app that still works
+	// with this server. An older app asks the person to update. Zero stops none.
+	MinAppBuild int
 }
 
 const closedEmailKeyMinLength = 32
@@ -113,16 +116,13 @@ func loadAuthConfig(getenv func(string) string) (AuthConfig, error) {
 	if err != nil {
 		return AuthConfig{}, err
 	}
-	// envInt rejects 0, but zero trusted proxies is the safe default here.
-	if raw := getenv("AUTH_TRUSTED_PROXY_COUNT"); raw != "" {
-		count, err := strconv.Atoi(raw)
-		if err != nil {
-			return AuthConfig{}, fmt.Errorf("AUTH_TRUSTED_PROXY_COUNT invalid integer %q: %w", raw, err)
-		}
-		if count < 0 {
-			return AuthConfig{}, fmt.Errorf("AUTH_TRUSTED_PROXY_COUNT must be >= 0")
-		}
-		cfg.TrustedProxyCount = count
+	cfg.TrustedProxyCount, err = envCount(getenv, "AUTH_TRUSTED_PROXY_COUNT")
+	if err != nil {
+		return AuthConfig{}, err
+	}
+	cfg.MinAppBuild, err = envCount(getenv, "MIN_APP_BUILD")
+	if err != nil {
+		return AuthConfig{}, err
 	}
 
 	return cfg, nil
@@ -143,6 +143,24 @@ func envDuration(getenv func(string) string, key string, fallback time.Duration)
 	}
 
 	return dur, nil
+}
+
+// envCount reads a setting for which zero, the default, is a valid value.
+func envCount(getenv func(string) string, key string) (int, error) {
+	raw := getenv(key)
+	if raw == "" {
+		return 0, nil
+	}
+
+	count, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s invalid integer %q: %w", key, raw, err)
+	}
+	if count < 0 {
+		return 0, fmt.Errorf("%s must be >= 0", key)
+	}
+
+	return count, nil
 }
 
 func envInt(getenv func(string) string, key string, fallback int) (int, error) {

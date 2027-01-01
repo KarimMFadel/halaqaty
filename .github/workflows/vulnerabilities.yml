@@ -1,0 +1,49 @@
+name: Known vulnerabilities
+
+# Runs when a dependency file changes and once a week, so a new advisory shows
+# up without blocking pull requests that change no dependency.
+# Not covered: the mobile packages and the container images. They are checked by
+# hand every quarter (docs/management/arabic/TECHNOLOGY_AR.md).
+on:
+  pull_request:
+    paths: &dependency-files
+      - backend/go.mod
+      - backend/go.sum
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/workflows/vulnerabilities.yml
+  push:
+    branches: [main]
+    paths: *dependency-files
+  schedule:
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Scan the code paths the server uses
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Scan the packages the web app ships
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high

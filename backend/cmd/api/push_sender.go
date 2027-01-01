@@ -41,7 +41,9 @@ func newFCMPushSender(client fcmMessageSender) *fcmPushSender {
 // transient and retried with bounded backoff.
 func (s *fcmPushSender) Send(ctx context.Context, message notifications.PushMessage) error {
 	_, err := s.client.Send(ctx, &messaging.Message{
-		Token: message.Token,
+		// The app registers FCM tokens. Fid needs the app to send its installation
+		// ID instead, so both sides move together.
+		Token: message.Token, //nolint:staticcheck // deprecated by Google, still delivered
 		Notification: &messaging.Notification{
 			Title: message.Title,
 			Body:  message.Body,

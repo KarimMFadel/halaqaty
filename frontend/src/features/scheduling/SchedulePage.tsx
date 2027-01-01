@@ -3,7 +3,7 @@ import { CalendarClock, CalendarPlus, CalendarRange, CircleStop, Pencil, Plus, R
 import { useState } from 'react'
 import { api, unwrap } from '@/api/client'
 import { useCircle, useCircleRole } from '@/features/circles/useCircle'
-import { useLocale, type Language } from '@/i18n/locale'
+import { unknownText, useLocale, type Language } from '@/i18n/locale'
 import { arabicCounted } from '@/lib/arabicCount'
 import { clockTime, fullDate, weekday } from '@/lib/dates'
 import { sessionTitle } from '@/lib/sessionTitle'
@@ -17,7 +17,7 @@ import { OneOffDialog } from './OneOffDialog'
 import { scheduleErrorText } from './planErrors'
 import { reloadPlans, schedulesQuery, useNextMeeting, type Schedule } from './queries'
 import { ScheduleDialog } from './ScheduleDialog'
-import { effectiveDate, todayIn } from './schedulePlan'
+import { effectiveDate, repeatsInAKnownWay, todayIn } from './schedulePlan'
 import { weekdayName } from './weekdays'
 
 type ScheduleAction = 'edit' | 'occurrence' | 'stop'
@@ -98,7 +98,7 @@ function ScheduleCard({ schedule, canManage, onOpen }: { schedule: Schedule; can
       {canManage && !stopped && (
         <div className="mt-auto flex justify-end gap-1 border-t border-line pt-2">
           <Button variant="text" icon={CalendarClock} onClick={() => onOpen('occurrence')} className="me-auto">{t('تعديل جلسة واحدة', 'Edit one occurrence')}</Button>
-          <IconButton icon={Pencil} label={t('تعديل الموعد', 'Edit schedule')} onClick={() => onOpen('edit')} />
+          {repeatsInAKnownWay(plan) && <IconButton icon={Pencil} label={t('تعديل الموعد', 'Edit schedule')} onClick={() => onOpen('edit')} />}
           <IconButton icon={CircleStop} label={t('إيقاف الموعد', 'Stop schedule')} onClick={() => onOpen('stop')} />
         </div>
       )}
@@ -109,6 +109,7 @@ function ScheduleCard({ schedule, canManage, onOpen }: { schedule: Schedule; can
 /** How a plan repeats, in words. */
 function patternText(plan: Schedule['plan'], language: Language): string {
   const t = (arabic: string, english: string) => (language === 'ar' ? arabic : english)
+  if (!repeatsInAKnownWay(plan)) return t(...unknownText)
   if (plan.mode === 'weekday_pattern') {
     const names = weekOrder.filter((day) => plan.weekdays?.includes(day)).map((day) => weekdayName(day, language))
     return `${plan.week_cadence === 2 ? t('كل أسبوعين', 'Every two weeks') : t('أسبوعي', 'Weekly')}: ${names.join(t('، ', ', '))}`

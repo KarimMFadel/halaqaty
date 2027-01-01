@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:halaqaty_mobile/core/server_value.dart';
 
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 
@@ -8,30 +9,20 @@ import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart'
 /// authoritative and only ever emits `delivered`/`read`.
 enum ChatDeliveryStatus { pending, sent, delivered, read }
 
-/// Contract `message_type` enum (text, image, file, voice).
-enum ChatMessageType { text, image, file, voice }
+/// Contract `message_type` enum (text, image, file, voice). [unknown] is a type
+/// that this version cannot show.
+enum ChatMessageType { text, image, file, voice, unknown }
 
 /// Local text validation outcome; presentation maps each value to localized
 /// copy so the data layer stays free of user-visible strings.
 enum ChatTextValidation { valid, empty, tooLong }
 
-ChatMessageType _messageTypeFromName(String? name) {
-  final type = ChatMessageType.values.asNameMap()[name];
-  if (type == null) {
-    throw FormatException('Unknown message_type: $name');
-  }
-  return type;
-}
-
-ChatDeliveryStatus _deliveryStatusFromName(String? name) {
-  final status = ChatDeliveryStatus.values.asNameMap()[name];
-  if (status == null ||
-      status == ChatDeliveryStatus.pending ||
-      status == ChatDeliveryStatus.sent) {
-    throw FormatException('Unknown delivery_status: $name');
-  }
-  return status;
-}
+/// The server has the message, so any status that this version does not know
+/// means delivered at least.
+ChatDeliveryStatus _deliveryStatusFromName(String? name) =>
+    name == ChatDeliveryStatus.read.name
+        ? ChatDeliveryStatus.read
+        : ChatDeliveryStatus.delivered;
 
 DateTime? _parseNullableDate(String? raw) =>
     raw == null ? null : DateTime.parse(raw);
@@ -111,7 +102,8 @@ class ChatMessage {
         circleId: json[ChatJsonKeys.circleId] as String?,
         dmPeerId: json[ChatJsonKeys.dmPeerId] as String?,
         content: json[ChatJsonKeys.content] as String? ?? '',
-        type: _messageTypeFromName(json[ChatJsonKeys.messageType] as String?),
+        type: ChatMessageType.values
+            .byNameOr(json[ChatJsonKeys.messageType], ChatMessageType.unknown),
         sentAt: DateTime.parse(json[ChatJsonKeys.sentAt] as String),
         deliveryStatus: _deliveryStatusFromName(
             json[ChatJsonKeys.deliveryStatus] as String?),

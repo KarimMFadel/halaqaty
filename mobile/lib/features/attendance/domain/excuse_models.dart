@@ -1,7 +1,9 @@
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 
-/// State of an excuse request, named as in the contract.
-enum ExcuseStatus { pending, approved, rejected }
+/// State of an excuse request, named as in the contract. [unknown] is one that
+/// this version does not know.
+enum ExcuseStatus { pending, approved, rejected, unknown }
 
 /// What a session card shows about the student's own request.
 typedef ExcuseSummary = ({String id, ExcuseStatus status, bool isApplicable});
@@ -30,7 +32,8 @@ class ExcuseDecision {
   final String? decidedByName;
 
   factory ExcuseDecision.fromJson(Map<String, dynamic> json) => ExcuseDecision(
-        decision: ExcuseStatus.values.byName(json['decision'] as String),
+        decision: ExcuseStatus.values
+            .byNameOr(json['decision'], ExcuseStatus.unknown),
         decidedAt: DateTime.parse(json['decided_at'] as String),
         decidedByName: json['decided_by_name'] as String?,
       );
@@ -84,7 +87,9 @@ class ExcuseRequest {
   final List<ExcuseDecision> decisions;
 
   /// Whether the student may still change the reason.
-  bool get canEdit => isApplicable && status != ExcuseStatus.approved;
+  bool get canEdit =>
+      isApplicable &&
+      (status == ExcuseStatus.pending || status == ExcuseStatus.rejected);
 
   ExcuseSummary get summary =>
       (id: id, status: status, isApplicable: isApplicable);
@@ -103,7 +108,8 @@ class ExcuseRequest {
       studentId: json['student_id'] as String?,
       studentName: json['student_name'] as String?,
       reason: json['reason'] as String?,
-      status: ExcuseStatus.values.byName(json['status'] as String),
+      status:
+          ExcuseStatus.values.byNameOr(json['status'], ExcuseStatus.unknown),
       version: json['version'] as int,
       submittedAt: DateTime.parse(json['submitted_at'] as String),
       decisions: [

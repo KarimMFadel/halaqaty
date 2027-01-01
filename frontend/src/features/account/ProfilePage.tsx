@@ -3,7 +3,7 @@ import { Ban, Bell, BookOpen, ChartNoAxesColumn, ChevronLeft, FileText, Flag, Hi
 import { Link } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { signOut, useAuth, useUser } from '@/auth/store'
-import { useLocale } from '@/i18n/locale'
+import { unknownText, useLocale } from '@/i18n/locale'
 import { Button, Card, Loading, LoadError, PageHeader, PersonInitial } from '@/ui'
 import { ProfileForm } from './ProfileForm'
 import { profileQuery } from './profileQuery'
@@ -36,7 +36,7 @@ function AccountLinks() {
   const busy = useAuth((auth) => auth.busy)
   // The entry is only a shortcut: without an answer it stays away.
   const { data: hasWarning } = useQuery(warningsQuery)
-  const language = user.preferred_language === 'en' ? 'English' : 'العربية'
+  const language = { ar: 'العربية', en: 'English' }[user.preferred_language ?? 'ar'] ?? t(...unknownText)
   return (
     <div className="flex flex-col gap-4">
       <Card className="flex items-center gap-4 p-5">

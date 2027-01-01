@@ -94,7 +94,8 @@ class _ReasonChoice extends StatelessWidget {
             },
             child: Column(
               children: [
-                for (final reason in ModerationReason.values)
+                for (final reason in ModerationReason.values
+                    .where((reason) => reason != ModerationReason.unknown))
                   // The card is painted above the list's own Material.
                   Material(
                     type: MaterialType.transparency,

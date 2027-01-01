@@ -78,7 +78,7 @@ class ReportScreen extends ConsumerWidget {
     return [
       if (message != null && !hasButtons) message,
       _ReportFacts(report: report, labels: labels),
-      if (report.target == ReportTarget.message)
+      if (report.target == ReportTarget.message || report.message != null)
         ReportedMessageCard(report: report, labels: labels),
       PersonRecordCard(report: report, labels: labels),
       if (hasButtons) ...[

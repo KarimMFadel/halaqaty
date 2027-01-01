@@ -11,6 +11,9 @@ enum StudentTurnKind {
   skipped,
   finishedByTeacher,
   optedOut,
+
+  /// In the round, in a state that this version does not know.
+  unknown,
 }
 
 /// The student's own turn, read from the queue (F-020 story 2).
@@ -62,6 +65,7 @@ StudentTurn studentTurn(QueueState? queue, String? currentUserId) {
       );
 
   if (mine == null) return turn(StudentTurnKind.notInRound);
+  if (!queue.isKnownStage) return turn(StudentTurnKind.unknown);
   final finalized = queue.lifecycle == 'finalized';
   if (finalized && (mine.skippedByFinish || _unfinished(mine.status))) {
     // Under preserve_last_state an unfinished turn keeps its status; either
@@ -86,7 +90,7 @@ StudentTurn studentTurn(QueueState? queue, String? currentUserId) {
     'completed' => turn(StudentTurnKind.finished),
     'skipped' => turn(StudentTurnKind.skipped),
     'opted_out' => turn(StudentTurnKind.optedOut),
-    _ => turn(StudentTurnKind.notInRound),
+    _ => turn(StudentTurnKind.unknown),
   };
 }
 

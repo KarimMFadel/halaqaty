@@ -45,7 +45,7 @@ graph TD
     end
 
     subgraph DATA["🗄️ Data & Services Layer"]
-        PG[("PostgreSQL 16\nPrimary DB\n(source of truth)")]
+        PG[("PostgreSQL 18\nPrimary DB\n(source of truth)")]
         RustFS[("RustFS\nFile Store\n(voice · images · files)")]
         LK["LiveKit SFU\n(WebRTC · audio-only MVP)"]
         FB["Firebase\nAuth (identity)\nFCM (push notifs)"]
@@ -2029,7 +2029,7 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 | Package | Pinned Version | Notes |
 |---------|---------------|-------|
-| `livekit_client` | `^2.15.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
+| `livekit_client` | `^2.16.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
 | `firebase_auth` | `^7.1.0` | Firebase Auth (FlutterFire) |
 | `firebase_messaging` | `^17.1.0` | FCM push notifications |
 | `flutter_riverpod` | `^2.6.0` | State management (ADR-003) |
@@ -2043,20 +2043,20 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 | Module | Pinned Version | Notes |
 |--------|---------------|-------|
-| `net/http` | Go 1.26 standard library | HTTP server and routing (ADR-031) |
-| `livekit/server-sdk-go/v2` | `v2.18.1` | LiveKit room + token management |
+| `net/http` | Go 1.27 standard library | HTTP server and routing (ADR-031) |
+| `livekit/server-sdk-go/v2` | `v2.20.1` | LiveKit room + token management |
 | `gorilla/websocket` | `v1.5.4` pre-release | WebSocket upgrades |
-| `jackc/pgx/v5` | `v5.7.2` | PostgreSQL driver |
+| `jackc/pgx/v5` | `v5.14.1` | PostgreSQL driver |
 | `golang-migrate` CLI | Not in `go.mod` | Schema migrations (ADR-006) |
-| `firebase.google.com/go/v4` | `v4.15.1` | Firebase Admin SDK (identity and FCM) |
-| `minio/minio-go/v7` | `v7.3.0` | Narrow S3-compatible chat object/versioning client; talks to RustFS |
+| `firebase.google.com/go/v4` | `v4.23.0` | Firebase Admin SDK (identity and FCM) |
+| `minio/minio-go/v7` | `v7.4.1` | Narrow S3-compatible chat object/versioning client; talks to RustFS |
 
 ### Infrastructure
 
 | Component | Minimum Version | Notes |
 |-----------|----------------|-------|
-| LiveKit Server | `v1.8.3` | Pinned in `docker-compose.yml` |
-| PostgreSQL | `16.x` | Requires `gen_random_uuid()` (PG 13+) |
+| LiveKit Server | `v1.14.1` | Pinned in `docker-compose.yml` |
+| PostgreSQL | `18.x` | Requires `gen_random_uuid()` (PG 13+) |
 | RustFS | `1.1.0` | Pinned by digest in `docker-compose.yml` (ADR-047); private chat bucket uses versioning |
 | Docker | `26.x` | Local dev and production |
 

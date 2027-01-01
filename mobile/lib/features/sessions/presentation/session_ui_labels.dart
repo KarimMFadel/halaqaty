@@ -1,3 +1,4 @@
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/core/text/arabic_count.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -222,13 +223,16 @@ class SessionUiLabels {
 
   static String speakRequest(CircleRole role, bool rtl,
       {required bool isMicrophoneOn}) {
-    final request = role == CircleRole.supervisor
-        ? (rtl
-            ? 'المشرف يطلب منك التحدث'
-            : 'The supervisor is asking you to speak')
-        : (rtl
-            ? 'المعلم يطلب منك التحدث'
-            : 'The teacher is asking you to speak');
+    final request = switch (role) {
+      CircleRole.teacher =>
+        rtl ? 'المعلم يطلب منك التحدث' : 'The teacher is asking you to speak',
+      CircleRole.supervisor => rtl
+          ? 'المشرف يطلب منك التحدث'
+          : 'The supervisor is asking you to speak',
+      CircleRole.student ||
+      CircleRole.unknown =>
+        rtl ? 'مطلوب منك التحدث' : 'You are asked to speak',
+    };
     if (!isMicrophoneOn) return request;
     return rtl
         ? '$request. ميكروفونك مفتوح.'
@@ -398,15 +402,14 @@ class SessionUiLabels {
   static String askToSpeakNamed(String name, bool rtl) =>
       rtl ? 'اطلب من $name التحدث' : 'Ask $name to speak';
 
-  /// Localized label for a contract recitation type. An unknown type renders
-  /// raw rather than borrowing another label.
+  /// Localized label for a contract recitation type.
   static String roundTypeLabel(String value, bool rtl) => switch (value) {
         'new_memorization' =>
           rtl ? roundTypeNewMemorization : 'New memorization',
         'revision' => rtl ? roundTypeRevision : 'Near revision',
         'old_revision' => rtl ? roundTypeOldRevision : 'Far revision',
         'test' => rtl ? roundTypeTest : 'Test',
-        _ => value,
+        _ => unknownValueLabel(rtl),
       };
 
   /// Localized label for a contract queue-entry status.
@@ -417,7 +420,7 @@ class SessionUiLabels {
         'completed' => rtl ? completed : 'Completed',
         'skipped' => rtl ? skipped : 'Skipped',
         'opted_out' => rtl ? optedOut : 'Opted out',
-        _ => value,
+        _ => unknownValueLabel(rtl),
       };
 
   static String roundPrepared(int number, bool rtl) => rtl
@@ -432,6 +435,6 @@ class SessionUiLabels {
         'acceptable' => rtl ? 'مقبول' : 'Acceptable',
         'needs_review' => rtl ? 'يحتاج مراجعة' : 'Needs review',
         'repeat' => rtl ? 'إعادة' : 'Repeat',
-        _ => value,
+        _ => unknownValueLabel(rtl),
       };
 }

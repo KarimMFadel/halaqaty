@@ -9,8 +9,9 @@ export const assignmentParts: readonly AssignmentPartName[] = ['new_memorization
 
 export const partOf = (parts: OpenPart[], name: string | undefined) => parts.find((open) => open.part === name)
 
-/** Open parts in the order shown, whatever order the server used. */
-export const inPartOrder = (parts: OpenPart[]) => assignmentParts.flatMap((name) => partOf(parts, name) ?? [])
+/** Open parts in the order shown, whatever order the server used. Parts this version does not know come last. */
+export const inPartOrder = (parts: OpenPart[]) =>
+  [...assignmentParts.flatMap((name) => partOf(parts, name) ?? []), ...parts.filter(({ part }) => !assignmentParts.includes(part))]
 
 /**
  * What is left of a part for a turn in a session that began at `sessionStart`.

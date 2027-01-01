@@ -113,6 +113,8 @@ NextStep teacherNextStep(
   }
   // An active round with nobody in it waits; it is not counted as ended.
   if (entries.isEmpty) return const NextStep();
+  // Starting the next round would end this one without a question.
+  if (queue.hasUnknownTurn) return const NextStep();
   if (queue.nextPrepared case final prepared?) {
     return NextStep(
       main: NextStepAction.startRound,

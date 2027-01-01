@@ -171,6 +171,8 @@ CircleScheduleEntry _entry({
   String start = '18:00',
   String end = '19:30',
   int duration = 90,
+  String mode = 'weekday_pattern',
+  String? intervalUnit,
 }) =>
     CircleScheduleEntry.fromJson({
       'id': id,
@@ -178,7 +180,8 @@ CircleScheduleEntry _entry({
       'version': version,
       'stopped_from_local_date': stoppedFrom,
       'plan': {
-        'mode': 'weekday_pattern',
+        'mode': mode,
+        'interval_unit': intervalUnit,
         'title': title,
         'anchor_local_date': anchorLocalDate,
         'local_start_time': start,
@@ -453,6 +456,33 @@ void main() {
       expect(find.byKey(const Key('scheduleEdit-sched-1')), findsNothing);
       expect(find.byKey(const Key('scheduleStop-sched-1')), findsNothing);
       expect(find.byKey(const Key('scheduleOccurrence-sched-1')), findsNothing);
+    });
+
+    testWidgets('a card says on which days the plan repeats', (tester) async {
+      await tester.pumpWidget(_buildScreen(_StubScheduleController(
+        initialState: _readyWith([_entry()]),
+      )));
+      await tester.pump();
+
+      expect(find.text('Every two weeks: Monday, Wednesday'), findsOneWidget);
+    });
+
+    testWidgets('a repeat this version does not know cannot be edited',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_StubScheduleController(
+        initialState: _readyWith([
+          _entry(id: 'known', mode: 'interval', intervalUnit: 'week'),
+          _entry(id: 'mode', mode: 'added_later'),
+          _entry(id: 'unit', mode: 'interval', intervalUnit: 'added_later'),
+        ]),
+      )));
+      await tester.pump();
+
+      Finder button(String name) => find.byKey(Key(name), skipOffstage: false);
+      expect(button('scheduleEdit-known'), findsOneWidget);
+      expect(button('scheduleEdit-mode'), findsNothing);
+      expect(button('scheduleEdit-unit'), findsNothing);
+      expect(button('scheduleStop-mode'), findsOneWidget);
     });
 
     testWidgets('an archived circle is read-only even for managers',

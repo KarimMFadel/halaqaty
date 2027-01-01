@@ -4,6 +4,8 @@ import { useAuth } from '@/auth/store'
 export type Language = 'ar' | 'en'
 /** The same words in Arabic and English, Arabic first. */
 export type Text = readonly [arabic: string, english: string]
+/** Stands for a value that only a newer server knows. */
+export const unknownText: Text = ['غير معروف', 'Unknown']
 
 const storageKey = 'halaqaty_profile_language'
 
@@ -14,7 +16,7 @@ interface Locale {
   isRtl: boolean
   /** Picks the words of the current language: `t('العربية', 'English')`. */
   t: (arabic: string, english: string) => string
-  /** Picks the words of a pair that is already in a table. */
+  /** Picks the words of a pair that is already in a table. A value the table does not hold reads as unknown. */
   pick: (text: Text) => string
   /** The choice of a visitor who is not signed in. A profile language wins over it. */
   choose: (language: Language) => void
@@ -41,7 +43,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       language,
       isRtl,
       t: (arabic, english) => (isRtl ? arabic : english),
-      pick: ([arabic, english]) => (isRtl ? arabic : english),
+      pick: ([arabic, english] = unknownText) => (isRtl ? arabic : english),
       choose: setChosen,
     }
   }, [language])

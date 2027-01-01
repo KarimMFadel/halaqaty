@@ -378,7 +378,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     final present = state.participants.where((p) => p.isCurrentlyPresent);
     final others = present.where((p) => p.userId != state.currentUserId);
     final isKnownPresent = others.length < present.length;
-    final hasOtherManager = others.any((p) => p.role != CircleRole.student);
+    final hasOtherManager = others.any((p) => p.role.isStaff);
     return isKnownPresent && !hasOtherManager ? others.length : null;
   }
 
@@ -1476,7 +1476,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     if (me == null || _moderatorFloor) return;
     for (final participant in participants) {
       if (participant.userId != me) continue;
-      final isModerator = participant.role != CircleRole.student;
+      final isModerator = participant.role.isStaff;
       if (isModerator == state.isModerator) return;
       state = state.copyWith(isModerator: isModerator);
       _queue?.setManager(isModerator);

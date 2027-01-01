@@ -9,7 +9,7 @@ import type { QueueEntry, QueueState } from '../events'
 import { gradeText, roundTypeText } from '../labels'
 import { liveSession, type LiveView } from '../liveSession'
 import type { CompletedTurn } from '../queueStore'
-import { canCorrectGrade, currentTurn, orderedEntries, orderedPreorder, teacherStep, type StepAction, type TeacherStep } from '../turns'
+import { canCorrectGrade, currentTurn, isKnownStage, orderedEntries, orderedPreorder, teacherStep, type StepAction, type TeacherStep } from '../turns'
 import type { DueAssignment } from './useDueAssignment'
 import { GradingPanel } from './GradingPanel'
 import { OrderRow } from './OrderRow'
@@ -135,7 +135,7 @@ function ManageRound({ queue, step, canAct, onAsk }: { queue: QueueState; step: 
       onSelect: () => onAsk({ kind: 'prepare' }),
     },
     // A finished round's policy no longer changes anything.
-    ...(queue.lifecycle !== 'finalized' ? [{ label: t('إعدادات الدور', 'Queue settings'), onSelect: () => onAsk({ kind: 'policy' }) }] : []),
+    ...(isKnownStage(queue) && queue.lifecycle !== 'finalized' ? [{ label: t('إعدادات الدور', 'Queue settings'), onSelect: () => onAsk({ kind: 'policy' }) }] : []),
     ...(isActive ? [{ label: finishWords(queue, t), danger: true, onSelect: () => onAsk({ kind: 'finish' }) }] : []),
   ]
   const label = t('إدارة الجولة', 'Manage round')
@@ -217,7 +217,7 @@ function FinishDialog({ queue, onClose }: { queue: QueueState; onClose: () => vo
         <p>
           {queue.policy.unfinished_finalization === 'preserve_last_state'
             ? t('الأدوار التي لم تكتمل تبقى كما هي.', 'Unfinished turns stay as they are.')
-            : t('الأدوار التي لم تكتمل ستُسجَّل كمتخطاة.', 'Unfinished turns will be marked as skipped.')}
+            : queue.policy.unfinished_finalization === 'mark_unfinished_skipped' && t('الأدوار التي لم تكتمل ستُسجَّل كمتخطاة.', 'Unfinished turns will be marked as skipped.')}
         </p>
       )}
       <p>{t('التقييمات محفوظة، ولا يمكن التراجع عن هذا.', 'Grades are kept, and this cannot be undone.')}</p>

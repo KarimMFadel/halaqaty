@@ -877,6 +877,13 @@ class AuthController extends StateNotifier<AuthState> {
         _restorationUncertain = false;
       }
       return true;
+    } on FirebaseException {
+      // Deleting the token asks Google's server; the usual cause is that the
+      // phone has no connection, and the plugin gives no code for that.
+      if (mounted) {
+        state = state.copyWith(isLoading: false, errorMessage: offlineErrorKey);
+      }
+      return false;
     } catch (_) {
       if (mounted) {
         state =

@@ -200,6 +200,18 @@ class CalendarApiClient {
     return session['id'] as String;
   }
 
+  /// Starts one-off planned session [plannedSessionId] through the same
+  /// endpoint as an ad-hoc session. Repeating it is safe.
+  Future<void> startOneOff({
+    required String token,
+    required String sessionId,
+    required String plannedSessionId,
+  }) =>
+      _dio.post<Map<String, dynamic>>(
+        '/sessions/$plannedSessionId/start',
+        options: Options(headers: _authHeaders(token, sessionId)),
+      );
+
   /// Edits ([plan]) or cancels ([cancelled]) one unstarted one-off planned
   /// session through `PATCH /sessions/{id}/planned-details`.
   Future<CalendarItem> changeOneOff({

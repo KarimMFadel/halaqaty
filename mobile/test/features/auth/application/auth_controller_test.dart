@@ -78,6 +78,7 @@ class _FakeFirebaseMessaging implements FirebaseMessaging {
   String? currentToken;
   Completer<void>? deleteTokenBarrier;
   bool deleteFails = false;
+  Object? deleteError;
   bool getFails = false;
 
   void simulateTokenRefresh(String token) {
@@ -100,6 +101,7 @@ class _FakeFirebaseMessaging implements FirebaseMessaging {
   Future<void> deleteToken() async {
     log.add('deleteToken');
     await deleteTokenBarrier?.future;
+    if (deleteError case final error?) throw error;
     if (deleteFails) throw StateError('FCM delete failed');
   }
 
@@ -1602,6 +1604,32 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(controller.state.status, AuthStatus.authenticated);
     expect(controller.state.sessionId, 'old-session');
+  });
+
+  test('a sign-in without internet says so, then works', () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    // Signed out offline: the old token still has to go.
+    harness.messaging
+      ..getFails = true
+      ..deleteError = FirebaseException(
+          plugin: 'firebase_messaging',
+          message: 'java.io.IOException: SERVICE_NOT_AVAILABLE');
+    await harness.controller.logout();
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+
+    await harness.signIn(email: 'second@example.com');
+    expect(harness.controller.state.errorMessage, 'offline');
+    expect(harness.controller.state.isLoading, isFalse);
+    expect(harness.log, isNot(contains('signIn:second@example.com')));
+
+    harness.messaging
+      ..getFails = false
+      ..deleteError = null;
+    await harness.signIn(email: 'second@example.com');
+    expect(harness.controller.state.isAuthenticated, isTrue);
   });
 
   test('an offline start with an expired token keeps the session', () async {

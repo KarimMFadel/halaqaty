@@ -1604,6 +1604,34 @@ void main() {
     expect(controller.state.sessionId, 'old-session');
   });
 
+  for (final code in ['user-token-expired', 'user-disabled']) {
+    test('a start whose Firebase sign-in has ended ($code) signs out cleanly',
+        () async {
+      final log = <String>[];
+      final storage = _FakeSecureStorage(log)
+        ..values['halaqaty_session_id'] = 'old-session'
+        ..values['halaqaty_session_owner'] = 'user-1';
+      final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+      final user = _FakeUser(log, idToken: 'id')
+        ..idTokenError = FirebaseAuthException(code: code);
+      final controller = AuthController(
+          apiClient: _FakeAuthApiClient(log),
+          firebaseAuth: _FakeFirebaseAuth(log, user),
+          firebaseMessaging: messaging,
+          secureStorage: storage);
+      addTearDown(() async {
+        controller.dispose();
+        await messaging.close();
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(controller.state.status, AuthStatus.unauthenticated);
+      expect(controller.state.errorMessage, isNull);
+      expect(log, containsAll(['deleteToken', 'signOut']));
+      expect(storage.values, isEmpty);
+    });
+  }
+
   test('an offline start with an expired token keeps the session', () async {
     final log = <String>[];
     final storage = _FakeSecureStorage(log)

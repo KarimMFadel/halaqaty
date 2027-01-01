@@ -237,8 +237,11 @@ class AuthController extends StateNotifier<AuthState> {
       } on DioException catch (error) {
         unauthorized = error.response?.statusCode == 401;
       } on FirebaseAuthException catch (error) {
+        // The password was reset elsewhere, or the account was disabled or
+        // deleted: this sign-in is over, like a 401.
+        unauthorized = _isSignInEnded(error);
         // An expired token cannot be renewed offline; the session stays.
-        if (error.code != 'network-request-failed') rethrow;
+        if (!unauthorized && error.code != 'network-request-failed') rethrow;
       }
       if (user != null) await _storeOwner(user);
       state = state.copyWith(

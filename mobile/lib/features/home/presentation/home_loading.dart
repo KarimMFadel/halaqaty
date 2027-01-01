@@ -45,6 +45,7 @@ class _HomeLoadingState extends State<HomeLoading>
     return Semantics(
       key: const Key('homeLoading'),
       liveRegion: true,
+      container: true,
       label: widget.labels.text('جارٍ التحميل', 'Loading'),
       child: FadeTransition(
         opacity: _pulse.drive(Tween(begin: 0.75, end: 0.4)),

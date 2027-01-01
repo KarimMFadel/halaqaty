@@ -230,33 +230,43 @@ class HomeColumns extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final small = Theme.of(context).textTheme.bodySmall!;
+    final labelHeight =
+        MediaQuery.textScalerOf(context).scale(small.fontSize!) * 1.4;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       spacing: 4,
       children: [
         for (final column in columns)
           Expanded(child: () {
-            final style = Theme.of(context).textTheme.bodySmall?.copyWith(
-                  height: 1.4,
-                  color: column.isDue ? scheme.care : scheme.onSurfaceVariant,
-                  fontWeight: column.isDue ? FontWeight.w700 : null,
-                );
+            final style = small.copyWith(
+              height: 1.4,
+              color: column.isDue ? scheme.care : scheme.onSurfaceVariant,
+              fontWeight: column.isDue ? FontWeight.w700 : null,
+            );
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(column.value, textAlign: TextAlign.center, style: style),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(column.value, style: style),
+                ),
                 SizedBox(
                   height:
                       math.max(column.isDue ? 9 : 3, column.height * height),
                   child: _bar(scheme, column),
                 ),
                 if (column.label case final label?)
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    textDirection: TextDirection.ltr,
-                    style: style,
+                  // As high as its neighbours, so that all columns stand on one
+                  // line when a label is too wide and shrinks.
+                  SizedBox(
+                    height: labelHeight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          textDirection: TextDirection.ltr, style: style),
+                    ),
                   ),
               ],
             );

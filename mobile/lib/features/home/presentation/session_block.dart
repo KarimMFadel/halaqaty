@@ -57,9 +57,8 @@ class SessionBlock extends ConsumerWidget {
   final bool isStaff;
   final HomeLabels labels;
 
-  /// What the session is waiting for. It leaves the gold to the button of the
-  /// session when that has one.
-  final Widget? Function({required bool isDue, required bool hasGold})?
+  /// What the session is waiting for.
+  final Widget? Function({required bool isDue, required bool isExcused})?
       preparation;
 
   @override
@@ -70,102 +69,109 @@ class SessionBlock extends ConsumerWidget {
     final isUnknown = session?.state == HomeSessionState.unknown;
     final isLive = session?.state == HomeSessionState.live;
     final text = labels.text;
-    return Container(
-      key: const Key('homeSession'),
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-      decoration: BoxDecoration(
-        color: scheme.sessionFill,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: DefaultTextStyle.merge(
-        style: textTheme.bodyLarge
-            ?.copyWith(color: scheme.onSessionFill, height: 1.35),
-        child: HomeNow(
-          target: session?.state == HomeSessionState.upcoming
-              ? session?.startsAt
-              : null,
-          builder: (context, now) {
-            // The next answer says so too, but it may not arrive.
-            final isDue = session != null &&
-                !isLive &&
-                !isUnknown &&
-                (session.state == HomeSessionState.due ||
-                    !session.startsAt.isAfter(now));
-            final opensCalendar = isDue && isStaff;
-            final excuse = isUnknown ? null : session?.excuse;
-            final preparation = isLive
-                ? null
-                : this.preparation?.call(
-                      isDue: isDue,
-                      hasGold: opensCalendar || excuse == ExcuseStatus.approved,
-                    );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Not even that no session is planned.
-                if (!isUnknown)
-                  Text.rich(
-                    _countdown(session, isDue: isDue, now: now),
-                    key: const Key('homeCountdown'),
-                  ),
-                if (session != null && !isUnknown)
-                  Text(
-                    isLive
-                        ? labels.name(session.circleName)
-                        : labels.facts([
-                            labels.name(session.circleName),
-                            labels.sessionTime(session.startsAt, now),
-                          ]),
-                    style: textTheme.titleMedium
-                        ?.copyWith(color: scheme.onSessionFill, height: 1.35),
-                  ),
-                if (!isLive &&
-                    (excuse == ExcuseStatus.pending ||
-                        excuse == ExcuseStatus.approved))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.event_busy_outlined,
-                            size: 20, color: scheme.onSessionFill),
-                        Expanded(
-                          child: Text(excuse == ExcuseStatus.pending
-                              ? text('عذرك بانتظار الرد',
-                                  'Your excuse awaits an answer')
-                              : text('قُبل عذرك عن هذه الجلسة',
-                                  'Your excuse for this session was accepted')),
-                        ),
-                      ],
+    final note = textTheme.homeNote?.copyWith(color: scheme.onSessionFill);
+    return Semantics(
+      // Read as one part, before what follows it.
+      container: true,
+      child: Container(
+        key: const Key('homeSession'),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+        decoration: BoxDecoration(
+          color: scheme.sessionFill,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: DefaultTextStyle.merge(
+          style: textTheme.bodyLarge
+              ?.copyWith(color: scheme.onSessionFill, height: 1.35),
+          child: HomeNow(
+            target: session?.state == HomeSessionState.upcoming
+                ? session?.startsAt
+                : null,
+            builder: (context, now) {
+              // The next answer says so too, but it may not arrive.
+              final isDue = session != null &&
+                  !isLive &&
+                  !isUnknown &&
+                  (session.state == HomeSessionState.due ||
+                      !session.startsAt.isAfter(now));
+              final opensCalendar = isDue && isStaff;
+              final excuse = isUnknown ? null : session?.excuse;
+              final preparation = isLive
+                  ? null
+                  : this.preparation?.call(
+                        isDue: isDue,
+                        isExcused: excuse == ExcuseStatus.approved,
+                      );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Not even that no session is planned.
+                  if (!isUnknown)
+                    Text.rich(
+                      _countdown(session, isDue: isDue, now: now, note: note),
+                      key: const Key('homeCountdown'),
                     ),
-                  ),
-                if (isLive)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: SessionButton(
-                      key: const Key('homeJoin'),
-                      label: text('انضمام', 'Join'),
-                      onPressed: () =>
-                          joinSession(context, ref, session!, isStaff: isStaff),
+                  if (session != null && !isUnknown)
+                    Text(
+                      isLive
+                          ? labels.name(session.circleName)
+                          : labels.facts([
+                              labels.name(session.circleName),
+                              labels.sessionTime(session.startsAt, now),
+                            ]),
+                      style: textTheme.titleMedium
+                          ?.copyWith(color: scheme.onSessionFill, height: 1.35),
                     ),
-                  ),
-                if (opensCalendar)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: SessionButton(
-                      key: const Key('homeOpenCalendar'),
-                      label: text('افتح التقويم', 'Open calendar'),
-                      onPressed: () => openCalendar(context),
+                  if (!isLive &&
+                      (excuse == ExcuseStatus.pending ||
+                          excuse == ExcuseStatus.approved))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Icon(Icons.event_busy_outlined,
+                              size: 20, color: scheme.onSessionFill),
+                          Expanded(
+                            child: Text(
+                                excuse == ExcuseStatus.pending
+                                    ? text('عذرك بانتظار الرد',
+                                        'Your excuse awaits an answer')
+                                    : text('قُبل عذرك عن هذه الجلسة',
+                                        'Your excuse for this session was accepted'),
+                                style: note),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                if (preparation != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: preparation,
-                  ),
-              ],
-            );
-          },
+                  if (isLive)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: SessionButton(
+                        key: const Key('homeJoin'),
+                        label: text('انضمام', 'Join'),
+                        onPressed: () => joinSession(context, ref, session!,
+                            isStaff: isStaff),
+                      ),
+                    ),
+                  if (opensCalendar)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: SessionButton(
+                        key: const Key('homeOpenCalendar'),
+                        label: text('افتح التقويم', 'Open calendar'),
+                        onPressed: () => openCalendar(context),
+                      ),
+                    ),
+                  if (preparation != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: preparation,
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -175,6 +181,7 @@ class SessionBlock extends ConsumerWidget {
     HomeSession? session, {
     required bool isDue,
     required DateTime now,
+    required TextStyle? note,
   }) {
     final text = labels.text;
     if (session == null) {
@@ -188,10 +195,12 @@ class SessionBlock extends ConsumerWidget {
     }
     if (isDue) {
       return TextSpan(children: [
-        _big(text('حان الموعد', 'It is time')),
+        // Small enough to stay on one line with what follows.
+        _big(text('حان الموعد', 'It is time'), size: 24),
         TextSpan(
             text: text(
-                '  ولم تبدأ الجلسة بعد', '  The session has not started yet')),
+                '  ولم تبدأ الجلسة بعد', '  The session has not started yet'),
+            style: note),
       ]);
     }
     final left = session.startsAt.difference(now);
@@ -221,7 +230,10 @@ class SessionBlock extends ConsumerWidget {
   static TextSpan _big(String text, {double size = 28}) => TextSpan(
         text: text,
         style: TextStyle(
-            fontSize: size, height: 1.15, fontWeight: FontWeight.w700),
+            fontSize: size,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0),
       );
 }
 
@@ -236,7 +248,7 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: scheme.sessionPanel,
         borderRadius: BorderRadius.circular(16),
@@ -249,7 +261,11 @@ class _Panel extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(color: scheme.onSessionFill, height: 1.35),
+                // Without extra space, two-digit counts stay on one line.
+                ?.copyWith(
+                    color: scheme.onSessionFill,
+                    height: 1.35,
+                    letterSpacing: 0),
           ),
           ...children,
         ],
@@ -265,13 +281,15 @@ class AssignmentPanel extends StatelessWidget {
     required this.learning,
     required this.labels,
     required this.isDue,
-    required this.hasGold,
+    required this.isExcused,
   });
 
   final HomeLearning learning;
   final HomeLabels labels;
   final bool isDue;
-  final bool hasGold;
+
+  /// The assignment is less urgent for a session that the student will miss.
+  final bool isExcused;
 
   @override
   Widget build(BuildContext context) {
@@ -325,7 +343,7 @@ class AssignmentPanel extends StatelessWidget {
             child: SessionButton(
               key: const Key('homeOpenAssignment'),
               label: text('افتح الواجب', 'Open assignment'),
-              isGold: !hasGold,
+              isGold: !isExcused,
               onPressed: () => openMyProgress(context),
             ),
           ),
@@ -342,14 +360,14 @@ class ReadinessPanel extends StatelessWidget {
     required this.session,
     required this.labels,
     required this.showsMarks,
-    required this.hasGold,
+    required this.isDue,
   });
 
   final HomeReadiness readiness;
   final HomeSession session;
   final HomeLabels labels;
   final bool showsMarks;
-  final bool hasGold;
+  final bool isDue;
 
   /// More marks than this say less than the sentence above them.
   static const _marksAtMost = 26;
@@ -372,12 +390,15 @@ class ReadinessPanel extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: ReadinessMarks(total: studentCount, ready: ready),
           ),
-        if (withoutAssignment.isNotEmpty) ...[
+        if (withoutAssignment.isNotEmpty)
           Text(() {
             final names = labels
                 .names([for (final student in withoutAssignment) student.name]);
             return text('الباقي: $names', 'Left: $names');
-          }()),
+          }(),
+              style: Theme.of(context).textTheme.homeNote?.copyWith(
+                  color: Theme.of(context).colorScheme.onSessionFill)),
+        if (withoutAssignment.isNotEmpty && !isDue)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: HomeMenu(
@@ -393,12 +414,10 @@ class ReadinessPanel extends StatelessWidget {
               builder: (context, open) => SessionButton(
                 key: const Key('homeSetAssignments'),
                 label: text('حدّد الواجب', 'Set assignments'),
-                isGold: !hasGold,
                 onPressed: open,
               ),
             ),
           ),
-        ],
       ],
     );
   }

@@ -105,7 +105,7 @@ class HomeCard extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: onTap == null
-          ? content
+          ? Semantics(container: true, child: content)
           : MergeSemantics(
               child: Semantics(
                 button: true,

@@ -27,7 +27,7 @@ ProviderContainer _signedIn(String userId) {
   return container;
 }
 
-Future<HomeSide> _restored(ProviderContainer container) async {
+Future<HomeSide?> _restored(ProviderContainer container) async {
   container.read(homeSideProvider);
   await pumpEventQueue();
   return container.read(homeSideProvider);
@@ -53,6 +53,13 @@ void main() {
     container.read(homeSideProvider.notifier).choose(HomeSide.learning);
     await pumpEventQueue();
     expect(container.read(homeSideProvider), HomeSide.learning);
+  });
+
+  test('it is unknown until the remembered side is read', () async {
+    final container = _signedIn('teacher');
+    expect(container.read(homeSideProvider), isNull);
+    await pumpEventQueue();
+    expect(container.read(homeSideProvider), HomeSide.circles);
   });
 
   test('an unknown remembered side is ignored', () async {

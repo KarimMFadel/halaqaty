@@ -184,7 +184,7 @@ GoRouter buildHalaqatyRouter(
                     state.uri.queryParameters['tab'] == 'discover';
                 return CircleDiscoveryScreen(
                   // The open tab is chosen when the screen is created.
-                  key: ValueKey(opensDiscover),
+                  key: ValueKey((opensDiscover, state.extra)),
                   opensDiscover: opensDiscover,
                 );
               },

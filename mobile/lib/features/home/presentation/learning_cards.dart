@@ -72,7 +72,9 @@ class _WeakGradeCard extends StatelessWidget {
 
   String _title(DateTime now) {
     final startsAt = session?.startsAt;
-    if (startsAt == null) return labels.text('راجعه', 'Review it');
+    if (startsAt == null || session?.state == HomeSessionState.live) {
+      return labels.text('راجعه', 'Review it');
+    }
     return switch (labels.daysTo(startsAt, now)) {
       0 => labels.text('راجعه قبل جلسة اليوم', "Review before today's session"),
       1 =>

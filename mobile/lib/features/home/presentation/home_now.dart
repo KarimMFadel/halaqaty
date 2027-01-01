@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/home/application/home_clock.dart';
 import 'package:halaqaty_mobile/features/home/application/home_provider.dart';
 
 /// Rebuilds only [builder] with the server's time: each time a whole minute

@@ -74,6 +74,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final labels = HomeLabels.watch(context, ref);
     final (home, hasFailed) = ref
         .watch(homeProvider.select((state) => (state.home, state.hasFailed)));
+    final side = ref.watch(homeSideProvider);
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 56,
@@ -97,15 +98,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             children: [
-              if (home == null)
-                hasFailed
-                    ? HomeLoadError(
-                        labels: labels,
-                        onRetry: ref.read(homeProvider.notifier).load)
-                    : HomeLoading(labels: labels)
+              if (home == null && hasFailed)
+                HomeLoadError(
+                    labels: labels,
+                    onRetry: ref.read(homeProvider.notifier).load)
+              else if (home == null || home.hasBothRoles && side == null)
+                HomeLoading(labels: labels)
               else ...[
                 if (hasFailed) HomeOutdated(labels: labels),
-                _HomeContent(home: home, labels: labels),
+                _HomeContent(
+                  home: home,
+                  side: switch (home) {
+                    Home(hasBothRoles: true) => side!,
+                    Home(learning: _?) => HomeSide.learning,
+                    _ => HomeSide.circles,
+                  },
+                  labels: labels,
+                ),
               ],
             ],
           ),
@@ -128,19 +137,16 @@ class _Greeting extends ConsumerWidget {
       spacing: 8,
       children: [
         const ExcludeSemantics(child: HalaqatyLogo(size: 34)),
-        // A long name or large text shrinks instead of pushing the actions.
         Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              rtl
-                  ? (hasName ? 'أهلاً، $name' : 'أهلاً بك')
-                  : (hasName ? 'Hello, $name' : 'Welcome'),
-              key: const Key('homeGreeting'),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontSize: 20, color: Theme.of(context).colorScheme.pageTitle),
-            ),
+          child: Text(
+            rtl
+                ? (hasName ? 'أهلاً، $name' : 'أهلاً بك')
+                : (hasName ? 'Hello, $name' : 'Welcome'),
+            key: const Key('homeGreeting'),
+            // The app bar ends what is too long with dots.
+            maxLines: 1,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 20, color: Theme.of(context).colorScheme.pageTitle),
           ),
         ),
       ],
@@ -149,20 +155,17 @@ class _Greeting extends ConsumerWidget {
 }
 
 class _HomeContent extends ConsumerWidget {
-  const _HomeContent({required this.home, required this.labels});
+  const _HomeContent(
+      {required this.home, required this.side, required this.labels});
 
   final Home home;
+  final HomeSide side;
   final HomeLabels labels;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final Home(:learning, :circles, :start) = home;
-    final hasBoth = learning != null && circles != null;
-    final side = hasBoth
-        ? ref.watch(homeSideProvider)
-        : learning != null
-            ? HomeSide.learning
-            : HomeSide.circles;
+    final hasBoth = home.hasBothRoles;
     final isStacked = usesLargeText(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,9 +175,9 @@ class _HomeContent extends ConsumerWidget {
           HomeSideSwitch(
             selected: side,
             liveSides: {
-              if (learning.session?.state == HomeSessionState.live)
+              if (learning?.session?.state == HomeSessionState.live)
                 HomeSide.learning,
-              if (circles.session?.state == HomeSessionState.live)
+              if (circles?.session?.state == HomeSessionState.live)
                 HomeSide.circles,
             },
             onSelected: ref.read(homeSideProvider.notifier).choose,
@@ -202,8 +205,11 @@ class _HomeContent extends ConsumerWidget {
         session: learning.session,
         isStaff: false,
         labels: labels,
-        preparation: ({required isDue, required hasGold}) => AssignmentPanel(
-            learning: learning, labels: labels, isDue: isDue, hasGold: hasGold),
+        preparation: ({required isDue, required isExcused}) => AssignmentPanel(
+            learning: learning,
+            labels: labels,
+            isDue: isDue,
+            isExcused: isExcused),
       ),
       if (message != null) card(message),
       if (tiles case [final only])
@@ -246,7 +252,7 @@ class _HomeContent extends ConsumerWidget {
         session: session,
         isStaff: true,
         labels: labels,
-        preparation: ({required isDue, required hasGold}) =>
+        preparation: ({required isDue, required isExcused}) =>
             session == null || readiness == null || readiness.studentCount == 0
                 ? null
                 : ReadinessPanel(
@@ -254,7 +260,7 @@ class _HomeContent extends ConsumerWidget {
                     session: session,
                     labels: labels,
                     showsMarks: !hasBoth,
-                    hasGold: hasGold,
+                    isDue: isDue,
                   ),
       ),
       WaitingCard(

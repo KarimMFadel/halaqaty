@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/home/application/home_clock.dart';
 import 'package:halaqaty_mobile/features/home/data/home_api_client.dart';
 import 'package:halaqaty_mobile/features/home/domain/home_models.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
@@ -16,13 +17,6 @@ const _noticePause = Duration(seconds: 10);
 /// How often Home asks while a session is live, because only its participants
 /// are told that it ended, and while a start or an end could not be loaded.
 const _recheckAfter = Duration(minutes: 1);
-
-/// Time that only passes: unlike the device's clock, nobody can change it while
-/// Home is open. Tests inject it.
-final homeStopwatchProvider = Provider<Duration Function()>((_) {
-  final stopwatch = Stopwatch()..start();
-  return () => stopwatch.elapsed;
-});
 
 /// Whether Home is on screen: its tab is open, no page covers it, and the app
 /// is in front.

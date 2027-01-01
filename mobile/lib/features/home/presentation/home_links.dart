@@ -107,9 +107,15 @@ void openLastSession(BuildContext context, HomeLastSessions last) => _push(
 void openCircleProgress(BuildContext context, String circleId) =>
     _push(context, _NamedCircleProgress(circleId));
 
-void openDiscovery(BuildContext context) => context.go('/circles?tab=discover');
+void openDiscovery(BuildContext context) =>
+    _openCircles(context, '/circles?tab=discover');
 
-void openMyCircles(BuildContext context) => context.go('/circles');
+void openMyCircles(BuildContext context) => _openCircles(context, '/circles');
+
+/// The page stays open in its tab, maybe with another list than [path] asks
+/// for. The time makes each request a new one, which opens it again.
+void _openCircles(BuildContext context, String path) =>
+    context.go(path, extra: DateTime.now().microsecondsSinceEpoch);
 
 void openInvitations(BuildContext context) => context.push('/my-invitations');
 

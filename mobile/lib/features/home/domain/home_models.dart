@@ -25,6 +25,8 @@ class Home {
   /// For a person without an active circle.
   final HomeStart? start;
 
+  bool get hasBothRoles => learning != null && circles != null;
+
   // The phone keeps the news on the bell, so they are not read here.
   factory Home.fromJson(Map<String, dynamic> json) => Home(
         generatedAt: DateTime.parse(json['generated_at'] as String),

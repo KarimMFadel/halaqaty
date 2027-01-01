@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/home/application/home_clock.dart';
 import 'package:halaqaty_mobile/features/home/application/home_provider.dart';
 import 'package:halaqaty_mobile/features/home/domain/home_models.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
@@ -89,6 +90,18 @@ void main() {
             expect(home.server.reads, 1);
             home.setVisible(true);
             await home.wait(const Duration(milliseconds: 10));
+            expect(home.server.reads, 2);
+          }));
+
+  testWidgets(
+      'an answer that comes after Home was left starts no new waiting',
+      (tester) => _run(tester, homeExample('student-live'), (home) async {
+            final gate = home.server.gate = Completer<void>();
+            unawaited(home.controller.load());
+            await home.wait(const Duration(milliseconds: 10));
+            home.setVisible(false);
+            gate.complete();
+            await home.wait(const Duration(minutes: 10));
             expect(home.server.reads, 2);
           }));
 

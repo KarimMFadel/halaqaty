@@ -229,19 +229,32 @@ class AuthController extends StateNotifier<AuthState> {
       _cleanupUserId = await _secureStorage.read(key: _sessionOwnerKey);
     }
 
-    if (storedSessionId != null && firebaseUser != null) {
+    if (storedSessionId != null) {
       BackendUser? user;
-      var unauthorized = false;
+      // Firebase forgets the person by itself once it learns that the sign-in
+      // has ended. The session, drafts and push token are still here.
+      var unauthorized = firebaseUser == null;
       try {
-        user = await _readUser(storedSessionId);
+        if (!unauthorized) user = await _readUser(storedSessionId);
       } on DioException catch (error) {
         unauthorized = error.response?.statusCode == 401;
       } on FirebaseAuthException catch (error) {
         // The password was reset elsewhere, or the account was disabled or
-        // deleted: this sign-in is over, like a 401.
+        // deleted: this sign-in is over, like a 401. After any other failure,
+        // such as being offline, the session stays.
         unauthorized = _isSignInEnded(error);
-        // An expired token cannot be renewed offline; the session stays.
-        if (!unauthorized && error.code != 'network-request-failed') rethrow;
+      }
+      if (unauthorized) {
+        // Not shown as signed in meanwhile: the app would open a notification
+        // or ask for permissions for a person who is leaving.
+        state = state.copyWith(sessionId: storedSessionId);
+        await _performLogout();
+        // Still here only when the device could not be secured: signing out
+        // can then be tried again.
+        if (mounted && state.sessionId == storedSessionId) {
+          state = state.copyWith(status: AuthStatus.authenticated);
+        }
+        return;
       }
       if (user != null) await _storeOwner(user);
       state = state.copyWith(
@@ -249,16 +262,10 @@ class AuthController extends StateNotifier<AuthState> {
         sessionId: storedSessionId,
         user: user,
       );
-      if (unauthorized) {
-        await _performLogout();
-      } else {
-        await registerCurrentFcmToken();
-      }
+      await registerCurrentFcmToken();
       return;
     }
-    if (firebaseUser != null || storedSessionId != null) {
-      _restorationUncertain = true;
-    }
+    if (firebaseUser != null) _restorationUncertain = true;
     state = state.copyWith(status: AuthStatus.unauthenticated);
   }
 

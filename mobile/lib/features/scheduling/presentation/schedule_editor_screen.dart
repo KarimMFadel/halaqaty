@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/schedule_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/schedule_pattern_text.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/start_and_duration_fields.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 
@@ -250,6 +251,7 @@ class _ScheduleCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(circleName),
+                  Text(schedulePatternText(plan, rtl)),
                   Text(
                     '${plan.localStartTime}–${plan.localEndTime} · '
                     '${timeZoneCity(plan.timezone, rtl)}',

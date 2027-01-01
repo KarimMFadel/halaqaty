@@ -39,10 +39,10 @@ files name `emulator-5556` or `FcmAndroid35`; that emulator no longer exists.
 
 | Service | Container | Image | Host ports | Data volume | Used for |
 |---|---|---|---|---|---|
-| `postgres` | `halaqaty-postgres` | `postgres:16-alpine` | 5432 | `halaqaty-dev_halaqaty-postgres-data` | Development database `halaqaty`, Go integration tests |
+| `postgres` | `halaqaty-postgres` | `postgres:18-alpine` | 5432 | `halaqaty-dev_halaqaty-postgres18-data` | Development database `halaqaty`, Go integration tests |
 | `rustfs` | `halaqaty-rustfs` | `rustfs/rustfs:1.1.0`, pinned by digest | 9000 | `halaqaty-dev_halaqaty-rustfs-data` | Chat media |
 | `rustfs-init` | `halaqaty-rustfs-init` | `rustfs/rustfs:1.1.0`, pinned by digest | none | none | Creates the `halaqaty-chat` bucket, then exits. `Exited (0)` is normal |
-| `livekit` (profile `media`) | `halaqaty-livekit` | `livekit/livekit-server:v1.8.3` | 7880, 7881, 7882/udp | none | Live sessions, development keys |
+| `livekit` (profile `media`) | `halaqaty-livekit` | `livekit/livekit-server:v1.14.1` | 7880, 7881, 7882/udp | none | Live sessions, development keys |
 | `flutter-tools` | `halaqaty-dev-tools` | `halaqaty-flutter-tools:local` | none | `halaqaty-dev_halaqaty-pub-cache`, `halaqaty-dev_halaqaty-firebase-cli` | Firebase and FlutterFire CLI |
 
 **Coming from MinIO (ADR-047).** An older checkout left `halaqaty-minio`
@@ -52,6 +52,20 @@ moved to RustFS, so old local chat files stop opening:
 
 ```powershell
 docker stop halaqaty-minio
+```
+
+**Coming from PostgreSQL 16.** PostgreSQL 18 cannot open the old files, so it
+uses a new, empty volume. Copy the development database once. The old volume
+`halaqaty-dev_halaqaty-postgres-data` stays as it was. Run from the repository
+root, while no test is running:
+
+```powershell
+docker exec halaqaty-postgres pg_dump -U postgres -Fc -f /tmp/halaqaty.dump halaqaty
+docker cp halaqaty-postgres:/tmp/halaqaty.dump "$env:TEMP\halaqaty.dump"
+docker compose up -d --wait postgres
+docker cp "$env:TEMP\halaqaty.dump" halaqaty-postgres:/tmp/halaqaty.dump
+docker exec halaqaty-postgres pg_restore -U postgres --no-owner --exit-on-error -d halaqaty /tmp/halaqaty.dump
+Remove-Item "$env:TEMP\halaqaty.dump"
 ```
 
 ```powershell
@@ -122,7 +136,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends clang cmake nin
 | Flutter | 3.47.4 | 3.47.4 |
 | Flutter in the Docker images | 3.44.0 | not used |
 | golangci-lint | 1.64.8 | 2.16.0 |
-| PostgreSQL | 16-alpine | 16-alpine |
+| PostgreSQL | 18-alpine | 18-alpine |
 
 The local golangci-lint is older than CI, so a local pass does not prove that
 the CI lint job passes. To run the CI version from the repository root:
@@ -464,7 +478,7 @@ migrate -path backend/migrations -database $env:DATABASE_URL up
 $env:CGO_ENABLED = "0"; $env:GOOS = "linux"; go -C backend build -o bin/api-linux ./cmd/api
 Remove-Item Env:GOOS, Env:CGO_ENABLED, Env:DATABASE_URL
 docker run -d --name halaqaty-real-tests --network halaqaty-dev_default -v "${PWD}:/src:ro" -v halaqaty-pub-cache:/root/.pub-cache -e "DATABASE_URL=postgres://postgres:postgres@halaqaty-postgres:5432/halaqaty_real_tests?sslmode=disable" --entrypoint sleep halaqaty-flutter-tools:local infinity
-docker run -d --name halaqaty-real-tests-livekit --network container:halaqaty-real-tests livekit/livekit-server:v1.8.3 --dev --bind 127.0.0.1
+docker run -d --name halaqaty-real-tests-livekit --network container:halaqaty-real-tests livekit/livekit-server:v1.14.1 --dev --bind 127.0.0.1
 docker exec halaqaty-real-tests sh -c "tr -d '\r' < /src/mobile/tool/real_server_tests.sh > /tmp/run.sh && bash /tmp/run.sh"
 ```
 

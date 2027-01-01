@@ -53,7 +53,7 @@ $env:DATABASE_URL = "postgres://uitest:$($env:POSTGRES_PASSWORD)@127.0.0.1:5432/
 
 docker network create $network | Out-Null
 if ($LASTEXITCODE) { throw 'Network creation failed.' }
-docker run -d --rm --name $pg --network $network -p 127.0.0.1:15438:5432 -p 127.0.0.1:8080:8080 -p 127.0.0.1:19000:19000 -e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB postgres:16-alpine | Out-Null
+docker run -d --rm --name $pg --network $network -p 127.0.0.1:15438:5432 -p 127.0.0.1:8080:8080 -p 127.0.0.1:19000:19000 -e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB postgres:18-alpine | Out-Null
 if ($LASTEXITCODE) { throw 'PostgreSQL start failed.' }
 for ($i = 0; $i -lt 30; $i++) {
   docker exec $pg pg_isready -h 127.0.0.1 -U uitest -d $db *> $null
@@ -62,7 +62,7 @@ for ($i = 0; $i -lt 30; $i++) {
 if ($LASTEXITCODE) { throw 'PostgreSQL not ready.' }
 & $migrate -path backend/migrations -database $hostDb up
 if ($LASTEXITCODE) { throw 'Migration failed.' }
-docker run -d --rm --name $lk --network "container:$pg" livekit/livekit-server:v1.8.3 --dev --bind 127.0.0.1 | Out-Null
+docker run -d --rm --name $lk --network "container:$pg" livekit/livekit-server:v1.14.1 --dev --bind 127.0.0.1 | Out-Null
 if ($LASTEXITCODE) { throw 'LiveKit start failed.' }
 docker run -d --rm --name $rustfs --network "container:$pg" -e RUSTFS_ACCESS_KEY -e RUSTFS_SECRET_KEY -e RUSTFS_ADDRESS=:19000 -e RUSTFS_CONSOLE_ENABLE=false -e RUSTFS_OBS_LOG_DIRECTORY= $rustfsImage | Out-Null
 if ($LASTEXITCODE) { throw 'RustFS start failed.' }

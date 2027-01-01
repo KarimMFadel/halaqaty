@@ -28,7 +28,7 @@
 The API image is built from [`docker/api.Dockerfile`](../../../docker/api.Dockerfile). It installs FFprobe and QPDF because chat attachment validation rejects malformed audio and PDFs before staging (ADR-022).
 
 Our deployment strategy follows these principles:
-1. **Phase 1 runs on $8–12/month.** We will not invest in complex infrastructure before proving the product.
+1. **Phase 1 runs on about €14/month plus the domain.** We will not invest in complex infrastructure before proving the product.
 2. **Docker Compose first.** Easy to manage, easy to debug, sufficient for hundreds of users.
 3. **Kubernetes when necessary.** Only when Docker Compose is a genuine bottleneck.
 4. **Self-hosted first, cloud second.** Hetzner over AWS for cost efficiency. Move to AWS/GCP only when Hetzner capacity is insufficient.
@@ -38,8 +38,8 @@ Our deployment strategy follows these principles:
 
 ```mermaid
 flowchart LR
-    P1["🟢 Phase 1 — MVP\n$8–12/mo\nHetzner CX22\nDocker Compose\n10–50 users"]
-    P2["🟡 Phase 2 — Growth\n$20–25/mo\n2× Hetzner CX32\nDocker Compose\n100–500 users"]
+    P1["🟢 Phase 1 — MVP\n~€14/mo\nHetzner CX23\nDocker Compose\n10–50 users"]
+    P2["🟡 Phase 2 — Growth\n~€25/mo\n2× Hetzner CX33\nDocker Compose\n100–500 users"]
     P3["🟠 Phase 3 — Scale\n$60–80/mo\nKubernetes\nLoad balancer\n500–5K users"]
     P4["🔴 Phase 4 — Global\n$500+/mo\nAWS/GCP multi-region\n5K+ users"]
 
@@ -59,28 +59,36 @@ flowchart LR
 
 ## 2. Phase 1 — MVP (10–50 Users)
 
-**Timeline:** Months 1–5 | **Cost:** ~$8–12/month
+**Timeline:** Months 1–5 | **Cost:** ~€14/month plus the domain
 
 ### Infrastructure
 
-**Single Hetzner CX22 server:**
+**Single Hetzner CX23 server:**
 
 | Spec | Value |
 |------|-------|
 | Provider | Hetzner Cloud |
-| Server Type | CX22 |
+| Server Type | CX23 |
 | vCPU | 2 AMD vCPU |
 | RAM | 4 GB |
 | Storage | 40 GB NVMe SSD |
 | Bandwidth | 20 TB/month |
 | Location | Nuremberg, Germany (low latency for EU/MENA) |
-| **Cost** | **~$4.50–6/month** |
+| **Cost** | **€5.99/month**, public IPv4 included |
 
 **Additional costs:**
 - Cloudflare (Free tier): DNS + SSL/TLS
-- Firebase (Free Spark plan): Auth + FCM (sufficient for < 10K MAU)
+- Hetzner server backups: from €1.10/month. Snapshots are paid too: €0.0143 per GB per month
+- Hetzner Object Storage for the backups outside the server: €6.49/month, 1 TB included
+- Firebase (free Spark plan): Auth + FCM
 - Domain: ~$12/year (halaqaty.app or similar)
-- **Total: ~$8–12/month** 🎯
+- **Total: ~€14/month plus the domain**
+
+Prices read on 2027-01-01 from [Hetzner Cloud](https://www.hetzner.com/cloud/cost-optimized) and
+[Object Storage](https://www.hetzner.com/storage/object-storage/), without VAT. That day the page
+marked CX23 and CX33 as unavailable, so check both again before ordering. Phases 3 and 4 below were not
+rechecked. Cheaper options and the history are in the
+[technology register](../../management/arabic/TECHNOLOGY_AR.md) (Arabic).
 
 ### Services on Phase 1 Server
 
@@ -90,12 +98,12 @@ All services run in Docker containers on a single server:
 graph TD
     CF["☁️ Cloudflare\nDNS · TLS · DDoS protection"]
 
-    subgraph Server["🖥️ Hetzner CX22 — Single Server\n2 vCPU · 4 GB RAM · 40 GB SSD · ~$8/mo"]
+    subgraph Server["🖥️ Hetzner CX23 — Single Server\n2 vCPU · 4 GB RAM · 40 GB SSD · €5.99/mo"]
         Nginx["⚙️ Nginx (Reverse Proxy)\napi.halaqaty.app → Go API\nfiles.halaqaty.app → RustFS\nlk.halaqaty.app → LiveKit"]
         Go["🟦 Go Backend\n(REST API + WebSocket Hub)"]
         LK["🎙️ LiveKit SFU\n(WebRTC · audio-only MVP)"]
         RustFS["📦 RustFS\n(voice notes · images · files)"]
-        PG[("🐘 PostgreSQL 16\nPrimary Database\nsource of truth")]
+        PG[("🐘 PostgreSQL 18\nPrimary Database\nsource of truth")]
     end
 
     Internet(["🌍 Internet"]) --> CF --> Nginx
@@ -122,7 +130,7 @@ graph TD
 
 | Risk | Likelihood | Impact | Mitigation |
 |------|-----------|--------|-----------|
-| RAM exhaustion during large sessions | Low | High | Monitor; add swap; upgrade to CX32 if needed |
+| RAM exhaustion during large sessions | Low | High | Monitor; add swap; upgrade to CX33 if needed |
 | Accidental video enablement in MVP | Low | High | Keep video feature flag OFF by default until post-MVP capacity upgrade |
 | Server lost or its disk damaged | Medium | High | Nightly copies outside the server (section 8) |
 | LiveKit + Go + PostgreSQL on same server | Accepted | Medium | Acceptable for pilot; separate in Phase 2 |
@@ -131,13 +139,13 @@ graph TD
 
 ## 3. Phase 2 — Growth (100–500 Users)
 
-**Timeline:** Months 6–9 | **Cost:** ~$23–30/month
+**Timeline:** Months 6–9 | **Cost:** ~€25/month plus server backups
 
 ### Trigger to Move to Phase 2
 
 Move when **any** of:
 - Concurrent live sessions consistently > 5
-- RAM usage on CX22 consistently > 70%
+- RAM usage on CX23 consistently > 70%
 - Response times degrading (P95 > 500ms)
 - Storage approaching 35 GB
 
@@ -147,10 +155,11 @@ Move when **any** of:
 
 | Server | Type | Role | Cost |
 |--------|------|------|------|
-| App Server | CX32 (4 vCPU, 8 GB RAM) | Go Backend + PostgreSQL + RustFS | ~$10/month |
-| LiveKit Server | CX32 (4 vCPU, 8 GB RAM) | LiveKit SFU (dedicated) | ~$10/month |
+| App Server | CX33 (4 vCPU, 8 GB RAM) | Go Backend + PostgreSQL + RustFS | €8.99/month |
+| LiveKit Server | CX33 (4 vCPU, 8 GB RAM) | LiveKit SFU (dedicated) | €8.99/month |
+| Object Storage | 1 TB | Backups outside the server | €6.49/month |
 | **Cloudflare** | Free | DNS + CDN + SSL | $0 |
-| **Total** | | | **~$20–25/month** |
+| **Total** | | | **~€25/month** |
 
 ### Why Separate LiveKit?
 
@@ -165,13 +174,13 @@ LiveKit SFU is CPU and bandwidth intensive during active sessions. By separating
 graph LR
     CF["☁️ Cloudflare\nDNS · TLS"]
 
-    subgraph App["🖥️ App Server — Hetzner CX32\n4 vCPU · 8 GB RAM · ~$10/mo"]
+    subgraph App["🖥️ App Server — Hetzner CX33\n4 vCPU · 8 GB RAM · €8.99/mo"]
         Go["🟦 Go Backend\n(REST API + WebSocket Hub)"]
-        PG[("🐘 PostgreSQL 16")]
+        PG[("🐘 PostgreSQL 18")]
         RustFS["📦 RustFS\n(File Store)"]
     end
 
-    subgraph LKServer["🎙️ LiveKit Server — Hetzner CX32\n4 vCPU · 8 GB RAM · ~$10/mo"]
+    subgraph LKServer["🎙️ LiveKit Server — Hetzner CX33\n4 vCPU · 8 GB RAM · €8.99/mo"]
         LK["LiveKit SFU\nUDP 7882 · TCP 7881 · TCP 443"]
     end
 
@@ -211,7 +220,7 @@ Move when **any** of:
 ### Infrastructure: Kubernetes on Hetzner or DigitalOcean
 
 **Option A: Hetzner Kubernetes (HKS)** — Recommended (cost-efficient)
-- 3-node cluster: CX32 (4 vCPU, 8 GB) × 3 = ~$30/month
+- 3-node cluster: CX33 (4 vCPU, 8 GB) × 3 = ~$30/month
 - Hetzner managed Kubernetes control plane: free
 - Hetzner Load Balancer: ~$6/month
 - Hetzner Volumes for PostgreSQL: ~$20/month
@@ -396,7 +405,7 @@ services:
 
   # PostgreSQL Database
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: always
     logging: *journal
     # Keep personal data out of the server log (F-001 CQ25). By default an
@@ -411,7 +420,7 @@ services:
       - -c
       - log_parameter_max_length=0
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     environment:
       POSTGRES_DB: halaqaty
       # backup.sh and the runbooks use this name.
@@ -441,7 +450,7 @@ services:
   # LiveKit SFU Server. nginx serves its port 7880 as lk.halaqaty.app; audio
   # goes straight to 7882/udp, or 7881/tcp where UDP is blocked.
   livekit:
-    image: livekit/livekit-server:v1.8.3
+    image: livekit/livekit-server:v1.14.1
     restart: always
     logging: *journal
     ports:
@@ -519,7 +528,7 @@ services:
 
   # Nginx Reverse Proxy: the public door. Stopping it closes the service.
   nginx:
-    image: nginx:1.28-alpine
+    image: nginx:1.30-alpine
     restart: always
     logging: *journal
     ports:
@@ -542,7 +551,7 @@ services:
   # checks the chat bucket at startup and exits if it cannot reach it, so keep
   # this one running when the runbooks stop `nginx` and start the API.
   nginx-internal:
-    image: nginx:1.28-alpine
+    image: nginx:1.30-alpine
     restart: always
     logging: *journal
     volumes: *nginx-volumes
@@ -810,7 +819,7 @@ graph TD
 |--------|----------------|--------|
 | API response time P95 | > 500ms | Investigate slow queries |
 | WebSocket connections | > 1000 (Phase 2) | Scale Go backend |
-| Active LiveKit sessions | > 15 (Phase 2 CX32) | Add LiveKit node |
+| Active LiveKit sessions | > 15 (Phase 2 CX33) | Add LiveKit node |
 | PostgreSQL queries/sec | > 500 | Add read replica |
 | RAM usage | > 80% | Upgrade server or scale |
 | Disk usage | > 75% | Add volume or migrate |
@@ -1445,7 +1454,7 @@ it again after a change to the scripts. It needs a Linux build of the API:
 bash docs/engineering/deployment/backup_rehearsal.sh "$PWD/api-linux"
 ```
 
-Result on 2026-12-31, with RustFS 1.1.0, PostgreSQL 16, rclone 1.76.1: **47 of 47
+Result on 2026-12-31, with RustFS 1.1.0, PostgreSQL 18, rclone 1.76.1: **47 of 47
 checks passed.**
 
 | Part | What was seen |
@@ -1638,8 +1647,8 @@ fault in a new release and roll it out with this runbook.
 
 | Phase | Users | Monthly Cost | Key Change |
 |-------|-------|-------------|-----------|
-| Phase 1 (Months 1–5) | 10–50 | $8–12 | Single Hetzner CX22 |
-| Phase 2 (Months 6–9) | 100–500 | $23–30 | Separate LiveKit server |
+| Phase 1 (Months 1–5) | 10–50 | ~€14 | Single Hetzner CX23 |
+| Phase 2 (Months 6–9) | 100–500 | ~€25 | Separate LiveKit server |
 | Phase 3 (Months 10–18) | 500–5,000 | $100–200 | Kubernetes cluster |
 | Phase 4 (Month 18+) | 5,000+ | $500–2,000+ | AWS/GCP multi-region |
 

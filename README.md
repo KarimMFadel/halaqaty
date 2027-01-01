@@ -59,7 +59,7 @@ The queue can be **reset and reused multiple times** in a single session — for
 | **File Storage** | RustFS (S3-compatible, self-hosted) | Cost-effective, self-hosted, no vendor lock-in |
 | **Push Notifications** | Firebase Cloud Messaging (FCM) | Industry standard, cross-platform |
 | **Auth** | Firebase Auth | Email/password sign-in; Google and Apple are planned; phone is supplementary verification only |
-| **Deployment** | Docker Compose on Hetzner CX22 | Start cheap (~$8/mo), single-server MVP; no Kubernetes in MVP ([ADR-014](docs/engineering/architecture/adr/ADR-014-mvp-deployment.md)) |
+| **Deployment** | Docker Compose on Hetzner CX23 | Start cheap (~€14/mo), single-server MVP; no Kubernetes in MVP ([ADR-014](docs/engineering/architecture/adr/ADR-014-mvp-deployment.md)) |
 
 ---
 

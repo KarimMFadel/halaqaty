@@ -22,7 +22,8 @@ dependencies:
   dio: ^5.7.0
   timezone: ^0.10.1
   flutter_secure_storage: ^9.2.2
-  livekit_client: ^2.15.0
+  # 2.16.0 or newer: older versions crash 32-bit Android phones in the live room.
+  livekit_client: ^2.16.0
   record: ^7.1.1
   just_audio: ^0.10.6
   image_picker: ^1.2.3

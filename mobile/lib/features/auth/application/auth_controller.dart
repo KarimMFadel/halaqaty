@@ -1045,9 +1045,7 @@ final firebaseMessagingProvider = Provider<FirebaseMessaging>((ref) {
 });
 
 final flutterSecureStorageProvider = Provider<FlutterSecureStorage>((ref) {
-  return const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-  );
+  return const FlutterSecureStorage();
 });
 
 final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(

@@ -29,12 +29,11 @@ class NativeChatAttachmentPicker implements ChatAttachmentPicker {
 
   @override
   Future<String?> pickPdf() async {
-    final result = await FilePicker.platform.pickFiles(
+    final document = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
-      withData: false,
     );
-    return result?.files.single.path;
+    return document?.path;
   }
 }
 

@@ -105,7 +105,7 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 - [ ] T040 Screen reader names, order, one reading of the countdown, keyboard use on the web, targets and contrast in both themes (FR-023, FR-024)
 - [X] T041 Put the phone, the web and the sample side by side for every state, fix what differs, and compare the words with `HOME_COPY.md` (SC-005)
 - [X] T042 Run `quickstart.md` on an emulator and in a browser; write down what was not tried on a real phone
-- [ ] T043 Karim's review of the access part, or the independent review he names instead, and an attack review of the whole change with each reviewer's percentage
+- [X] T043 Karim's review of the access part, or the independent review he names instead, and an attack review of the whole change with each reviewer's percentage
 - [X] T044 Gates of the changed apps: Flutter tests, analyze, format, the affected integration files; `npm run typecheck && npm run lint && npm test && npm run build`; the server gates again if it changed
 - [X] T045 Documents: `$docs-guard` on the contract; remove the Home row from `docs/management/product/TASK_TRACKER.md` and close finding 9 in `docs/engineering/audits/ARCHITECTURE-REVIEW-2026-12-25.md`; close the Home items in `docs/engineering/design/FUTURE_UI_FOLLOW_UPS.md`; `JOURNEY.md` S-02 and staff steps with `JOURNEY_AR.md`; the feature table of `frontend/README.md`; the status in `FEATURES.md` and `FEATURES_AR.md`
 

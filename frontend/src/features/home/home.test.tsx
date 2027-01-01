@@ -1,5 +1,5 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -528,6 +528,7 @@ describe('the learning side', () => {
 
   it('counts the Ayahs of a short Surah', async () => {
     await showHome(learner({ milestone: { surah_id: 112, ayah_count: 4, covered_ayahs: 3 } }))
+    expect([...document.querySelectorAll('i.flex-1')].map((mark) => mark.classList.contains('bg-primary'))).toEqual([true, true, true, false])
     expect(page()).toContain('تلوت 3 من 4 آيات')
   })
 
@@ -874,6 +875,10 @@ describe('a narrow screen', () => {
     view.unmount()
     await showHome(staff({ needs_you: [], good_news: undefined }))
     expect(page()).toContain('حلقة النور، آخر 6 جلسات')
+    cleanup()
+    await showHome(staff({ last_sessions: undefined }))
+    expect(page()).toContain('آخر تلاوة: يوسف، قبل 23 يومًا')
+    expect(page()).not.toContain('أيضًا')
   })
 
   it('shows a climb between the two grades it has room for', async () => {

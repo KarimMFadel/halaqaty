@@ -27,8 +27,8 @@ export function OneOffDialog({ circleId, circleName, editing, onClose }: OneOffD
   const zone = useViewerTimeZone()
   const keyFor = useRetryKey()
   const [form, setForm] = useState<OneOffForm>(() => (editing ? oneOffFormOf(editing, pick) : newOneOffForm(zone, pick)))
-  const [hasTried, setTried] = useState(false)
-  const errors = hasTried ? oneOffFormErrors(form) : {}
+  const [attempts, setAttempts] = useState(0)
+  const errors = attempts > 0 ? oneOffFormErrors(form) : {}
   const { save, isSaving, error, dialog } = usePlanSave({
     timeZone: form.timezone,
     send: (confirmation) => {
@@ -47,7 +47,7 @@ export function OneOffDialog({ circleId, circleName, editing, onClose }: OneOffD
     },
   })
   const submit = () => {
-    setTried(true)
+    setAttempts(attempts + 1)
     if (Object.keys(oneOffFormErrors(form)).length === 0) save()
   }
   return (
@@ -65,7 +65,7 @@ export function OneOffDialog({ circleId, circleName, editing, onClose }: OneOffD
       <p className="font-semibold">{circleName}</p>
       <TextField label={t('عنوان الجلسة', 'Session title')} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
       <TextField type="date" min={todayIn(form.timezone)} label={t('التاريخ', 'Date')} value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} error={errors.date && pick(errors.date)} />
-      <PlanTimes form={form} onChange={setForm} errors={errors} />
+      <PlanTimes form={form} onChange={setForm} errors={errors} attempts={attempts} />
       {error && <FormError>{pick(editing ? oneOffChangeErrorText(error) : oneOffCreateErrorText(error))}</FormError>}
       {dialog}
     </Dialog>

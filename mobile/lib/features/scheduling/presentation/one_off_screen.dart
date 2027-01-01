@@ -45,7 +45,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
   String _duration = '60';
 
   /// Errors show from the first try, and then follow every change.
-  bool _hasTried = false;
+  int _attempts = 0;
   late String _timezone;
 
   @override
@@ -110,6 +110,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
                 rtl ? 'التاريخ (YYYY-MM-DD)' : 'Date (YYYY-MM-DD)',
                 key: const Key('oneOffDate'),
                 validator: (value) => _validateDate(value, rtl),
+                onChanged: (_) => setState(() {}),
               ),
               _field(_title, rtl ? 'عنوان الجلسة' : 'Session title',
                   key: const Key('oneOffTitle')),
@@ -120,10 +121,12 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
                 onStartChanged: (time) => setState(() => _start = time),
                 onDurationChanged: (duration) =>
                     setState(() => _duration = duration),
-                startError: _hasTried ? _startError(rtl) : null,
-                durationError: _hasTried && durationMinutes(_duration) == null
-                    ? durationErrorText(rtl)
-                    : null,
+                attempts: _attempts,
+                startError: _attempts > 0 ? _startError(rtl) : null,
+                durationError:
+                    _attempts > 0 && durationMinutes(_duration) == null
+                        ? durationErrorText(rtl)
+                        : null,
               ),
               const SizedBox(height: 16),
               TimeZoneField(
@@ -168,18 +171,20 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     String label, {
     required Key key,
     String? Function(String?)? validator,
+    ValueChanged<String>? onChanged,
   }) =>
       TextFormField(
         key: key,
         controller: controller,
         validator: validator,
+        onChanged: onChanged,
         decoration: InputDecoration(labelText: label),
       );
 
   Future<void> _submit(bool rtl) async {
     final isDateValid = _formKey.currentState!.validate();
     final duration = durationMinutes(_duration);
-    setState(() => _hasTried = true);
+    setState(() => _attempts++);
     if (!isDateValid || duration == null || _startError(rtl) != null) return;
     final plan = SchedulePlanInput(
       mode: 'one_off',

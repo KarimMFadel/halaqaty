@@ -98,6 +98,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Start time must be now or later'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('oneOffDate')), '2026-10-07');
+    await tester.pump();
+    expect(find.text('Start time must be now or later'), findsNothing);
   });
 
   testWidgets('a chosen time zone decides whether the start has passed',

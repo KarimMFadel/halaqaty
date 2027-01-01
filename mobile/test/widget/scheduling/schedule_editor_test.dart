@@ -653,12 +653,15 @@ void main() {
         await tester.enterText(minutes, refused);
         await tester.pump();
         expect(find.text(problem), findsNothing);
-        FocusManager.instance.primaryFocus?.unfocus();
-        await tester.ensureVisible(submit);
-        await tester.tap(submit);
-        await tester.pumpAndSettle();
-        expect(find.text(problem), findsOneWidget);
-        expect(tester.widget<TextField>(minutes).focusNode!.hasFocus, isTrue);
+        // The second try is refused as clearly as the first.
+        for (var attempt = 0; attempt < 2; attempt++) {
+          if (attempt == 0) FocusManager.instance.primaryFocus?.unfocus();
+          await tester.ensureVisible(submit);
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(find.text(problem), findsOneWidget);
+          expect(tester.widget<TextField>(minutes).focusNode!.hasFocus, isTrue);
+        }
       }
       expect(stub.createdPlan, isNull);
 
@@ -910,6 +913,25 @@ void main() {
             (date: null, start: '18:00', end: '20:00', duration: 120));
       });
     }
+
+    testWidgets('a cancellation leaves out the times chosen before',
+        (tester) async {
+      final stub =
+          _StubScheduleController(initialState: _readyWith([_entry()]));
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('scheduleOccurrence-sched-1')));
+      await tester.pumpAndSettle();
+      await chooseInMenu(tester, 'New duration', '1.5 hours');
+      expect(find.text('Choose'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('occurrenceCancelSwitch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('occurrenceSubmitButton')));
+      await tester.pumpAndSettle();
+      expect(stub.occurrenceCancel, isTrue);
+      expect(stub.replacement,
+          (date: null, start: null, end: null, duration: null));
+    });
 
     testWidgets('moving one occurrence to another date leaves its times',
         (tester) async {

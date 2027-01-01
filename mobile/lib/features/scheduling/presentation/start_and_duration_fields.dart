@@ -78,6 +78,7 @@ class StartAndDurationFields extends StatefulWidget {
     this.isReplacement = false,
     this.startError,
     this.durationError,
+    this.attempts = 0,
   });
 
   /// Null while a replacement keeps the time it has.
@@ -92,6 +93,9 @@ class StartAndDurationFields extends StatefulWidget {
   final bool isReplacement;
   final String? startError;
   final String? durationError;
+
+  /// How often the form was submitted. Each refusal brings the error into view.
+  final int attempts;
 
   @override
   State<StartAndDurationFields> createState() => _StartAndDurationFieldsState();
@@ -109,10 +113,12 @@ class _StartAndDurationFieldsState extends State<StartAndDurationFields> {
   void didUpdateWidget(StartAndDurationFields oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.duration == null) _isTyped = false;
-    // Brings the refused number back into view.
-    if (widget.durationError != null && oldWidget.durationError == null) {
-      _minutesFocus.requestFocus();
-    }
+    if (widget.attempts == oldWidget.attempts) return;
+    if (widget.durationError == null && widget.startError == null) return;
+    if (widget.durationError != null) _minutesFocus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context);
+    });
   }
 
   @override
@@ -154,7 +160,10 @@ class _StartAndDurationFieldsState extends State<StartAndDurationFields> {
     final start = widget.start;
     final minutes = durationMinutes(widget.duration);
     final ready = _readyIndex(widget.duration);
-    final unchanged = rtl ? 'بدون تغيير' : 'No change';
+    // New times go together, so one without the other is still to be chosen.
+    final empty = start == null && widget.duration == null
+        ? (rtl ? 'بدون تغيير' : 'No change')
+        : (rtl ? 'اختر' : 'Choose');
     final other = rtl ? 'مدة أخرى' : 'Other';
     String title(int index) => index == _durations.length
         ? other
@@ -165,7 +174,7 @@ class _StartAndDurationFieldsState extends State<StartAndDurationFields> {
     final startLabel = widget.isReplacement
         ? (rtl ? 'بداية جديدة' : 'New start')
         : (rtl ? 'البداية' : 'Start');
-    final startValue = start == null ? unchanged : formatClock(start);
+    final startValue = start == null ? empty : formatClock(start);
     final startField = Semantics(
       container: true,
       button: true,
@@ -188,7 +197,7 @@ class _StartAndDurationFieldsState extends State<StartAndDurationFields> {
       value: _isTyped
           ? other
           : ready < 0
-              ? unchanged
+              ? empty
               : title(ready),
       itemCount: _durations.length + 1,
       selectedIndex: _isTyped
@@ -199,6 +208,8 @@ class _StartAndDurationFieldsState extends State<StartAndDurationFields> {
       choiceAt: (index) => (title: title(index), detail: null),
       onSelected: _chooseDuration,
       minMenuWidth: 180,
+      // All choices, so that Other is not hidden below the edge.
+      maxMenuHeight: 48.0 * (_durations.length + 1),
     );
 
     return Column(

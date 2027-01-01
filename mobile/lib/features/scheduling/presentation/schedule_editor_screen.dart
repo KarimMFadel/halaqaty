@@ -460,6 +460,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   final List<String> _selectedDates = [];
   String? _formError;
   String? _durationError;
+  int _attempts = 0;
 
   bool get _isEdit => widget.existing != null;
 
@@ -621,6 +622,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
               _durationError = null;
             }),
             durationError: _durationError,
+            attempts: _attempts,
           ),
           const SizedBox(height: 16),
           TimeZoneField(
@@ -892,6 +894,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
     final error = _validate(rtl);
     final duration = durationMinutes(_duration);
     setState(() {
+      _attempts++;
       _formError = error;
       _durationError = duration == null ? durationErrorText(rtl) : null;
     });
@@ -957,6 +960,7 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
   bool _cancel = false;
   String? _formError;
   String? _durationError;
+  int _attempts = 0;
 
   static DateTime _tomorrow() {
     final now = DateTime.now();
@@ -1035,6 +1039,7 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
                 _durationError = null;
               }),
               durationError: _durationError,
+              attempts: _attempts,
             ),
             if (_replacementStart != null || _replacementDuration != null)
               TextButton.icon(
@@ -1086,8 +1091,9 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
 
   Future<void> _submit() async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final start = _replacementStart;
-    final duration = durationMinutes(_replacementDuration);
+    // A cancellation goes alone: half a time beside it would be refused.
+    final start = _cancel ? null : _replacementStart;
+    final duration = _cancel ? null : durationMinutes(_replacementDuration);
     String? error;
     String? durationError;
     if (!_cancel) {
@@ -1105,6 +1111,7 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
       }
     }
     setState(() {
+      _attempts++;
       _formError = error;
       _durationError = durationError;
     });
@@ -1120,8 +1127,9 @@ class _OccurrenceEditSheetState extends ConsumerState<_OccurrenceEditSheet> {
       save: (confirmed, warningIDs) => controller.changeOccurrence(
         schedule: widget.entry,
         localDate: _formatDate(_originalDate),
-        replacementLocalDate:
-            _replacementDate == null ? null : _formatDate(_replacementDate!),
+        replacementLocalDate: _cancel || _replacementDate == null
+            ? null
+            : _formatDate(_replacementDate!),
         replacementLocalTime: start == null ? null : formatClock(start),
         replacementEndLocalTime: start == null || duration == null
             ? null

@@ -42,6 +42,12 @@ void main() {
     await tester.pumpWidget(const _Form(duration: '60'));
     expect(menuValue(tester, 'Duration'), '1 hour');
 
+    await openMenuField(tester, 'Duration');
+    expect(find.text('30 minutes').hitTestable(), findsOneWidget);
+    expect(find.text('Other').hitTestable(), findsOneWidget);
+    await tester.tapAt(const Offset(5, 590));
+    await tester.pumpAndSettle();
+
     await chooseInMenu(tester, 'Duration', '1.5 hours');
 
     expect(_form(tester).duration, '90');

@@ -32,6 +32,7 @@ class FloatingMenuField extends StatefulWidget {
     this.hasError = false,
     this.rowTextScaler,
     this.minMenuWidth = 0,
+    this.maxMenuHeight = 250,
   }) : assert((searchLabel == null) == (matches == null));
 
   final String label;
@@ -74,6 +75,9 @@ class FloatingMenuField extends StatefulWidget {
   /// The width the choices need when that is more than the field's own.
   final double minMenuWidth;
 
+  /// Raised for a short list that should show whole where there is room.
+  final double maxMenuHeight;
+
   /// What a field in a shared row takes beside its text.
   static const double rowChrome = 2 * _rowPadding + _rowIconSize;
 
@@ -90,7 +94,6 @@ class FloatingMenuField extends StatefulWidget {
 const _gap = 4.0;
 const _rowPadding = 7.0;
 const _rowIconSize = 18.0;
-const _maxMenuHeight = 250.0;
 
 /// Below this, a menu looks for room elsewhere, and scrolls as one piece.
 const _comfortableHeight = 200.0;
@@ -243,8 +246,8 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
               top == null ? layout.overlaySize.height - field.top + _gap : null,
           width: width,
           child: ConstrainedBox(
-            constraints:
-                BoxConstraints(maxHeight: height.clamp(0.0, _maxMenuHeight)),
+            constraints: BoxConstraints(
+                maxHeight: height.clamp(0.0, widget.maxMenuHeight)),
             child: TapRegion(
               groupId: this,
               child: _Menu(field: widget, onSelected: _select),

@@ -25,7 +25,7 @@ export function ScheduleDialog({ circleId, editing, onClose }: { circleId: strin
   const keyFor = useRetryKey()
   const [form, setForm] = useState<ScheduleForm>(() => (editing ? scheduleFormOf(editing.plan, pick) : newScheduleForm(zone)))
   const [problem, setProblem] = useState<Text | null>(null)
-  const [hasTried, setTried] = useState(false)
+  const [attempts, setAttempts] = useState(0)
   const { save, isSaving, error, dialog } = usePlanSave({
     timeZone: form.timezone,
     send: (confirmation) => {
@@ -46,7 +46,7 @@ export function ScheduleDialog({ circleId, editing, onClose }: { circleId: strin
   const submit = () => {
     const found = scheduleFormError(form, editing?.plan ?? null)
     setProblem(found)
-    setTried(true)
+    setAttempts(attempts + 1)
     if (!found && Object.keys(timesErrors(form)).length === 0) save()
   }
   const today = todayIn(form.timezone)
@@ -79,7 +79,7 @@ export function ScheduleDialog({ circleId, editing, onClose }: { circleId: strin
       {form.mode === 'selected_dates'
         ? <SelectedDates dates={form.selectedDates} today={today} onChange={(selectedDates) => setForm({ ...form, selectedDates })} />
         : <TextField type="date" min={editing ? undefined : today} label={t('أول تاريخ', 'First date')} value={form.firstDate} onChange={(event) => setForm({ ...form, firstDate: event.target.value })} />}
-      <PlanTimes form={form} onChange={setForm} errors={hasTried ? timesErrors(form) : undefined} />
+      <PlanTimes form={form} onChange={setForm} errors={attempts > 0 ? timesErrors(form) : undefined} attempts={attempts} />
       <TextField type="date" min={today} label={t('تاريخ الانتهاء (اختياري)', 'End date (optional)')} value={form.endDate} onChange={(event) => setForm({ ...form, endDate: event.target.value })} />
       {problem ? <FormError>{pick(problem)}</FormError> : error && <FormError>{pick(scheduleErrorText(error))}</FormError>}
       {dialog}

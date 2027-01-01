@@ -18,7 +18,7 @@ export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: st
   const today = todayIn(schedule.plan.timezone)
   const [form, setForm] = useState<OccurrenceForm>(() => ({ original: nextOccurrence(schedule.plan) ?? today, isCancelled: false, date: '', start: '', duration: null }))
   const [problem, setProblem] = useState<Text | null>(null)
-  const [hasTried, setTried] = useState(false)
+  const [attempts, setAttempts] = useState(0)
   const { save, isSaving, error, dialog } = usePlanSave({
     timeZone: schedule.plan.timezone,
     send: (confirmation) => {
@@ -39,7 +39,7 @@ export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: st
   const submit = () => {
     const found = occurrenceProblem(form)
     setProblem(found)
-    setTried(true)
+    setAttempts(attempts + 1)
     if (!found && !occurrenceErrors(form).duration) save()
   }
   return (
@@ -59,7 +59,7 @@ export function OccurrenceDialog({ circleId, schedule, onClose }: { circleId: st
       {!form.isCancelled && (
         <>
           <TextField type="date" min={today} label={t('تاريخ جديد', 'New date')} value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} />
-          <StartAndDuration isReplacement start={form.start} duration={form.duration} onStart={(start) => setForm({ ...form, start })} onDuration={(duration) => setForm({ ...form, duration })} errors={hasTried ? occurrenceErrors(form) : undefined} />
+          <StartAndDuration isReplacement start={form.start} duration={form.duration} onStart={(start) => setForm({ ...form, start })} onDuration={(duration) => setForm({ ...form, duration })} errors={attempts > 0 ? occurrenceErrors(form) : undefined} attempts={attempts} />
         </>
       )}
       {problem ? <FormError>{pick(problem)}</FormError> : error && <FormError>{pick(scheduleErrorText(error))}</FormError>}

@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/app_update.dart';
 import 'package:halaqaty_mobile/app/missing_user_loader.dart';
 import 'package:halaqaty_mobile/app/router.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
@@ -221,6 +222,13 @@ class _MyAppState extends ConsumerState<MyApp> {
               ClosedAccount(unanswered.kind, isCertain: false);
           ref.read(unansweredClosureProvider.notifier).state = null;
         }
+      }
+      // A notification of the session that ended, also when a start ended it,
+      // is not for the next person.
+      if ((previous?.sessionId != null &&
+              next.sessionId != previous?.sessionId) ||
+          (previous?.status == AuthStatus.unknown &&
+              next.status == AuthStatus.unauthenticated)) {
         final hadPendingOpen =
             ref.read(notificationFcmControllerProvider).pendingOpen != null;
         ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
@@ -269,9 +277,12 @@ class _MyAppState extends ConsumerState<MyApp> {
             .applyProfileLanguage(language);
       }
     });
-    // Logout/session loss drops the locale back to the platform fallback.
+    // Signing out drops the locale back to the platform fallback. A person who
+    // is told why they were signed out reads it in their own language.
     ref.listen(authControllerProvider.select((s) => s.status), (_, next) {
       if (next == AuthStatus.unauthenticated &&
+          ref.read(authControllerProvider).errorMessage !=
+              sessionMissingErrorKey &&
           ref.read(closedAccountProvider) == null) {
         ref
             .read(appLocaleControllerProvider.notifier)
@@ -292,6 +303,7 @@ class _MyAppState extends ConsumerState<MyApp> {
     // The result of a closure stays in the person's language until they leave.
     ref.listen(closedAccountProvider, (_, closed) {
       if (closed == null) {
+        ref.read(authControllerProvider.notifier).forgetEndedSignIn();
         ref
             .read(appLocaleControllerProvider.notifier)
             .restorePlatformFallback();

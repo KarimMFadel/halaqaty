@@ -226,6 +226,12 @@ class _TestAuthController extends StateNotifier<AuthState>
   Future<void> requestClosedAccountDeletion() async {}
 
   @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
+
+  @override
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
@@ -1305,8 +1311,12 @@ void main() {
   testWidgets('welcome screen uses Arabic labels in RTL',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => _TestAuthController(
+              const AuthState(status: AuthStatus.unauthenticated))),
+        ],
+        child: const MaterialApp(
           home: Directionality(
             textDirection: TextDirection.rtl,
             child: WelcomeScreen(),

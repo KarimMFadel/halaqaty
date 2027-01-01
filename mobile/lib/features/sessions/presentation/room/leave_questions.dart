@@ -18,8 +18,12 @@ Future<bool> confirmLeaving(BuildContext context, String sessionId,
     SessionRoomController controller) async {
   final isManager = controller.isModerator;
   var others = await controller.othersIfLastManager();
-  // The session can end while the server answers, and the room shows that.
-  if (!context.mounted || !controller.asksBeforeLeaving) return false;
+  // The session, or the sign-in, can end while the server answers.
+  if (!context.mounted ||
+      !controller.mounted ||
+      !controller.asksBeforeLeaving) {
+    return false;
+  }
   if (others == null) {
     final choice =
         await _askToLeave(context, sessionId, controller, canEnd: isManager);

@@ -148,6 +148,12 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
   Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
+
+  @override
   Future<void> logout() async {}
 }
 

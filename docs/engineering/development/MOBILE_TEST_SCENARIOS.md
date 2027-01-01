@@ -99,7 +99,7 @@ a signed-in user who is a member of an active circle.
 | AUTH-03 | Any: wrong password, then empty fields | Clear message, typed email stays | `test/widget/auth/auth_forms_test.dart` | W | Not on phone |
 | AUTH-04 | Any: close and reopen the app | Still signed in, no welcome screen | `test/features/auth/application/auth_controller_test.dart` | **S** | Not on phone |
 | AUTH-05 | Any: sign out, then sign in as another person | Nothing from the first account is visible | `test/features/auth/application/auth_controller_test.dart`, `test/widget_test.dart` | W | Not on phone |
-| AUTH-06 | Any: the session is refused by the server while in use | Returned to welcome, protected screens closed | `test/widget_test.dart` | W | Not on phone |
+| AUTH-06 | Any: the session is refused by the server, or the sign-in ends (password reset elsewhere, disabled or deleted account), while in use or in a live room | Returned to welcome, which says why in the person's language; protected screens and the live room closed | `test/widget_test.dart`, `test/app/ended_sign_in_test.dart` | W | Not on phone |
 | AUTH-07 | Any: delete the account with the password | Confirmation, signed out, cannot sign in again | `integration_test/account_deletion_live_test.dart` | S | Not on phone |
 | AUTH-08 | Any: "Forgot password?" from sign-in, send the email | Typed email carried over, same answer with or without an account, back to sign-in | `integration_test/auth_journey_test.dart`, `test/widget/auth/password_reset_test.dart` | W | Not on phone |
 

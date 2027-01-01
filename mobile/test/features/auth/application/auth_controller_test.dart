@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/pending_message_store.dart';
@@ -42,6 +43,23 @@ class _FakeFirebaseAuth implements FirebaseAuth {
   @override
   User? currentUser;
 
+  final _changes = StreamController<User?>.broadcast();
+
+  /// Starts with the present person, as Firebase does.
+  @override
+  Stream<User?> authStateChanges() async* {
+    yield currentUser;
+    yield* _changes.stream;
+  }
+
+  /// Firebase learned that the sign-in is over, and forgot the person.
+  void endSignIn() {
+    currentUser = null;
+    _changes.add(null);
+  }
+
+  void failStream() => _changes.addError(StateError('stream failed'));
+
   @override
   Future<UserCredential> createUserWithEmailAndPassword({
     required String email,
@@ -56,6 +74,7 @@ class _FakeFirebaseAuth implements FirebaseAuth {
   }) async {
     log.add('signIn:$email');
     currentUser = signInUser ?? currentUser;
+    _changes.add(currentUser);
     return _FakeUserCredential();
   }
 
@@ -63,6 +82,7 @@ class _FakeFirebaseAuth implements FirebaseAuth {
   Future<void> signOut() async {
     log.add('signOut');
     if (failSignOut) throw StateError('Firebase signout failed');
+    if (currentUser != null) endSignIn();
   }
 
   @override
@@ -907,7 +927,7 @@ void main() {
     await harness.signIn();
     harness.log.clear();
 
-    await harness.controller.logout();
+    await harness.controller.signOut();
 
     final unregisterIndex = harness.log.indexOf(
       'unregisterFcmToken:id-token-1|fcm-token-logout',
@@ -928,7 +948,7 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.api.logoutBarrier = Completer<void>();
-    final logout = harness.controller.logout();
+    final logout = harness.controller.signOut();
     await harness.settle();
     final signIn = harness.signIn(email: 'second@example.com');
     await harness.settle();
@@ -948,7 +968,7 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.storage.sessionDeleteBarrier = Completer<void>();
-    final logout = harness.controller.logout();
+    final logout = harness.controller.signOut();
     await harness.settle();
     final signIn = harness.signIn(email: 'second@example.com');
     await harness.settle();
@@ -966,7 +986,7 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.messaging.deleteTokenBarrier = Completer<void>();
-    final logout = harness.controller.logout();
+    final logout = harness.controller.signOut();
     await harness.settle();
     expect(harness.log, contains('deleteToken'));
     final signIn = harness.signIn(email: 'second@example.com');
@@ -987,11 +1007,11 @@ void main() {
     await harness.signIn();
     final firstDeletion = Completer<void>();
     harness.messaging.deleteTokenBarrier = firstDeletion;
-    final first = harness.controller.logout();
+    final first = harness.controller.signOut();
     await harness.settle();
     final secondDeletion = Completer<void>();
     harness.messaging.deleteTokenBarrier = secondDeletion;
-    final second = harness.controller.logout();
+    final second = harness.controller.signOut();
     await harness.settle();
     final signIn = harness.signIn(email: 'second@example.com');
     secondDeletion.complete();
@@ -1013,7 +1033,7 @@ void main() {
     harness.api.registrationBarrier = Completer<void>();
     final registration = harness.controller.registerCurrentFcmToken();
     await harness.settle();
-    final logout = harness.controller.logout();
+    final logout = harness.controller.signOut();
     await harness.settle();
     expect(
         harness.log.where((entry) => entry.startsWith('unregisterFcmToken:')),
@@ -1034,10 +1054,10 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.storage.failDraftDelete = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.errorMessage, authLocalCleanupError);
     harness.storage.failDraftDelete = false;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.errorMessage, isNull);
     expect(harness.controller.state.status, AuthStatus.unauthenticated);
     expect(harness.storage.values, isNot(contains('halaqaty_session_id')));
@@ -1060,7 +1080,7 @@ void main() {
         ),
       );
 
-      await harness.controller.logout();
+      await harness.controller.signOut();
 
       expect(await drafts.loadAll(), isEmpty);
     },
@@ -1074,13 +1094,13 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.storage.failSessionDelete = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.status, AuthStatus.unauthenticated);
     expect(harness.controller.state.errorMessage, authLocalCleanupError);
     await harness.signIn(email: 'other@example.com');
     expect(harness.log, isNot(contains('signIn:other@example.com')));
     harness.storage.failSessionDelete = false;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.errorMessage, isNull);
     await harness.signIn(email: 'other@example.com');
     expect(harness.log, contains('signIn:other@example.com'));
@@ -1094,7 +1114,7 @@ void main() {
     await harness.signIn();
     harness.storage.failSessionDelete = true;
     harness.auth.failSignOut = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     harness.controller.dispose();
     final restarted = AuthController(
         apiClient: harness.api,
@@ -1110,7 +1130,7 @@ void main() {
     expect(restarted.state.errorMessage, authLocalCleanupError);
     harness.storage.failSessionDelete = false;
     harness.auth.failSignOut = false;
-    await restarted.logout();
+    await restarted.signOut();
     expect(restarted.state.errorMessage, isNull);
   });
 
@@ -1123,7 +1143,7 @@ void main() {
     await drafts.save(const PendingMessageEnvelope(
         idempotencyKey: 'draft', circleId: 'circle', content: 'text'));
     harness.storage.failDraftDelete = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     harness.controller.dispose();
     final restarted = AuthController(
         apiClient: harness.api,
@@ -1137,7 +1157,7 @@ void main() {
     await harness.settle();
     expect(restarted.state.errorMessage, authLocalCleanupError);
     harness.storage.failDraftDelete = false;
-    await restarted.logout();
+    await restarted.signOut();
     expect(await drafts.loadAll(), isEmpty);
   });
 
@@ -1168,7 +1188,7 @@ void main() {
         await harness.messaging.close();
       });
       await Future<void>.delayed(const Duration(milliseconds: 30));
-      if (!unauthorized) await restarted.logout();
+      if (!unauthorized) await restarted.signOut();
       expect(restarted.state.status, AuthStatus.unauthenticated);
       expect(await drafts.loadAll(), isEmpty);
     });
@@ -1195,7 +1215,7 @@ void main() {
     });
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(controller.state.status, AuthStatus.unauthenticated);
-    expect(controller.state.errorMessage, isNull);
+    expect(controller.state.errorMessage, sessionMissingErrorKey);
     expect(log, contains('signOut'));
     expect(storage.values, isNot(contains('halaqaty_session_id')));
     expect((await drafts.loadAll()).single.content, 'keep');
@@ -1284,7 +1304,7 @@ void main() {
     expect(controller.state.errorMessage, authLocalCleanupError);
     expect(log, isNot(contains('signOut')));
     storage.failCleanupWrite = false;
-    await controller.logout();
+    await controller.signOut();
     expect(controller.state.status, AuthStatus.unauthenticated);
     expect((await drafts.loadAll()).single.content, 'keep');
   });
@@ -1300,7 +1320,7 @@ void main() {
     expect(harness.controller.state.status, AuthStatus.unauthenticated);
     expect(harness.controller.state.errorMessage, authLocalCleanupError);
     harness.auth.failSignOut = false;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.errorMessage, isNull);
   });
 
@@ -1315,7 +1335,7 @@ void main() {
       } else {
         harness.api.unregisterError = _backendError(statusCode: 500);
       }
-      await harness.controller.logout();
+      await harness.controller.signOut();
       expect(harness.log, contains('logout:session-1'));
       expect(harness.log, contains('signOut'));
     }
@@ -1329,7 +1349,7 @@ void main() {
     await harness.signIn();
     harness.messaging.getFails = true;
     harness.messaging.deleteFails = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.log, contains('logout:session-1'));
     expect(harness.log, contains('signOut'));
     await harness.signIn(email: 'other@example.com');
@@ -1344,7 +1364,7 @@ void main() {
     await harness.signIn();
     harness.api.unregisterError = _backendError(statusCode: 500);
     harness.messaging.deleteFails = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.log, contains('logout:session-1'));
     harness.controller.dispose();
     final next = AuthController(
@@ -1443,7 +1463,7 @@ void main() {
     harness.storage.failMarkerWrite = true;
     harness.messaging.getFails = true;
     harness.messaging.deleteFails = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.status, AuthStatus.authenticated);
     expect(harness.controller.state.isLoading, isFalse);
     expect(harness.controller.state.errorMessage, authLogoutCleanupError);
@@ -1452,7 +1472,7 @@ void main() {
     await harness.signIn(email: 'other@example.com');
     expect(harness.log, isNot(contains('signIn:other@example.com')));
     harness.messaging.deleteFails = false;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.log, contains('logout:session-1'));
     expect(harness.log, contains('signOut'));
     expect(harness.controller.state.status, AuthStatus.unauthenticated);
@@ -1467,7 +1487,7 @@ void main() {
     harness.storage.failMarkerWrite = true;
     harness.api.unregisterError = _backendError(statusCode: 500);
     harness.messaging.deleteFails = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.status, AuthStatus.authenticated);
     expect(harness.controller.state.errorMessage, authLogoutCleanupError);
     harness.controller.dispose();
@@ -1485,7 +1505,7 @@ void main() {
     await restarted.signIn(email: 'other@example.com', password: 'password');
     expect(harness.log, isNot(contains('signIn:other@example.com')));
     harness.messaging.deleteFails = false;
-    await restarted.logout();
+    await restarted.signOut();
     expect(restarted.state.status, AuthStatus.unauthenticated);
   });
 
@@ -1496,7 +1516,7 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.messaging.deleteFails = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     await harness.signIn(email: 'other@example.com');
     expect(harness.log, contains('signIn:other@example.com'));
   });
@@ -1508,7 +1528,7 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.api.unregisterError = _backendError(statusCode: 500);
-    await harness.controller.logout();
+    await harness.controller.signOut();
     harness.messaging.deleteFails = true;
     await harness.signIn(email: 'other@example.com');
     expect(harness.log, contains('signIn:other@example.com'));
@@ -1547,7 +1567,7 @@ void main() {
     await harness.signIn();
     harness.api.unregisterError = _backendError(statusCode: 500);
 
-    await harness.controller.logout();
+    await harness.controller.signOut();
 
     expect(harness.controller.state.status, AuthStatus.unauthenticated);
     expect(harness.controller.state.sessionId, isNull);
@@ -1566,7 +1586,7 @@ void main() {
       expect(harness.api.registrations.single.firebaseIdToken, 'id-token-1');
       expect(harness.api.registrations.single.token, 'fcm-token-shared');
 
-      await harness.controller.logout();
+      await harness.controller.signOut();
       harness.api.registrations.clear();
 
       harness.user.idToken = 'id-token-2';
@@ -1636,7 +1656,7 @@ void main() {
 
       expect(statuses, isNot(contains(AuthStatus.authenticated)));
       expect(controller.state.status, AuthStatus.unauthenticated);
-      expect(controller.state.errorMessage, isNull);
+      expect(controller.state.errorMessage, sessionMissingErrorKey);
       expect(log, containsAll(['deleteToken', 'signOut']));
       expect(storage.values, isEmpty);
     });
@@ -1671,6 +1691,175 @@ void main() {
       expect(controller.state.errorMessage, isNull);
     });
   }
+
+  group('a Firebase sign-in that ends while the app is open', () {
+    Future<_Harness> signedIn() async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.settle();
+      await h.signIn();
+      h.log.clear();
+      return h;
+    }
+
+    Future<void> wait() =>
+        Future<void>.delayed(const Duration(milliseconds: 30));
+
+    void expectEnded(_Harness h) {
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+      expect(h.controller.state.sessionId, isNull);
+      expect(h.controller.state.errorMessage, sessionMissingErrorKey);
+    }
+
+    test('signs out once, secures the device and says why', () async {
+      final h = await signedIn();
+      h.auth.endSignIn();
+      await wait();
+
+      expectEnded(h);
+      expect(h.log.where((entry) => entry == 'deleteToken'), hasLength(1));
+      expect(h.log.where((entry) => entry == 'signOut'), hasLength(1));
+      expect(h.storage.values, isEmpty);
+    });
+
+    test('leaves the signed-in screens before the device is secured', () async {
+      final h = await signedIn();
+      h.messaging.deleteTokenBarrier = Completer<void>();
+      h.auth.endSignIn();
+      await wait();
+      expect(h.controller.state.status, AuthStatus.unknown);
+
+      h.messaging.deleteTokenBarrier!.complete();
+      await wait();
+      expectEnded(h);
+    });
+
+    test('a change that is not an end, or a failing stream, does nothing',
+        () async {
+      final h = await signedIn();
+      h.auth._changes.add(h.user);
+      h.auth.failStream();
+      await wait();
+
+      expect(h.controller.state.status, AuthStatus.authenticated);
+      expect(h.log, isEmpty);
+    });
+
+    test('a chosen sign-out is not repeated and gives no reason', () async {
+      final h = await signedIn();
+      await h.controller.signOut();
+      await wait();
+
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+      expect(h.controller.state.errorMessage, isNull);
+      expect(h.log.where((entry) => entry == 'deleteToken'), hasLength(1));
+    });
+
+    test('an account switch keeps the next person signed in', () async {
+      final h = await signedIn();
+      final leaving = h.controller.signOut();
+      final arriving = h.signIn(email: 'next@example.com');
+      await Future.wait([leaving, arriving]);
+      await wait();
+
+      expect(h.controller.state.status, AuthStatus.authenticated);
+      expect(h.controller.state.sessionId, 'session-2');
+      expect(h.controller.state.errorMessage, isNull);
+    });
+
+    test('a closed account is not signed out again and gives no reason',
+        () async {
+      final h = await signedIn();
+      await h.controller.clearClosedAccountSession('session-1');
+      await wait();
+
+      expect(h.controller.state.errorMessage, isNull);
+      expect(h.log, isNot(contains('deleteToken')));
+    });
+
+    test('a restored account that waits for Continue is signed out', () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.settle();
+      h.api.createSessionError = _pendingDeletion(DateTime.utc(2027, 1, 19));
+      await h.signIn();
+      h.auth._changes.add(h.user);
+      await h.controller.restoreAccount();
+      await wait();
+      expect(h.controller.state.accountReturn?.restored, isTrue);
+
+      h.auth.endSignIn();
+      await wait();
+      expectEnded(h);
+      expect(h.controller.state.accountReturn, isNull);
+      await h.controller.finishAccountReturn();
+      expectEnded(h);
+    });
+
+    test('an end during sign-in is handled after it', () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.settle();
+      h.api.registrationBarrier = Completer<void>();
+      final signingIn = h.signIn();
+      await wait();
+      h.auth.endSignIn();
+      h.api.registrationBarrier!.complete();
+      await signingIn;
+      await wait();
+      expectEnded(h);
+    });
+
+    test('a refused request says why, and the next sign-in clears it',
+        () async {
+      final h = await signedIn();
+      await h.controller.logout();
+      await wait();
+      expectEnded(h);
+
+      // A late refusal of another request changes nothing.
+      await h.controller.logout();
+      expectEnded(h);
+
+      await h.signIn();
+      expect(h.controller.state.errorMessage, isNull);
+      await h.controller.signOut();
+      expect(h.controller.state.errorMessage, isNull);
+    });
+
+    for (final isChosen in [true, false]) {
+      test(
+          'a retry after a failed cleanup '
+          '${isChosen ? 'gives no reason' : 'still says why'}', () async {
+        final h = await signedIn();
+        h.storage.failCleanupWrite = true;
+        if (isChosen) {
+          await h.controller.signOut();
+        } else {
+          h.auth.endSignIn();
+        }
+        await wait();
+        // Still signed in, so that the person can try again.
+        expect(h.controller.state.status, AuthStatus.authenticated);
+        expect(h.controller.state.errorMessage, authLocalCleanupError);
+        expect(h.log.where((entry) => entry == 'deleteToken'), hasLength(1));
+
+        h.storage.failCleanupWrite = false;
+        await h.controller.logout();
+        expect(h.controller.state.status, AuthStatus.unauthenticated);
+        expect(h.controller.state.errorMessage,
+            isChosen ? isNull : sessionMissingErrorKey);
+      });
+    }
+
+    test('the reason can be forgotten after an account closure', () async {
+      final h = await signedIn();
+      h.auth.endSignIn();
+      await wait();
+      h.controller.forgetEndedSignIn();
+      expect(h.controller.state.errorMessage, isNull);
+    });
+  });
 
   group('reading the account after an offline start', () {
     final offline = DioException(
@@ -1732,7 +1921,7 @@ void main() {
       await harness.controller.loadMissingUser(canApply: () => true);
 
       expect(harness.controller.state.status, AuthStatus.unauthenticated);
-      expect(harness.controller.state.errorMessage, isNull);
+      expect(harness.controller.state.errorMessage, sessionMissingErrorKey);
       expect(harness.storage.values, isEmpty);
     });
 
@@ -1751,7 +1940,8 @@ void main() {
         await harness.controller.loadMissingUser(canApply: () => true);
 
         expect(harness.controller.state.isAuthenticated, isSignedIn);
-        expect(harness.controller.state.errorMessage, isNull);
+        expect(harness.controller.state.errorMessage,
+            isSignedIn ? isNull : sessionMissingErrorKey);
       });
     }
 
@@ -1767,7 +1957,7 @@ void main() {
             harness.controller.loadMissingUser(canApply: () => true);
         await pumpEventQueue();
         // Signing out does not wait for the reply.
-        await harness.controller.logout();
+        await harness.controller.signOut();
         await harness.signIn(email: 'next@example.com');
         final next = harness.controller.state;
         final stored = {...harness.storage.values};
@@ -1787,7 +1977,7 @@ void main() {
       harness.api.getMeError = null;
       final loading = harness.controller.loadMissingUser(canApply: () => true);
       await pumpEventQueue();
-      await harness.controller.logout();
+      await harness.controller.signOut();
       reply.complete();
       await loading;
 
@@ -1834,7 +2024,7 @@ void main() {
           PendingMessageStore(harness.storage, userId: 'restored-user');
       await drafts.save(const PendingMessageEnvelope(
           circleId: 'circle-1', idempotencyKey: 'key-1', content: 'draft'));
-      await harness.controller.logout();
+      await harness.controller.signOut();
       expect(harness.storage.values, isEmpty);
     });
 
@@ -1858,13 +2048,13 @@ void main() {
     await harness.settle();
     await harness.signIn();
     harness.storage.failCleanupWrite = true;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.status, AuthStatus.authenticated);
     expect(harness.controller.state.errorMessage, authLocalCleanupError);
     expect(harness.storage.values, contains('halaqaty_session_id'));
     expect(harness.log, isNot(contains('signOut')));
     harness.storage.failCleanupWrite = false;
-    await harness.controller.logout();
+    await harness.controller.signOut();
     expect(harness.controller.state.status, AuthStatus.unauthenticated);
   });
 
@@ -1884,7 +2074,7 @@ void main() {
       await messaging.close();
     });
     await Future<void>.delayed(Duration.zero);
-    await controller.logout();
+    await controller.signOut();
     expect(storage.values['halaqaty_local_cleanup_pending'], 'user:old-user');
     expect(controller.state.errorMessage, authLocalCleanupError);
   });

@@ -23,16 +23,19 @@ import 'home_server.dart';
 
 /// Starts the whole app against [server], signed in unless told otherwise.
 Future<void> startApp(WidgetTester tester, FakeAppServer server,
-    {List<Override> overrides = const []}) async {
+    {FakeSignIn? signIn,
+    Locale phoneLocale = const Locale('en'),
+    List<Override> overrides = const []}) async {
+  signIn ??= FakeSignIn();
   tester.view.physicalSize = const Size(900, 3000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      platformLocaleProvider.overrideWithValue(const Locale('en')),
+      platformLocaleProvider.overrideWithValue(phoneLocale),
       dioProvider.overrideWithValue(server.dio),
-      firebaseAuthProvider.overrideWithValue(_FirebaseAuth()),
-      firebaseMessagingProvider.overrideWithValue(_FirebaseMessaging()),
+      firebaseAuthProvider.overrideWithValue(signIn),
+      firebaseMessagingProvider.overrideWithValue(_FirebaseMessaging(signIn)),
       flutterSecureStorageProvider.overrideWithValue(_Storage()),
       notificationRealtimeClientProvider.overrideWithValue(_NoRealtime()),
       ...overrides,
@@ -193,9 +196,26 @@ class FakeAppServer {
       };
 }
 
-class _FirebaseAuth extends Fake implements FirebaseAuth {
+class FakeSignIn extends Fake implements FirebaseAuth {
+  /// Holds the cleanup of the device open when set.
+  Completer<void>? securingDevice;
+
   @override
-  final User currentUser = _FirebaseUser();
+  User? currentUser = _FirebaseUser();
+
+  final _changes = StreamController<User?>.broadcast();
+
+  @override
+  Stream<User?> authStateChanges() => _changes.stream;
+
+  /// Firebase learned that the sign-in is over, and forgot the person.
+  void end() {
+    currentUser = null;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> signOut() async => currentUser = null;
 }
 
 class _FirebaseUser extends Fake implements User {
@@ -205,6 +225,13 @@ class _FirebaseUser extends Fake implements User {
 
 /// Push is not available, which the app accepts.
 class _FirebaseMessaging extends Fake implements FirebaseMessaging {
+  _FirebaseMessaging(this._signIn);
+
+  final FakeSignIn _signIn;
+
+  @override
+  Future<void> deleteToken() async => _signIn.securingDevice?.future;
+
   @override
   Stream<String> get onTokenRefresh => const Stream.empty();
 
@@ -245,6 +272,18 @@ class _Storage extends Fake implements FlutterSecureStorage {
     WindowsOptions? wOptions,
   }) async =>
       value == null ? _values.remove(key) : _values[key] = value;
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async =>
+      _values.remove(key);
 }
 
 class _NoRealtime extends Fake implements NotificationRealtimeClient {

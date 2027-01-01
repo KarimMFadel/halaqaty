@@ -389,6 +389,12 @@ class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
+
+  @override
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }

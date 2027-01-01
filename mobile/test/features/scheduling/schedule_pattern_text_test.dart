@@ -28,9 +28,9 @@ Map<String, dynamic> _on(List<String> dates) =>
 void main() {
   final cases = <(Map<String, dynamic>, String, String)>[
     (
-      _weekly(1, [0, 3, 1]),
-      'Weekly: Monday, Wednesday, Sunday',
-      'أسبوعي: الاثنين، الأربعاء، الأحد',
+      _weekly(1, [1, 0, 6]),
+      'Weekly: Saturday, Sunday, Monday',
+      'أسبوعي: السبت، الأحد، الاثنين',
     ),
     (_weekly(2, [5]), 'Every two weeks: Friday', 'كل أسبوعين: الجمعة'),
     (_every(1, 'day'), 'Every day', 'كل يوم'),

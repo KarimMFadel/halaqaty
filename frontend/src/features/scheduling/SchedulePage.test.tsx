@@ -9,7 +9,8 @@ vi.mock('@/api/client', () => ({ connectSession: () => {}, api: { GET: () => und
 const sevenDates = Array.from({ length: 7 }, (_, index) => `2026-10-${11 + index}`)
 
 it.each([
-  [{ mode: 'weekday_pattern', week_cadence: 1, weekdays: [3, 1] }, 'Weekly: Monday, Wednesday'],
+  [{ mode: 'weekday_pattern', week_cadence: 1, weekdays: [1, 0, 6] }, 'Weekly: Saturday, Sunday, Monday'],
+  [{ mode: 'weekday_pattern', week_cadence: 2, weekdays: [5] }, 'Every two weeks: Friday'],
   [{ mode: 'interval', interval_count: 3, interval_unit: 'day' }, 'Every 3 days'],
   [{ mode: 'interval', interval_count: 2, interval_unit: 'week' }, 'Every 2 weeks: Monday'],
   [{ mode: 'selected_dates', selected_dates: ['2026-10-12', '2026-10-05'] }, 'Selected dates: October 5, October 12'],

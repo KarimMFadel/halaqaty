@@ -208,8 +208,8 @@ class _StartAndDurationFieldsState extends State<StartAndDurationFields> {
       choiceAt: (index) => (title: title(index), detail: null),
       onSelected: _chooseDuration,
       minMenuWidth: 180,
-      // All choices, so that Other is not hidden below the edge.
-      maxMenuHeight: 48.0 * (_durations.length + 1),
+      // Few choices, so only the free room limits them and Other stays in view.
+      maxMenuHeight: double.infinity,
     );
 
     return Column(

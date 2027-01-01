@@ -55,6 +55,15 @@ void main() {
     expect(find.byKey(_typed), findsNothing);
   });
 
+  testWidgets('large text keeps every choice in view where there is room',
+      (tester) async {
+    await useSmallPhone(tester);
+    tester.view.physicalSize = const Size(360, 860);
+    await tester.pumpWidget(const _Form(duration: '30', scale: 2));
+    await openMenuField(tester, 'Duration');
+    expect(find.text('Other').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('another duration is typed, also in Arabic digits',
       (tester) async {
     await tester.pumpWidget(const _Form(duration: '60', rtl: true));

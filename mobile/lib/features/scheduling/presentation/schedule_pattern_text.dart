@@ -6,19 +6,19 @@ import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dar
 /// More dates than this are counted, not listed, to keep the card short.
 const _maxListedDates = 6;
 
+/// The week starts on Saturday, as in the calendar. Sunday is 0 in the contract.
+const _weekOrder = [6, 0, 1, 2, 3, 4, 5];
+
 /// The days on which [plan] repeats, in words: `Weekly: Monday, Wednesday`.
 String schedulePatternText(SchedulePlanInput plan, bool rtl) {
   if (!plan.isKnownRepeat) return unknownValueLabel(rtl);
   final separator = rtl ? '، ' : ', ';
   switch (plan.mode) {
     case ScheduleModes.weekdayPattern:
-      final days = [...?plan.weekdays]..sort(
-          (a, b) => _isoWeekday(a).compareTo(_isoWeekday(b)),
-        );
-      final names =
-          days.map((day) => localizedWeekday(_isoWeekday(day), rtl)).join(
-                separator,
-              );
+      final names = _weekOrder
+          .where((plan.weekdays ?? const []).contains)
+          .map((day) => localizedWeekday(day == 0 ? 7 : day, rtl))
+          .join(separator);
       final cadence = plan.weekCadence == 2
           ? (rtl ? 'كل أسبوعين' : 'Every two weeks')
           : (rtl ? 'أسبوعي' : 'Weekly');
@@ -38,9 +38,6 @@ String schedulePatternText(SchedulePlanInput plan, bool rtl) {
       return '${rtl ? 'تواريخ محددة' : 'Selected dates'}: $shown';
   }
 }
-
-/// The contract counts weekdays from Sunday as 0; [DateTime] has it as 7.
-int _isoWeekday(int day) => day == 0 ? DateTime.sunday : day;
 
 String _everyDays(int count, bool rtl) {
   if (!rtl) return count == 1 ? 'Every day' : 'Every $count days';

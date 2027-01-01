@@ -32,9 +32,17 @@ void main() {
               .having((e) => e.requestedByRole, 'role', CircleRole.supervisor));
     });
 
+    test('of a role this version does not know still reaches the student', () {
+      expect(
+          parseRealtimeSessionEvent(frame(role: 'added_later'), 'live-1'),
+          isA<SpeakRequestedEvent>()
+              .having((e) => e.requestedByRole, 'role', CircleRole.unknown));
+    });
+
     test('ignores another session and unusable frames', () {
       expect(parseRealtimeSessionEvent(frame(), 'live-2'), isNull);
       expect(parseRealtimeSessionEvent(frame(eventId: null), 'live-1'), isNull);
+      expect(parseRealtimeSessionEvent(frame(role: null), 'live-1'), isNull);
       expect(
           parseRealtimeSessionEvent(frame(role: 'student'), 'live-1'), isNull);
     });

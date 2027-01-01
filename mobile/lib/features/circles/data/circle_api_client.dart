@@ -1,8 +1,19 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 
-enum CircleRole { student, supervisor, teacher }
+/// A role in a circle. [unknown] is one that this version does not know; like a
+/// student's, it manages nothing.
+enum CircleRole {
+  student,
+  supervisor,
+  teacher,
+  unknown;
+
+  /// Whether the role manages the circle and its sessions.
+  bool get isStaff => this == teacher || this == supervisor;
+}
 
 class CircleUser {
   const CircleUser({required this.id, required this.displayName});
@@ -182,7 +193,7 @@ class CircleMember {
   factory CircleMember.fromJson(Map<String, dynamic> json) => CircleMember(
         userId: json['user_id'] as String,
         displayName: json['display_name'] as String,
-        role: CircleRole.values.byName(json['role'] as String),
+        role: CircleRole.values.byNameOr(json['role'], CircleRole.unknown),
         joinedAt: DateTime.parse(json['joined_at'] as String),
       );
 }
@@ -250,7 +261,7 @@ class CircleRoleAssignmentResponse {
       CircleRoleAssignmentResponse(
         circleId: json['circle_id'] as String,
         userId: json['user_id'] as String,
-        role: CircleRole.values.byName(json['role'] as String),
+        role: CircleRole.values.byNameOr(json['role'], CircleRole.unknown),
       );
 }
 
@@ -293,7 +304,7 @@ class CircleInvitation {
         circleId: json['circle_id'] as String,
         inviterUserId: json['inviter_user_id'] as String,
         recipientUserId: json['recipient_user_id'] as String,
-        role: CircleRole.values.byName(json['role'] as String),
+        role: CircleRole.values.byNameOr(json['role'], CircleRole.unknown),
         state: json['state'] as String,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
@@ -351,6 +362,9 @@ enum OwnershipTransferState {
   cancelled,
   expired,
   unavailable,
+
+  /// A state that this version does not know.
+  unknown,
 }
 
 /// A request to take over a circle.
@@ -386,7 +400,8 @@ class OwnershipTransfer {
         fromDisplayName: json['from_display_name'] as String,
         toUserId: json['to_user_id'] as String,
         toDisplayName: json['to_display_name'] as String,
-        state: OwnershipTransferState.values.byName(json['state'] as String),
+        state: OwnershipTransferState.values
+            .byNameOr(json['state'], OwnershipTransferState.unknown),
         expiresAt: DateTime.parse(json['expires_at'] as String),
       );
 }

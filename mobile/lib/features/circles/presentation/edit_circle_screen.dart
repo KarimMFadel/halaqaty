@@ -28,7 +28,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
   late bool _isPrivate = widget.circle.isPrivate;
   late String _gender = widget.circle.genderRestriction;
   late String _language = widget.circle.language;
-  late bool _needsApproval = widget.circle.joinPolicy == joinPolicyApproval;
+  late String _joinPolicy = widget.circle.joinPolicy;
 
   @override
   void dispose() {
@@ -119,12 +119,13 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                         fieldErrorText(fields, 'gender_restriction', rtl: rtl),
                   ),
                   items: [
-                    for (final value in const [
+                    for (final value in {
                       'unspecified',
                       'male',
                       'female',
                       'mixed',
-                    ])
+                      _gender,
+                    })
                       DropdownMenuItem(
                         value: value,
                         child: Text(circleAudienceLabel(value, rtl)),
@@ -168,8 +169,9 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(joinApprovalTitle(rtl)),
                   subtitle: Text(joinApprovalHint(rtl)),
-                  value: _needsApproval,
-                  onChanged: (value) => setState(() => _needsApproval = value),
+                  value: _joinPolicy == joinPolicyApproval,
+                  onChanged: (value) => setState(() => _joinPolicy =
+                      value ? joinPolicyApproval : joinPolicyOpen),
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
@@ -227,7 +229,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
             isPrivate: _isPrivate,
             genderRestriction: _gender,
             language: _language,
-            joinPolicy: _needsApproval ? joinPolicyApproval : joinPolicyOpen,
+            joinPolicy: _joinPolicy,
           ),
         );
     if (saved && mounted) Navigator.of(context).pop();

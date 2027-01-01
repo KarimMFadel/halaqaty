@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/session_title.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/session_card.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
@@ -374,7 +375,8 @@ class _CalendarItemCard extends StatelessWidget {
         'active' => rtl ? 'مباشرة' : 'Live',
         'completed' => rtl ? 'مكتملة' : 'Completed',
         'cancelled' => rtl ? 'ملغاة' : 'Cancelled',
-        _ => rtl ? 'مجدولة' : 'Scheduled',
+        'scheduled' => rtl ? 'مجدولة' : 'Scheduled',
+        _ => unknownValueLabel(rtl),
       };
 }
 

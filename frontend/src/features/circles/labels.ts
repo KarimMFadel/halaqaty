@@ -19,6 +19,8 @@ export const audienceText: Record<Audience, Text> = {
 const languages: Record<string, Text> = { ar: ['العربية', 'Arabic'], en: ['الإنجليزية', 'English'] }
 export const languageText = (code: string): Text => languages[code] ?? [code, code]
 
+/** An invitation to a role this version does not know. */
+export const unknownInvitation: Text = ['دعوة: غير معروف', 'Invitation: Unknown']
 export const requestWaiting: Text = ['طلبك في انتظار الموافقة', 'Your request is waiting for approval']
 export const approvalTitle: Text = ['الانضمام بموافقة', 'Members need approval']
 export const approvalHint: Text = ['المعلّم أو المشرف يقبل كل من يطلب الانضمام', 'A teacher or supervisor accepts each person who asks to join']

@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { deleteClosedAccount, signOut, useAuth, type HeldProblem, type StaffClosure } from '@/auth/store'
-import { useLocale, type Text } from '@/i18n/locale'
+import { unknownText, useLocale, type Text } from '@/i18n/locale'
 import { clockTime, fullDate } from '@/lib/dates'
 import { Button, Card, ConfirmDialog } from '@/ui'
 import { Notice } from './Notice'
 import { NoticePage } from './NoticePage'
 
-const otherReason: Text = ['سبب آخر', 'Something else']
 const reasonTexts: Record<string, Text> = {
   spam: ['رسائل مزعجة', 'Spam'],
   harassment: ['إساءة أو تحرش', 'Abuse or harassment'],
@@ -15,7 +14,7 @@ const reasonTexts: Record<string, Text> = {
   sexual_content: ['محتوى جنسي', 'Sexual content'],
   threats: ['تهديد', 'Threats'],
   child_safety: ['إيذاء الأطفال', 'Harm to children'],
-  other: otherReason,
+  other: ['سبب آخر', 'Something else'],
 }
 
 const problemTexts: Record<HeldProblem, Text> = {
@@ -55,7 +54,7 @@ export function StaffClosurePage() {
     <NoticePage title={t('أغلق مسؤولو التطبيق هذا الحساب', 'App staff closed this account')}>
       {closure.reason ? (
         <Card className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">{pick(reasonTexts[closure.reason] ?? otherReason)}</h2>
+          <h2 className="text-lg font-semibold">{pick(reasonTexts[closure.reason] ?? unknownText)}</h2>
           {closure.explanation && <p dir="auto" className="whitespace-pre-wrap">{closure.explanation}</p>}
           {closedOn}
         </Card>

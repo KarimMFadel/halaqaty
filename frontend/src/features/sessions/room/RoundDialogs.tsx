@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useState } from 'react'
 import { makeRange } from '@/features/progress/quran'
 import { RangeFields } from '@/features/progress/RangeFields'
-import { useLocale, type Text } from '@/i18n/locale'
+import { unknownText, useLocale, type Text } from '@/i18n/locale'
 import { personName } from '@/lib/personName'
 import { Button, Checkbox, Dialog, IconButton, SelectField, TextArea, TextField } from '@/ui'
 import type { QueueEntry, QueueState } from '../events'
@@ -144,6 +144,7 @@ export function PolicyDialog({ policy, onClose }: DialogProps & { policy: QueueP
     >
       {policyFields.map(({ field, label, values }) => (
         <SelectField key={field} label={pick(label)} value={draft[field]} onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}>
+          {!values.some(([value]) => value === draft[field]) && <option value={draft[field]}>{pick(unknownText)}</option>}
           {values.map(([value, text]) => <option key={value} value={value}>{pick(text)}</option>)}
         </SelectField>
       ))}

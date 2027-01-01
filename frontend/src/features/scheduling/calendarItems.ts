@@ -3,7 +3,7 @@ import { localDate } from '@/lib/dates'
 
 export type CalendarItem = Schema<'CalendarItem'>
 
-const isManager = (item: CalendarItem) => item.viewer_role === 'teacher' || item.viewer_role === 'supervisor'
+export const isManager = (item: CalendarItem) => item.viewer_role === 'teacher' || item.viewer_role === 'supervisor'
 
 /** A planned occurrence that staff start from the calendar once its time comes. */
 const mayStart = (item: CalendarItem) =>

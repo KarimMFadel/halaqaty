@@ -2,7 +2,7 @@ import { CalendarX2, Check, CircleCheck, CircleDashed, CircleQuestionMark, Clock
 import { useMemo } from 'react'
 import type { Schema } from '@/api/client'
 import { useUser } from '@/auth/store'
-import { useLocale, type Language, type Text } from '@/i18n/locale'
+import { unknownText, useLocale, type Language, type Text } from '@/i18n/locale'
 import { arabicCounted } from '@/lib/arabicCount'
 import { clockTime, dayMonth, fullDate, weekday } from '@/lib/dates'
 import { viewerTimeZone } from '@/lib/viewerTimeZone'
@@ -64,7 +64,8 @@ export function excuseLabel({ status, is_applicable }: Excuse): StatusLabel {
   if (!is_applicable) return { icon: CalendarX2, text: ['عذر مغلق', 'Excuse closed'] }
   if (status === 'pending') return { icon: Hourglass, text: ['عذر قيد المراجعة', 'Excuse under review'] }
   if (status === 'approved') return { icon: Check, text: ['عذر مقبول', 'Excuse accepted'] }
-  return { icon: X, text: ['عذر غير مقبول', 'Excuse not accepted'] }
+  if (status === 'rejected') return { icon: X, text: ['عذر غير مقبول', 'Excuse not accepted'] }
+  return { icon: CircleQuestionMark, text: ['عذر: غير معروف', 'Excuse: Unknown'] }
 }
 
 type Rate = Schema<'Rate'>
@@ -73,7 +74,7 @@ type Rate = Schema<'Rate'>
 export function progressLabels(language: Language, timeZone?: string) {
   const isRtl = language === 'ar'
   const t = (arabic: string, english: string) => (isRtl ? arabic : english)
-  const pick = ([arabic, english]: Text) => t(arabic, english)
+  const pick = ([arabic, english]: Text = unknownText) => t(arabic, english)
   // A middle dot beside Arabic numbers reads as a zero, so Arabic uses a comma.
   const facts = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(isRtl ? '، ' : ' · ')
   const year = (moment: Date | string) => new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone }).format(new Date(moment))

@@ -1,6 +1,6 @@
-import type { Text } from '@/i18n/locale'
+import { unknownText, type Text } from '@/i18n/locale'
 import { arabicCounted } from '@/lib/arabicCount'
-import { currentTurn, orderedEntries, type StudentTurn } from './turns'
+import { currentTurn, hasUnknownTurn, isKnownStage, orderedEntries, type StudentTurn } from './turns'
 import type { Participant, QueueEntry, QueueState } from './events'
 import type { MicrophoneNotice } from './liveSession'
 import type { Grade, RoundType } from './queueStore'
@@ -45,7 +45,9 @@ export const microphoneNotices: Record<MicrophoneNotice, Text> = {
 export const speakRequestText = (role: Participant['role']): Text =>
   role === 'supervisor'
     ? ['المشرف يطلب منك التحدث', 'The supervisor is asking you to speak']
-    : ['المعلم يطلب منك التحدث', 'The teacher is asking you to speak']
+    : role === 'teacher'
+      ? ['المعلم يطلب منك التحدث', 'The teacher is asking you to speak']
+      : ['مطلوب منك التحدث', 'You are asked to speak']
 
 /** Words with a count, where Arabic has a form of its own for one and two. */
 function counted(count: number, arabic: { zero: string; one: string; two: string; few: string; many: string; other?: string }, english: string): Text {
@@ -111,11 +113,13 @@ export function studentTurnWords(turn: StudentTurn, isMicrophoneOn: boolean | nu
     case 'reciting': return { title: ['دورك الآن', 'It is your turn now'], detail: microphone }
     case 'finished': {
       const grade = turn.entry?.grade
-      return { title: ['تمت تلاوتك', 'Your recitation is finished'], detail: grade ? [`التقييم: ${gradeText[grade][0]}`, `Grade: ${gradeText[grade][1]}`] : null }
+      const [arabic, english] = (grade && gradeText[grade]) ?? unknownText
+      return { title: ['تمت تلاوتك', 'Your recitation is finished'], detail: grade ? [`التقييم: ${arabic}`, `Grade: ${english}`] : null }
     }
     case 'skipped': return { title: ['تم تخطي دورك', 'Your turn was skipped'], detail: null }
     case 'finishedByTeacher': return { title: ['أنهى المعلم هذه الجولة', 'The teacher finished this round'], detail: null }
     case 'optedOut': return { title: ['قُبل اعتذارك عن الدور', 'Your skip request was accepted'], detail: ['يمكنك متابعة الاستماع.', 'You can keep listening.'] }
+    case 'unknown': return { title: ['دورك: غير معروف', 'Your turn: Unknown'], detail: null }
   }
 }
 
@@ -136,6 +140,7 @@ export function stageWords(queue: QueueState | null): { caption: Text; headline:
     const next = entries.find((entry) => entry.status === 'waiting')
     if (next) return { caption: ['التالي', 'Next'], headline: personName(next.student_name) }
   }
+  if (!isKnownStage(queue) || (queue.lifecycle === 'active' && hasUnknownTurn(queue))) return { caption: round, headline: unknownText }
   const done = entries.filter((entry) => entry.status === 'completed').length
   return { caption: ['انتهت الجولة', 'Round finished'], headline: [`${done} من ${entries.length}`, `${done} of ${entries.length}`] }
 }

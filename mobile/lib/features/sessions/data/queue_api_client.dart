@@ -148,6 +148,20 @@ class QueueState {
   /// when it finishes.
   final NextPreparedRound? nextPrepared;
 
+  /// False for a stage that only a newer server knows.
+  bool get isKnownStage =>
+      const {'prepared', 'active', 'finalized'}.contains(lifecycle);
+
+  /// Whether a turn has a status this version does not know, so it may still
+  /// be open.
+  bool get hasUnknownTurn => entries.any((entry) => !const {
+        'waiting',
+        'reciting',
+        'completed',
+        'skipped',
+        'opted_out',
+      }.contains(entry.status));
+
   factory QueueState.fromJson(Map<String, dynamic> json) => QueueState(
         sessionId: json['session_id'] as String,
         roundId: json['round_id'] as String,

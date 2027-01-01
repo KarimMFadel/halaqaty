@@ -33,4 +33,4 @@ export const isValidReason = (reason: string) =>
   hasVisibleCharacter(reason) && reasonLength(reason) <= maxReasonLength && !reason.includes('\0')
 
 /** A student may change a request until it is accepted, while its session still stands. */
-export const canEditExcuse = (request: ExcuseRequest) => request.is_applicable && request.status !== 'approved'
+export const canEditExcuse = (request: ExcuseRequest) => request.is_applicable && (request.status === 'pending' || request.status === 'rejected')

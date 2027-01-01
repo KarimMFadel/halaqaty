@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/application/attendance_controller.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -421,7 +422,12 @@ class _CorrectionDialog extends StatefulWidget {
 class _CorrectionDialogState extends State<_CorrectionDialog> {
   // Owned here because the field still builds while the dialog closes.
   final _reason = TextEditingController();
-  late var _status = widget.initialStatus;
+
+  /// Null until a status is chosen, when the recorded one is unknown here.
+  late AttendanceStatus? _status =
+      widget.initialStatus == AttendanceStatus.unknown
+          ? null
+          : widget.initialStatus;
 
   @override
   void dispose() {
@@ -440,12 +446,14 @@ class _CorrectionDialogState extends State<_CorrectionDialog> {
           key: const Key('attendanceStatus'),
           value: _status,
           isExpanded: true,
+          hint: Text(attendanceStatusLabel(widget.initialStatus, rtl)),
           items: [
             for (final value in AttendanceStatus.values)
-              DropdownMenuItem(
-                value: value,
-                child: Text(attendanceStatusLabel(value, rtl)),
-              ),
+              if (value != AttendanceStatus.unknown)
+                DropdownMenuItem(
+                  value: value,
+                  child: Text(attendanceStatusLabel(value, rtl)),
+                ),
           ],
           onChanged: (value) {
             if (value != null) setState(() => _status = value);
@@ -469,9 +477,11 @@ class _CorrectionDialogState extends State<_CorrectionDialog> {
         ),
         FilledButton(
           key: const Key('attendanceSaveCorrection'),
-          onPressed: _reason.text.trim().isEmpty
-              ? null
-              : () => Navigator.of(context).pop((_status, _reason.text)),
+          onPressed: switch (_status) {
+            final status? when _reason.text.trim().isNotEmpty => () =>
+                Navigator.of(context).pop((status, _reason.text)),
+            _ => null,
+          },
           child: Text(rtl ? 'حفظ' : 'Save'),
         ),
       ],
@@ -486,6 +496,7 @@ String attendanceStatusLabel(AttendanceStatus status, bool rtl) =>
       AttendanceStatus.late => rtl ? 'متأخر' : 'Late',
       AttendanceStatus.absent => rtl ? 'غائب' : 'Absent',
       AttendanceStatus.excused => rtl ? 'بعذر' : 'Excused',
+      AttendanceStatus.unknown => unknownValueLabel(rtl),
     };
 
 /// An excuse decision corrects attendance with a code in place of a typed

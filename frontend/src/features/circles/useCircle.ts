@@ -43,4 +43,5 @@ export function useCircleRole(): { role: CircleRole; isStaff: boolean } {
   return { role, isStaff: isStaffRole(role) }
 }
 
-export const isStaffRole = (role: CircleRole) => role !== 'student'
+/** Names the staff roles, so a role of a newer server gives no more than a student has. */
+export const isStaffRole = (role: CircleRole | undefined) => role === 'teacher' || role === 'supervisor'

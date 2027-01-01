@@ -214,6 +214,7 @@ class ProgressLabels {
           AttendanceStatus.late => Icons.schedule,
           AttendanceStatus.absent => Icons.close,
           AttendanceStatus.excused => Icons.event_busy_outlined,
+          AttendanceStatus.unknown => Icons.help_outline,
         },
         label: attendanceStatusLabel(status, rtl),
       );

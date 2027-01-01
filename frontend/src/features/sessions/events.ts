@@ -67,7 +67,8 @@ function sessionOf(payload: Payload) {
   return payload.session_id ?? (payload.session as Payload | undefined)?.id
 }
 
-const roleOf = (value: unknown): Participant['role'] => (value === 'teacher' || value === 'supervisor' ? value : 'student')
+/** A role this version does not know is kept, and shown as unknown. */
+const roleOf = (value: unknown) => (text(value) ?? 'student') as Participant['role']
 
 function decodeQueue({ type, event_id, payload }: RealtimeEvent): SessionEvent | null {
   // Without an id a repeated delivery could not be told apart.

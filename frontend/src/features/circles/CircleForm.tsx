@@ -62,7 +62,8 @@ export function CircleForm({ circle, submitLabel, busy, error, children, onSubmi
       is_private: fields.isPrivate,
       gender_restriction: fields.audience,
       language: fields.language,
-      join_policy: fields.asksFirst ? 'approval' : 'open',
+      // Unchanged, it is sent back as it came, also when this version does not know it.
+      join_policy: circle?.join_policy && fields.asksFirst === needsApproval(circle) ? circle.join_policy : fields.asksFirst ? 'approval' : 'open',
     })
   }
   return (
@@ -73,7 +74,7 @@ export function CircleForm({ circle, submitLabel, busy, error, children, onSubmi
       <div className="grid gap-5 sm:grid-cols-3">
         <TextField label={t('السعة القصوى (2–30)', 'Maximum capacity (2–30)')} type="number" min={smallestCapacity} max={largestCapacity} value={fields.capacity} onChange={(event) => set({ capacity: event.target.value })} error={isChecked && isCapacityWrong ? t('السعة بين 2 و30', 'Capacity must be 2–30') : refused('max_capacity')} />
         <SelectField label={t('الفئة المستهدفة', 'Audience')} value={fields.audience} onChange={(event) => set({ audience: event.target.value as Audience })} error={refused('gender_restriction')}>
-          {Object.entries(audienceText).map(([value, text]) => <option key={value} value={value}>{pick(text)}</option>)}
+          {[...new Set([...Object.keys(audienceText) as Audience[], fields.audience])].map((value) => <option key={value} value={value}>{pick(audienceText[value])}</option>)}
         </SelectField>
         <SelectField label={t('لغة الحلقة', 'Circle language')} value={fields.language} onChange={(event) => set({ language: event.target.value })} error={refused('language')}>
           {[...new Set(['ar', 'en', fields.language])].map((code) => <option key={code} value={code}>{pick(languageText(code))}</option>)}

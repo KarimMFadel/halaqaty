@@ -6,6 +6,9 @@ enum LiveRoomStanding {
   disconnected,
   askedByTeacher,
   askedBySupervisor,
+
+  /// Asked by a role that this version does not know.
+  asked,
   reciting,
   chosen,
   next,

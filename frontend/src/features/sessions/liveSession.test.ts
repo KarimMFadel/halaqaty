@@ -77,6 +77,12 @@ describe('LiveSession', () => {
     expect(media.setMicrophone).not.toHaveBeenCalled()
   })
 
+  it('gives a role this version does not know no controls of staff', async () => {
+    people = [person('me', 'from_newer_server')]
+    await enter()
+    expect(live.view.isModerator).toBe(false)
+  })
+
   it('shows an ended session when a refused join finds it ended', async () => {
     entry = () => { throw refusal(409) }
     await enter()

@@ -279,13 +279,14 @@ class _ScheduleCard extends StatelessWidget {
                         : _Labels.occurrenceTooltipEn,
                     onPressed: onEditOccurrence,
                   ),
-                  IconButton(
-                    key: Key('scheduleEdit-${entry.id}'),
-                    icon: const Icon(Icons.edit_outlined),
-                    tooltip:
-                        rtl ? _Labels.editTooltipAr : _Labels.editTooltipEn,
-                    onPressed: onEdit,
-                  ),
+                  if (entry.plan.isKnownRepeat)
+                    IconButton(
+                      key: Key('scheduleEdit-${entry.id}'),
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip:
+                          rtl ? _Labels.editTooltipAr : _Labels.editTooltipEn,
+                      onPressed: onEdit,
+                    ),
                   IconButton(
                     key: Key('scheduleStop-${entry.id}'),
                     icon: const Icon(Icons.stop_circle_outlined),
@@ -472,11 +473,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
       // An edit retains the stored anchor (interval/selected-dates modes);
       // weekday mode still auto-advances in _syncAnchorToWeekdays below.
       _anchorDate = DateTime.tryParse(plan.anchorLocalDate) ?? _anchorDate;
-      _mode = plan.mode == ScheduleModes.weekdayPattern ||
-              plan.mode == ScheduleModes.interval ||
-              plan.mode == ScheduleModes.selectedDates
-          ? plan.mode
-          : ScheduleModes.weekdayPattern;
+      _mode = plan.mode;
       _titleController.text = plan.title ?? '';
       _durationController.text = '${plan.durationMinutes}';
       _weekCadence = plan.weekCadence ?? 1;

@@ -123,7 +123,7 @@ void main() {
     expect(sent, hasLength(1));
   });
 
-  test('parts read in their fixed order, and an unknown part is left out', () {
+  test('parts read in their fixed order, and an unknown part comes last', () {
     Map<String, dynamic> row(String part) => {
           'part': part,
           'range': _mulk.toJson(),
@@ -134,8 +134,12 @@ void main() {
       row('future_part'),
       {...row('new_memorization'), 'rest': _nuh.toJson()},
     ]);
-    expect(parts.keys,
-        [AssignmentPart.newMemorization, AssignmentPart.farRevision]);
+    expect(parts.keys, [
+      AssignmentPart.newMemorization,
+      AssignmentPart.farRevision,
+      AssignmentPart.unknown
+    ]);
+    expect(AssignmentPart.settable, isNot(contains(AssignmentPart.unknown)));
     expect(parts[AssignmentPart.newMemorization],
         (range: _mulk, rest: _nuh, setAt: DateTime.utc(2026, 12, 16, 18)));
   });

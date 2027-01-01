@@ -42,6 +42,12 @@ class ReportedMessageCard extends ConsumerWidget {
 
   List<Widget> _media(ReportedMessage message, WidgetRef ref) {
     if (message.type == ReportedMessageType.text) return const [];
+    if (message.type == ReportedMessageType.unknown) {
+      return [
+        Text(labels.text('رسالة لا تعرضها هذه النسخة. حدّث التطبيق.',
+            'This version cannot show this message. Update the app.'))
+      ];
+    }
     final url = message.mediaUrl;
     if (url == null) {
       return [

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
@@ -48,16 +49,11 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
     });
   }
 
-  static bool _isVisible(SessionModel session) =>
-      session.status == 'scheduled' ||
-      session.status == 'active' ||
-      session.status == 'ended';
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(circleSessionsControllerProvider(widget.circleId));
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final sessions = state.sessions.where(_isVisible).toList(growable: false);
+    final sessions = state.sessions;
     final degraded =
         state.status == CircleSessionsStatus.error && sessions.isNotEmpty;
     final canMutate = !widget.isArchived && !degraded;
@@ -138,7 +134,12 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
           ...sessions.map((session) => _SessionTile(
                 session: session,
                 rtl: rtl,
-                enabled: !degraded && (session.status == 'ended' || canMutate),
+                enabled: !degraded &&
+                    switch (session.status) {
+                      'ended' => true,
+                      'scheduled' || 'active' => canMutate,
+                      _ => false,
+                    },
                 canStart: widget.isManager && session.status == 'scheduled',
                 canCorrectAttendance: widget.canCorrectAttendance,
                 circleName: widget.circleName,
@@ -209,28 +210,26 @@ class _SessionTile extends ConsumerWidget {
     final participants = rtl
         ? CircleSessionUiLabels.participantsAr(session.participantCount)
         : CircleSessionUiLabels.participantsEn(session.participantCount);
-    final active = session.status == 'active';
-    final ended = session.status == 'ended';
+    final (icon, title) = switch (session.status) {
+      'active' => (
+          Icons.volume_up,
+          rtl ? CircleSessionUiLabels.activeAr : CircleSessionUiLabels.activeEn
+        ),
+      'ended' => (Icons.check_circle_outline, rtl ? 'مكتملة' : 'Completed'),
+      'scheduled' => (
+          Icons.schedule,
+          rtl
+              ? CircleSessionUiLabels.scheduledAr
+              : CircleSessionUiLabels.scheduledEn
+        ),
+      _ => (Icons.help_outline, unknownValueLabel(rtl)),
+    };
     return Card(
       child: ListTile(
         key: Key('circleSession-${session.id}'),
         enabled: enabled,
-        leading: Icon(active
-            ? Icons.volume_up
-            : ended
-                ? Icons.check_circle_outline
-                : Icons.schedule),
-        title: Text(
-          active
-              ? (rtl
-                  ? CircleSessionUiLabels.activeAr
-                  : CircleSessionUiLabels.activeEn)
-              : ended
-                  ? (rtl ? 'مكتملة' : 'Completed')
-                  : (rtl
-                      ? CircleSessionUiLabels.scheduledAr
-                      : CircleSessionUiLabels.scheduledEn),
-        ),
+        leading: Icon(icon),
+        title: Text(title),
         subtitle: Text(startedAt == null
             ? participants
             : '${watchMyProgressLabels(context, ref).dateTime(startedAt)}\n'

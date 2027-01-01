@@ -84,13 +84,6 @@ void main() {
       expect(sent.deliveryStatus, ChatDeliveryStatus.sent);
     });
 
-    test('rejects values outside the contract enums', () {
-      expect(() => ChatMessage.fromJson(_messageJson(messageType: 'sticker')),
-          throwsFormatException);
-      expect(() => ChatMessage.fromJson(_messageJson(deliveryStatus: 'queued')),
-          throwsFormatException);
-    });
-
     test('parses the media projection fields for a voice message', () {
       final message = ChatMessage.fromJson(_messageJson(
         messageType: 'voice',

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
@@ -448,9 +449,12 @@ class CircleDetailScreen extends ConsumerWidget {
                     key: const Key('openJoinRequests'),
                     leading: const Icon(Icons.how_to_reg),
                     title: Text(rtl ? 'طلبات الانضمام' : 'Join requests'),
-                    subtitle: Text(circle.joinPolicy == joinPolicyApproval
-                        ? joinApprovalTitle(rtl)
-                        : (rtl ? 'الانضمام مفتوح' : 'Anyone may join')),
+                    subtitle: Text(switch (circle.joinPolicy) {
+                      joinPolicyApproval => joinApprovalTitle(rtl),
+                      joinPolicyOpen =>
+                        rtl ? 'الانضمام مفتوح' : 'Anyone may join',
+                      _ => unknownValueLabel(rtl),
+                    }),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(

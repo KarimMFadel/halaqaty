@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/person_initial.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_hub_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/moderation_tiles.dart';
@@ -170,7 +171,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       Theme.of(context).textTheme.titleMedium,
                                 ),
                                 subtitle: Text(
-                                  '${profile.displayName} · ${_languages[profile.preferredLanguage]}',
+                                  '${profile.displayName} · ${_languages[profile.preferredLanguage] ?? unknownValueLabel(isRtl)}',
                                 ),
                               ),
                             ),
@@ -323,11 +324,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             key: const Key('profileLanguageDropdown'),
                             label:
                                 isRtl ? 'اللغة المفضلة' : 'Preferred Language',
-                            value: _languages[_selectedLanguage]!,
+                            value: _languages[_selectedLanguage] ??
+                                unknownValueLabel(isRtl),
                             itemCount: _languages.length,
-                            selectedIndex: _languages.keys
-                                .toList()
-                                .indexOf(_selectedLanguage),
+                            selectedIndex:
+                                _languages.containsKey(_selectedLanguage)
+                                    ? _languages.keys
+                                        .toList()
+                                        .indexOf(_selectedLanguage)
+                                    : null,
                             choiceAt: (index) => (
                               title: _languages.values.elementAt(index),
                               detail: null

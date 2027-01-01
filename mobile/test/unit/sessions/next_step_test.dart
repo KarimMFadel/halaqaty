@@ -72,6 +72,14 @@ void main() {
     expect(step.main, NextStepAction.next);
   });
 
+  test('a turn of an unknown status keeps the round from being ended', () {
+    final step = teacherNextStep(
+        _queue([_entry('a', 1, 'completed'), _entry('b', 2, 'added_later')],
+            nextPreparedNumber: 2),
+        currentUserId: teacher);
+    expect(step.main, isNull);
+  });
+
   test('every turn ended and another round prepared: Start round n', () {
     final step = teacherNextStep(
         _queue([_entry('a', 1, 'completed'), _entry('b', 2, 'skipped')],

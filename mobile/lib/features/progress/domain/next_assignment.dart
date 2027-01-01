@@ -5,12 +5,19 @@ import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 enum AssignmentPart {
   newMemorization('new_memorization'),
   nearRevision('revision'),
-  farRevision('old_revision');
+  farRevision('old_revision'),
+
+  /// A part that this version does not know. It is shown and never sent.
+  unknown('');
 
   const AssignmentPart(this.wire);
 
   /// The round type this part is recited in.
   final String wire;
+
+  /// The parts this version can set.
+  static final settable =
+      values.where((part) => part != unknown).toList(growable: false);
 
   /// The part recited in a round of [roundType]; none in a test round.
   static AssignmentPart? ofRound(String? roundType) =>
@@ -38,11 +45,15 @@ MyAssignment myAssignmentFromJson(Map<String, dynamic> json) => (
     );
 
 OpenParts openPartsFromJson(Object? rows) {
-  final named = Map.fromEntries(parseProgressList(
-      rows, (json) => MapEntry(json['part'] as String, _openPart(json))));
+  final stored = Map.fromEntries(parseProgressList(
+      rows,
+      (json) => MapEntry(
+          AssignmentPart.ofRound(json['part'] as String) ??
+              AssignmentPart.unknown,
+          _openPart(json))));
   return {
     for (final part in AssignmentPart.values)
-      if (named[part.wire] case final open?) part: open,
+      if (stored[part] case final open?) part: open,
   };
 }
 

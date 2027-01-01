@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -306,5 +307,6 @@ class _CircleInvitationManagementScreenState
         CircleRole.teacher => rtl ? 'دعوة معلم' : 'Teacher invitation',
         CircleRole.student => rtl ? 'دعوة طالب' : 'Student invitation',
         CircleRole.supervisor => rtl ? 'مشرف' : 'Supervisor',
+        CircleRole.unknown => unknownValueLabel(rtl),
       };
 }

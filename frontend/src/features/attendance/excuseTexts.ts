@@ -10,11 +10,14 @@ const recorded = (status: NonNullable<ExcuseRequest['attendance_status']>): Text
   return [`الحضور المسجل: ${arabic}`, `Recorded attendance: ${english}`]
 }
 
+const unknownStatus: Text = ['حالة العذر: غير معروف', 'Excuse status: Unknown']
+
 /** What the request means for the student's attendance, said to the student. */
 export function studentEffect(request: ExcuseRequest): Text {
   if (!request.is_applicable) return ['أُلغيت الجلسة أو تغيّر موعدها، فلم يعد الطلب مطلوبًا.', 'The session was cancelled or moved, so this request no longer applies.']
   if (request.status === 'pending') return ['لا يتغير حضورك قبل القرار.', 'Your attendance does not change before a decision.']
   if (request.status === 'rejected') return ['يمكنك إرسال توضيح جديد، وسيعود الطلب إلى المراجعة.', 'You can send a new explanation, and the request returns to review.']
+  if (request.status !== 'approved') return unknownStatus
   switch (request.attendance_status) {
     case null: return ['إذا غبت عن الجلسة، سيُسجَّل غيابك بعذر.', 'If you miss the session, it will be recorded as excused.']
     case 'excused': return ['سُجّل غيابك بعذر.', 'Your absence is recorded as excused.']
@@ -26,7 +29,8 @@ export function studentEffect(request: ExcuseRequest): Text {
 
 /** What the decision in effect does to the attendance, said to staff. */
 export function staffEffect({ status, attendance_status: attendance }: ExcuseRequest): Text {
-  if (status !== 'approved') return attendance === null ? ['لن يغيّر العذر تسجيل الحضور.', 'The excuse will not change the attendance.'] : recorded(attendance)
+  if (status !== 'approved' && status !== 'rejected') return unknownStatus
+  if (status === 'rejected') return attendance === null ? ['لن يغيّر العذر تسجيل الحضور.', 'The excuse will not change the attendance.'] : recorded(attendance)
   switch (attendance) {
     case null: return ['إذا غاب الطالب، سيُسجَّل غيابه بعذر.', 'If the student is absent, it will be recorded as excused.']
     case 'excused': return ['سُجّل الغياب بعذر.', 'The absence is recorded as excused.']

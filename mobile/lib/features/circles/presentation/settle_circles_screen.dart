@@ -219,7 +219,7 @@ class _Choices extends ConsumerWidget {
     final myId = ref.watch(authControllerProvider.select((a) => a.user?.id));
     final members = ref.watch(circleMembersProvider(circle.id));
     final people = members.valueOrNull
-        ?.where((m) => m.userId != myId && m.role != CircleRole.student)
+        ?.where((m) => m.userId != myId && m.role.isStaff)
         .toList();
     final hasNobody = people != null && people.isEmpty;
     final pastRequest = _pastRequest(circle.transfer?.state, isRtl);

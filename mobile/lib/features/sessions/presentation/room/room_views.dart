@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
@@ -754,6 +755,7 @@ class _PersonRow extends ConsumerWidget {
       CircleRole.supervisor =>
         rtl ? SessionUiLabels.roleSupervisor : 'Supervisor',
       CircleRole.student => rtl ? SessionUiLabels.roleStudent : 'Student',
+      CircleRole.unknown => unknownValueLabel(rtl),
     };
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;

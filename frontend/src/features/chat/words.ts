@@ -6,6 +6,7 @@ export const imageText: Text = ['صورة', 'Image']
 export const fileText: Text = ['ملف', 'File']
 export const voiceText: Text = ['رسالة صوتية', 'Voice message']
 export const deletedText: Text = ['الرسالة محذوفة', 'Message deleted']
+export const unknownMessageText: Text = ['رسالة لا تعرضها هذه النسخة. أعد تحميل الصفحة.', 'This version cannot show this message. Reload the page.']
 export const retryText: Text = ['إعادة المحاولة', 'Retry']
 
 /** The sender's name. Chat says "Member" for anyone the server gives no name for, as the app does. */
@@ -16,7 +17,8 @@ export function previewOf({ message_type: type, content, file_name: fileName }: 
   if (type === 'image') return imageText
   if (type === 'voice') return voiceText
   if (type === 'file') return fileName ? [fileName, fileName] : fileText
-  return [content ?? '', content ?? '']
+  if (type === 'text') return [content ?? '', content ?? '']
+  return unknownMessageText
 }
 
 /** `2:05` */

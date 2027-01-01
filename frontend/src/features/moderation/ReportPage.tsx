@@ -40,7 +40,7 @@ function Report({ reportId }: { reportId: string }) {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Facts report={report} />
-          {report.target === 'message' && <ReportedMessage report={report} />}
+          {(report.target === 'message' || report.message) && <ReportedMessage report={report} />}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <PersonRecord report={report} onOutdated={setRefusal} />

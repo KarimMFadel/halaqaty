@@ -3141,7 +3141,7 @@ export interface components {
             recited: number;
             students: number;
         };
-        /** @description Students who completed the recitation of a Surah in the last 7 days */
+        /** @description Students who in the last 7 days completed a Surah in which no Ayah has a weak last grade */
         HomeGoodNews: {
             student_count: number;
             students: components["schemas"]["HomeCompletion"][];

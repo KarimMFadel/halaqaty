@@ -64,9 +64,12 @@ WHERE q.since < $3 AND $4 <= (
 ORDER BY q.since, q.student_id, q.circle_id`
 
 // listCompleteSurahsQuery returns which of the students' Surahs, given as the
-// arrays $3 to $5, are fully recited in the circle, and whether they already
-// were at $6. It splits a range across Surahs like recitation_parts, but only
-// into the Surahs asked for. It looks up each of them by index, with a scope of
+// arrays $3 to $5, are fully recited in the circle, and whether that is good
+// news: no Ayah's last grade is weak, which was not yet so at $6. A turn without
+// a grade does not make up for a weak one. The grades of a Surah travel as arrays:
+// joining parts to itself takes minutes. Without a turn since $6, nothing is new,
+// and they are left out. It splits a range across Surahs like recitation_parts,
+// but only into the Surahs asked for. It looks up each of them by index, with a scope of
 // its own that OFFSET 0 keeps apart: joined as one set, PostgreSQL reads and
 // sorts through the whole history of every circle. The caller asks only about
 // students of its StaffScope, because that scope of its own checks none.
@@ -77,7 +80,7 @@ wanted AS (
     JOIN quran_surahs q ON q.id = w.surah_id
 ),
 parts AS (
-    SELECT w.student_id, w.circle_id, w.surah_id, w.ayah_count, r.from_ayah, r.to_ayah, r.completed_at
+    SELECT w.student_id, w.circle_id, w.surah_id, w.ayah_count, int4range(r.from_ayah, r.to_ayah, '[]') AS ayahs, r.grade, r.completed_at
     FROM wanted w
     CROSS JOIN LATERAL (
         WITH scope AS (SELECT w.student_id, w.circle_id, w.circle_id AS attendance_circle_id, NULL::timestamptz AS access_until)
@@ -87,24 +90,43 @@ parts AS (
     ) r
     UNION ALL
     SELECT w.student_id, w.circle_id, w.surah_id, w.ayah_count,
-           CASE WHEN w.surah_id = r.surah_id THEN r.from_ayah ELSE 1 END,
-           CASE WHEN w.surah_id = r.to_surah_id THEN r.to_ayah ELSE w.ayah_count END,
-           r.completed_at
+           int4range(CASE WHEN w.surah_id = r.surah_id THEN r.from_ayah ELSE 1 END,
+                     CASE WHEN w.surah_id = r.to_surah_id THEN r.to_ayah ELSE w.ayah_count END, '[]'),
+           r.grade, r.completed_at
     FROM wanted w
     JOIN scoped_recitations r ON r.student_id = w.student_id AND r.circle_id = w.circle_id
     WHERE r.to_surah_id IS NOT NULL AND w.surah_id BETWEEN r.surah_id AND r.to_surah_id
 ),
 complete AS (
     SELECT student_id, circle_id, surah_id, MAX(completed_at) AS last_recited_at,
-           COALESCE(range_agg(int4range(from_ayah, to_ayah, '[]')) FILTER (WHERE completed_at <= $6)
-               @> int4range(1, ayah_count, '[]'), FALSE) AS was_complete
+           COALESCE(range_agg(ayahs) FILTER (WHERE completed_at <= $6)
+               @> int4range(1, ayah_count, '[]'), FALSE) AS was_complete,
+           array_agg(ayahs) FILTER (WHERE grade IS NOT NULL) AS graded_ayahs,
+           array_agg(grade) FILTER (WHERE grade IS NOT NULL) AS grades,
+           array_agg(completed_at) FILTER (WHERE grade IS NOT NULL) AS graded_at
     FROM parts
     GROUP BY student_id, circle_id, surah_id, ayah_count
-    HAVING range_agg(int4range(from_ayah, to_ayah, '[]')) @> int4range(1, ayah_count, '[]')
+    HAVING range_agg(ayahs) @> int4range(1, ayah_count, '[]')
 )
-SELECT student_id::text, circle_id::text, surah_id, last_recited_at, was_complete
-FROM complete
-ORDER BY last_recited_at DESC, student_id, circle_id, surah_id`
+SELECT c.student_id::text, c.circle_id::text, c.surah_id, c.last_recited_at,
+       NOT weak.is_left AND (NOT c.was_complete OR weak.was_left)
+FROM complete c
+CROSS JOIN LATERAL (
+    WITH graded AS MATERIALIZED (
+        SELECT * FROM unnest(c.graded_ayahs, c.grades, c.graded_at) AS g(ayahs, grade, completed_at)
+        WHERE c.last_recited_at > $6
+    )
+    SELECT COALESCE(bool_or(NOT COALESCE(later.made_up @> w.ayahs, FALSE)), FALSE) AS is_left,
+           COALESCE(bool_or(w.completed_at <= $6 AND NOT COALESCE(later.was_made_up @> w.ayahs, FALSE)), FALSE) AS was_left
+    FROM graded w
+    CROSS JOIN LATERAL (
+        SELECT range_agg(r.ayahs) AS made_up, range_agg(r.ayahs) FILTER (WHERE r.completed_at <= $6) AS was_made_up
+        FROM graded r
+        WHERE r.completed_at > w.completed_at AND r.grade NOT IN ('needs_review', 'repeat')
+    ) later
+    WHERE w.grade IN ('needs_review', 'repeat')
+) weak
+ORDER BY c.last_recited_at DESC, c.student_id, c.circle_id, c.surah_id`
 
 // listStaffDecisionsQuery is newest first.
 const listStaffDecisionsQuery = staffScopedCTEs + `

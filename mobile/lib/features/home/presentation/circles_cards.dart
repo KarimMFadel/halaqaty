@@ -375,7 +375,7 @@ class _NeedsYouCard extends StatelessWidget {
   }
 }
 
-/// Students who completed the recitation of a Surah this week.
+/// Students who finished a Surah this week, with no weak grade left in it.
 class _GoodNewsCard extends StatelessWidget {
   const _GoodNewsCard({
     required this.news,

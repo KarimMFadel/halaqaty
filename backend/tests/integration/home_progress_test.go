@@ -242,18 +242,84 @@ func TestHomeProgress_CompletedSurahs(t *testing.T) {
 
 	home := h.staffHome(h.teacher, "")
 	type surah struct {
-		id    int
-		isNew bool
+		id         int
+		isGoodNews bool
 	}
 	got := []surah{}
 	for _, c := range home.Complete {
 		if c.CircleID != h.circle || c.ID != h.student || c.DisplayName != "Student" || !c.WaitsForDecision {
 			t.Errorf("completed = %+v, want the student in the circle, waiting for a decision", c)
 		}
-		got = append(got, surah{c.SurahID, c.IsNew})
+		got = append(got, surah{c.SurahID, c.IsGoodNews})
 	}
 	if want := []surah{{110, true}, {112, false}, {67, true}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("completed = %v, want %v: never from two circles together", got, want)
+	}
+}
+
+func TestHomeProgress_GoodNewsWaitsForAGradeThatIsNotWeak(t *testing.T) {
+	type turn struct {
+		days, from, to int
+		grade          string
+	}
+	for name, test := range map[string]struct {
+		turns []turn
+		want  bool
+	}{
+		"not graded":                                        {[]turn{{2, 1, 52, ""}}, true},
+		"acceptable":                                        {[]turn{{2, 1, 52, "acceptable"}}, true},
+		"the last part is to be repeated":                   {[]turn{{40, 1, 33, "good"}, {2, 34, 52, "repeat"}}, false},
+		"an older part needs review":                        {[]turn{{40, 1, 33, "needs_review"}, {2, 34, 52, "good"}}, false},
+		"a good grade after the weak one":                   {[]turn{{3, 1, 52, "repeat"}, {2, 1, 52, "good"}}, true},
+		"the weak part made up weeks later":                 {[]turn{{40, 1, 33, "good"}, {20, 34, 52, "repeat"}, {2, 30, 52, "good"}}, true},
+		"only some of the weak part made up":                {[]turn{{3, 1, 52, "repeat"}, {2, 1, 40, "good"}}, false},
+		"the weak part made up in two turns":                {[]turn{{4, 1, 52, "repeat"}, {3, 1, 26, "good"}, {2, 27, 52, "good"}}, true},
+		"recited again without a grade":                     {[]turn{{3, 1, 52, "repeat"}, {2, 1, 52, ""}}, false},
+		"a weak grade after the good one":                   {[]turn{{3, 1, 52, "good"}, {2, 1, 10, "repeat"}}, false},
+		"complete before, weak and made up again this week": {[]turn{{40, 1, 52, "good"}, {3, 1, 52, "repeat"}, {2, 1, 52, "good"}}, false},
+		"weak and made up before this week":                 {[]turn{{40, 1, 52, "good"}, {20, 1, 52, "repeat"}, {10, 1, 52, "good"}, {2, 1, 52, ""}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHomeProgress(t)
+			for _, r := range test.turns {
+				h.recite(h.circle, h.student, r.days, testsupport.Recitation{Surah: 68, From: r.from, To: r.to, Grade: r.grade})
+			}
+			complete := h.staffHome(h.teacher, "").Complete
+			if len(complete) != 1 || !complete[0].WaitsForDecision {
+				t.Fatalf("completed = %+v, want the Surah waiting for a decision whatever its grade", complete)
+			}
+			if got := complete[0].IsGoodNews; got != test.want {
+				t.Errorf("good news = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
+func TestHomeProgress_WeakGradeAcrossSurahsHoldsBackEachOfThem(t *testing.T) {
+	h := newHomeProgress(t)
+	h.recite(h.circle, h.student, 3, testsupport.Recitation{Surah: 112, From: 1, ToSurah: 114, To: 6, Grade: "repeat"})
+	h.recite(h.circle, h.student, 2, testsupport.Recitation{Surah: 113, From: 1, To: 5, Grade: "good"})
+	got := map[int]bool{}
+	for _, c := range h.staffHome(h.teacher, "").Complete {
+		got[c.SurahID] = c.IsGoodNews
+	}
+	if want := map[int]bool{112: false, 113: true, 114: false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("good news by Surah = %v, want %v: only the one made up", got, want)
+	}
+}
+
+func TestHomeProgress_GradeInAnotherCircleDoesNotMakeUpForAWeakOne(t *testing.T) {
+	h := newHomeProgress(t)
+	other := h.Circle("Other", h.teacher)
+	h.Join(other, h.student, "student")
+	h.recite(h.circle, h.student, 3, testsupport.Recitation{Surah: 112, From: 1, To: 4, Grade: "repeat"})
+	h.recite(other, h.student, 2, testsupport.Recitation{Surah: 112, From: 1, To: 4, Grade: "good"})
+	got := map[string]bool{}
+	for _, c := range h.staffHome(h.teacher, "").Complete {
+		got[c.CircleID] = c.IsGoodNews
+	}
+	if want := map[string]bool{h.circle: false, other: true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("good news by circle = %v, want %v", got, want)
 	}
 }
 

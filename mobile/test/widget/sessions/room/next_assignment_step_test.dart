@@ -558,6 +558,29 @@ void main() {
       ]);
     });
 
+    testWidgets('a part without an assignment goes on after this turn',
+        (tester) async {
+      final room = await openStep(tester, before: [], after: []);
+      room.server.sessions = [
+        sessionJson('now', recitations: [
+          recitationJson('turn', type: 'new_memorization', to: 10),
+        ]),
+      ];
+      expect(_isEnabled(tester, _save), isFalse,
+          reason: 'nothing is filled in by itself');
+      await _tap(tester, _notNow);
+      room.queueApi
+        ..nextRound()
+        ..selected = 'ahmad'
+        ..statuses['ahmad'] = 'reciting';
+      await room.changeTurn(tester);
+      await _grade(tester);
+      await _tap(
+          tester, find.byKey(const Key('assignmentOpen-newMemorization')));
+      expect(visibleText('النطاق: الملك 11–30'), findsOneWidget,
+          reason: 'the sessions are read again after every turn');
+    });
+
     testWidgets('a range being chosen survives another turn starting',
         (tester) async {
       final room = await openStep(tester, before: [_mulk], after: [_mulkRest]);

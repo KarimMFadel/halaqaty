@@ -76,13 +76,13 @@ describe('next assignment', () => {
     expect(dueRange([stored], 'test', '2026-12-20T11:00:00Z')).toBeNull()
   })
   it('sends only what was changed, and not while a range is open', () => {
-    const opened = togglePart(emptyDraft, 'revision', stored.range)
+    const opened = togglePart(emptyDraft, 'revision')
     expect(canSave(emptyDraft)).toBe(false)
-    expect(togglePart(opened, 'new_memorization', null)).toBe(opened)
+    expect(togglePart(opened, 'new_memorization')).toBe(opened)
     const changed = setPart(opened, 'revision', makeRange(3, 1, 3, 5))
     expect(changed).toEqual({ changes: { revision: makeRange(3, 1, 3, 5) }, opened: null })
     expect(canSave(changed)).toBe(true)
-    expect(canSave(togglePart(changed, 'old_revision', null))).toBe(false)
+    expect(canSave(togglePart(changed, 'old_revision'))).toBe(false)
   })
   it('clears a stored part, and forgets one that was never stored', () => {
     const changed = setPart(emptyDraft, 'revision', stored.range)

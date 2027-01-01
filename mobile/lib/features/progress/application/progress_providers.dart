@@ -262,6 +262,16 @@ Future<ProgressPage<T>> _single<T>(Future<T> content) async =>
 
 typedef SessionsRequest = ({ProgressScope scope, bool practicedOnly});
 
+/// What [student] did in the latest sessions of their circle, for its staff.
+SessionsRequest sessionsOf(StudentInCircle student) => (
+      scope: (
+        studentId: student.studentId,
+        circleId: student.circleId,
+        allCircles: false,
+      ),
+      practicedOnly: false,
+    );
+
 final sessionsProvider = StateNotifierProvider.autoDispose.family<
     ProgressLoadController<List<SessionHistoryItem>>,
     ProgressLoadState<List<SessionHistoryItem>>,

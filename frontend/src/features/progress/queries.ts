@@ -179,6 +179,22 @@ export const sessionTurnsQuery = (circleId: string, sessionId: string) =>
       (await unwrap(api.GET('/circles/{circleId}/sessions/{sessionId}/recitations', { params: { path: { circleId, sessionId } } }))).data,
   })
 
+/** A weekly plan that gives each kind its own day still finds them all. */
+const roundHistory = 5
+
+/** The completed turns of the circle's latest ended sessions, newest session first. The range picker of a new round starts from them. */
+export const recentTurnsQuery = (circleId: string) =>
+  queryOptions({
+    queryKey: ['progress', 'circle', circleId, 'recent-turns'],
+    queryFn: async ({ client }) => {
+      const ended = await client.fetchQuery(endedSessionsQuery(circleId))
+      // The server lists them by when they were planned.
+      const startOf = ({ actual_start }: (typeof ended)[number]) => Date.parse(actual_start ?? '') || 0
+      const latest = [...ended].sort((a, b) => startOf(b) - startOf(a)).slice(0, roundHistory)
+      return Promise.all(latest.map(({ id }) => client.fetchQuery(sessionTurnsQuery(circleId, id))))
+    },
+  })
+
 export const sessionAttendanceQuery = (sessionId: string) =>
   queryOptions({
     queryKey: ['session', sessionId, 'attendance-records'],

@@ -8,7 +8,10 @@ import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
+import 'package:halaqaty_mobile/features/progress/application/session_summary_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_place.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -310,6 +313,8 @@ class SessionRoomScreen extends ConsumerWidget {
         sessionId: sessionId,
         rtl: rtl,
         title: rtl ? SessionUiLabels.prepareRound : 'Prepare round',
+        circleId: circleId,
+        queue: queueState.queue,
         onConfirm: controller.prepareQueueRound,
       ),
       onReorder: (target) => _showQueueReorderDialog(
@@ -952,6 +957,8 @@ Future<void> _showRoundDetailsDialog(
   required String sessionId,
   required bool rtl,
   required String title,
+  required String? circleId,
+  required QueueState? queue,
   required _RoundDetailsAction onConfirm,
 }) =>
     showDialog<void>(
@@ -961,39 +968,68 @@ Future<void> _showRoundDetailsDialog(
         sessionId: sessionId,
         rtl: rtl,
         title: title,
+        circleId: circleId,
+        queue: queue,
         onConfirm: onConfirm,
       ),
     );
 
 /// Collects the StartRoundRequest fields. Defaults stay contract-valid.
-class _RoundDetailsDialog extends StatefulWidget {
+class _RoundDetailsDialog extends ConsumerStatefulWidget {
   const _RoundDetailsDialog({
     required this.sessionId,
     required this.rtl,
     required this.title,
+    required this.circleId,
+    required this.queue,
     required this.onConfirm,
   });
 
   final String sessionId;
   final bool rtl;
   final String title;
+  final String? circleId;
+
+  /// The round shown in the room, with the one that waits behind it.
+  final QueueState? queue;
   final _RoundDetailsAction onConfirm;
 
   @override
-  State<_RoundDetailsDialog> createState() => _RoundDetailsDialogState();
+  ConsumerState<_RoundDetailsDialog> createState() =>
+      _RoundDetailsDialogState();
 }
 
-class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
-  static const RecitationRange _initialRange =
-      (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7);
-  RecitationRange? _range = _initialRange;
+class _RoundDetailsDialogState extends ConsumerState<_RoundDetailsDialog> {
+  /// Null until the teacher changes the range the form opened at.
+  RecitationRange? _chosen;
   String _roundType = 'revision';
   bool _gradingRequired = false;
+
+  /// A round has many students who each stopped somewhere else, so its picker
+  /// goes on from the circle's last round of the same kind: the latest in this
+  /// room, otherwise the one in the latest sessions.
+  RecitationRange _opening() {
+    final shown = widget.queue;
+    final waiting = shown?.nextPrepared;
+    final last = switch (_roundType) {
+      final type when type == waiting?.roundType => waiting!.range,
+      final type when type == shown?.roundType => shown!.range,
+      final type => switch (widget.circleId) {
+          null => null,
+          final circleId => lastRoundRange(
+              ref.watch(recentTurnsProvider(circleId)).valueOrNull ?? const [],
+              type),
+        },
+    };
+    if (last == null) return firstRange;
+    final divisions = ref.watch(quranDivisionsProvider).pages.lastOrNull;
+    return rangeAfter(last, divisions) ?? firstRange;
+  }
 
   @override
   Widget build(BuildContext context) {
     final rtl = widget.rtl;
-    final range = _range;
+    final range = _chosen ?? _opening();
     return RoomDialog(
       sessionId: widget.sessionId,
       title: widget.title,
@@ -1019,9 +1055,9 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
               ),
               const SizedBox(height: 12),
               RecitationRangeFields(
-                initialRange: _initialRange,
+                initialRange: range,
                 isAssigning: true,
-                onChanged: (range) => setState(() => _range = range),
+                onChanged: (range) => setState(() => _chosen = range),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1042,16 +1078,14 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
         _DialogAction(
           label: rtl ? SessionUiLabels.confirm : 'Confirm',
           filled: true,
-          onPressed: range != null
-              ? () {
-                  Navigator.of(context).pop();
-                  widget.onConfirm(
-                    roundType: _roundType,
-                    range: range,
-                    gradingRequired: _gradingRequired,
-                  );
-                }
-              : null,
+          onPressed: () {
+            Navigator.of(context).pop();
+            widget.onConfirm(
+              roundType: _roundType,
+              range: range,
+              gradingRequired: _gradingRequired,
+            );
+          },
         ),
       ],
     );

@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useState } from 'react'
-import { makeRange } from '@/features/progress/quran'
+import { firstRange, lastRoundRange, rangeAfter } from '@/features/progress/nextPlace'
+import { quranDivisionsQuery, recentTurnsQuery } from '@/features/progress/queries'
+import type { AyahRange } from '@/features/progress/quran'
 import { RangeFields } from '@/features/progress/RangeFields'
 import { unknownText, useLocale, type Text } from '@/i18n/locale'
 import { personName } from '@/lib/personName'
@@ -24,10 +27,32 @@ function DialogActions({ onClose, confirm, isDisabled, onConfirm }: DialogProps 
   )
 }
 
-export function PrepareRoundDialog({ onClose }: DialogProps) {
+/**
+ * A round has many students who each stopped somewhere else, so its picker goes
+ * on from the circle's last round of the same kind: the latest in this room,
+ * otherwise the one in the latest sessions.
+ */
+function useRoundPlace(roundType: RoundType, queue: QueueState | null, circleId: string | null) {
+  const shown = [queue?.next_prepared_round, queue].find((round) => round?.round_type === roundType)
+  const turns = useQuery({ ...recentTurnsQuery(circleId ?? ''), enabled: !shown && circleId !== null }).data
+  const last = shown ?? lastRoundRange(turns ?? [], roundType)
+  const divisions = useQuery({ ...quranDivisionsQuery, enabled: last !== null }).data
+  return (last && rangeAfter(last, divisions)) ?? firstRange
+}
+
+interface PrepareRoundProps extends DialogProps {
+  /** The round shown in the room, with the one that waits behind it. */
+  queue: QueueState | null
+  circleId: string | null
+}
+
+export function PrepareRoundDialog({ queue, circleId, onClose }: PrepareRoundProps) {
   const { t, pick } = useLocale()
   const [roundType, setRoundType] = useState<RoundType>('revision')
-  const [range, setRange] = useState(() => makeRange(1, 1, 1, 7))
+  // Null until the teacher changes the range the form opened at.
+  const [chosen, setChosen] = useState<AyahRange | null>(null)
+  const place = useRoundPlace(roundType, queue, circleId)
+  const range = chosen ?? place
   const [isGraded, setGraded] = useState(false)
   const prepare = () => void liveSession.queue?.prepareRound({ ...range, round_type: roundType, grading_required: isGraded })
   return (
@@ -35,7 +60,7 @@ export function PrepareRoundDialog({ onClose }: DialogProps) {
       <SelectField label={t('نوع الجولة', 'Round type')} value={roundType} onChange={(event) => setRoundType(event.target.value as RoundType)}>
         {roundTypes.map((type) => <option key={type} value={type}>{pick(roundTypeText[type])}</option>)}
       </SelectField>
-      <RangeFields range={range} onChange={setRange} />
+      <RangeFields range={range} onChange={setChosen} />
       <Checkbox label={t('التقييم مطلوب', 'Grading required')} checked={isGraded} onChange={(event) => setGraded(event.target.checked)} />
     </Dialog>
   )

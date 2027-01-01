@@ -43,13 +43,13 @@ void main() {
   });
 
   test('the same range chosen again is sent, an opened part is not', () async {
-    controller.toggle(AssignmentPart.nearRevision, _nuh);
-    controller.toggle(AssignmentPart.nearRevision, _nuh);
+    controller.toggle(AssignmentPart.nearRevision);
+    controller.toggle(AssignmentPart.nearRevision);
     await controller.save();
     expect(sent, isEmpty);
 
-    controller.toggle(AssignmentPart.newMemorization, _mulk);
-    controller.confirmRange();
+    controller.toggle(AssignmentPart.newMemorization);
+    controller.set(AssignmentPart.newMemorization, _mulk);
     await controller.save();
     expect(sent, [
       {AssignmentPart.newMemorization: _mulk},
@@ -58,12 +58,12 @@ void main() {
 
   test('saving waits until the opened range is confirmed or closed', () async {
     controller.set(AssignmentPart.newMemorization, _mulk);
-    controller.toggle(AssignmentPart.nearRevision, null);
+    controller.toggle(AssignmentPart.nearRevision);
     controller.chooseRange(_nuh);
     await controller.save();
     expect(sent, isEmpty);
 
-    controller.confirmRange();
+    controller.set(AssignmentPart.nearRevision, _nuh);
     await controller.save();
     expect(sent.single, {
       AssignmentPart.newMemorization: _mulk,
@@ -72,15 +72,16 @@ void main() {
   });
 
   test('another part cannot open over a range that is being chosen', () {
-    controller.toggle(AssignmentPart.newMemorization, null);
+    controller.toggle(AssignmentPart.newMemorization);
     controller.chooseRange(_mulk);
-    controller.toggle(AssignmentPart.nearRevision, _nuh);
+    controller.toggle(AssignmentPart.nearRevision);
     expect(controller.state.opened, AssignmentPart.newMemorization);
     expect(controller.state.openedRange, _mulk);
 
-    controller.toggle(AssignmentPart.newMemorization, null);
-    controller.toggle(AssignmentPart.nearRevision, _nuh);
+    controller.toggle(AssignmentPart.newMemorization);
+    controller.toggle(AssignmentPart.nearRevision);
     expect(controller.state.opened, AssignmentPart.nearRevision);
+    expect(controller.state.openedRange, isNull);
   });
 
   test('clearing a part that was never stored sends nothing', () async {
@@ -91,7 +92,8 @@ void main() {
   });
 
   test('changing one part leaves another one open', () {
-    controller.toggle(AssignmentPart.nearRevision, _nuh);
+    controller.toggle(AssignmentPart.nearRevision);
+    controller.chooseRange(_nuh);
     controller.set(AssignmentPart.newMemorization, _mulk);
     expect(controller.state.opened, AssignmentPart.nearRevision);
     expect(controller.state.openedRange, _nuh);

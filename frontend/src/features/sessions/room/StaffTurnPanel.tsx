@@ -90,7 +90,7 @@ export function StaffTurnPanel({ view, due }: { view: LiveView; due: DueAssignme
           {step.beside === 'skip' && <Button variant="outlined" disabled={!canAct} onClick={skip}>{t('تخطي', 'Skip')}</Button>}
         </RoomDock>
       )}
-      {asked && <AskedDialog asked={asked} queue={queue} onClose={() => setAsked(null)} />}
+      {asked && <AskedDialog asked={asked} queue={queue} circleId={view.circleId} onClose={() => setAsked(null)} />}
     </>
   )
 }
@@ -183,8 +183,8 @@ function OptOutQuestion({ entry, isEnabled }: { entry: QueueEntry; isEnabled: bo
   )
 }
 
-function AskedDialog({ asked, queue, onClose }: { asked: Asked; queue: QueueState | null; onClose: () => void }) {
-  if (asked.kind === 'prepare') return <PrepareRoundDialog onClose={onClose} />
+function AskedDialog({ asked, queue, circleId, onClose }: { asked: Asked; queue: QueueState | null; circleId: string | null; onClose: () => void }) {
+  if (asked.kind === 'prepare') return <PrepareRoundDialog queue={queue} circleId={circleId} onClose={onClose} />
   if (asked.kind === 'reorder') return <ReorderDialog target={asked.target} onClose={onClose} />
   if (asked.kind === 'correct') return <CorrectGradeDialog entry={asked.entry} onClose={onClose} />
   if (asked.kind === 'skip') return <SkipDialog entry={asked.entry} onClose={onClose} />

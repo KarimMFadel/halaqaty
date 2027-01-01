@@ -50,7 +50,8 @@ class AccountClosedScreen extends ConsumerWidget {
               ),
             FilledButton(
               key: const Key('accountClosedDone'),
-              onPressed: auth.isAuthenticated
+              // The session is still being closed on this device.
+              onPressed: auth.sessionId != null
                   ? null
                   : () {
                       ref.read(closedAccountProvider.notifier).state = null;

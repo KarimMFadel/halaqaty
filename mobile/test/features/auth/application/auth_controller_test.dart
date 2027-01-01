@@ -1852,6 +1852,37 @@ void main() {
       });
     }
 
+    test('an end after a failed chosen sign-out still signs out', () async {
+      final h = await signedIn();
+      h.storage.failCleanupWrite = true;
+      await h.controller.signOut();
+      expect(h.controller.state.status, AuthStatus.authenticated);
+
+      h.storage.failCleanupWrite = false;
+      // The plugin forgets the person whenever Firebase does.
+      h.auth.endSignIn();
+      await wait();
+      expectEnded(h);
+    });
+
+    testWidgets('a push service that never answers does not hold the person',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await tester.pump();
+      await h.signIn();
+      h.messaging.deleteTokenBarrier = Completer<void>();
+      h.auth.endSignIn();
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.controller.state.status, AuthStatus.unknown);
+
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expectEnded(h);
+      // The next sign-in deletes the old push token first.
+      expect(h.storage.values, contains('halaqaty_fcm_cleanup_pending'));
+    });
+
     test('the reason can be forgotten after an account closure', () async {
       final h = await signedIn();
       h.auth.endSignIn();

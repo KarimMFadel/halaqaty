@@ -22,6 +22,10 @@ const authLogoutCleanupError = 'Could not sign out safely. Please try again.';
 const authFcmCleanupError =
     'Unable to safely clear the previous device notification token. Please try again.';
 
+/// How long signing out waits for each answer of Firebase. Securing the device
+/// goes on without it, and the next sign-in finishes what is left.
+const _firebaseWait = Duration(seconds: 10);
+
 /// Firebase's answers for a sign-in that is no longer valid.
 const _endedFirebaseSignIn = {
   'user-disabled',
@@ -637,7 +641,9 @@ class AuthController extends StateNotifier<AuthState> {
 
   /// Signs out because the session is over, and tells the person. Also tries a
   /// failed sign-out again.
-  Future<void> logout() => _leave(_endSignIn);
+  Future<void> logout() => _leave(() =>
+      // Trying again keeps what the first attempt knew about the reason.
+      _isSignOutUnfinished ? _performLogout() : _endSignIn());
 
   Future<void> _leave(Future<void> Function() action) {
     final sessionId = state.sessionId;
@@ -667,7 +673,7 @@ class AuthController extends StateNotifier<AuthState> {
     if (!mounted ||
         state.sessionId == null ||
         _firebaseAuth.currentUser != null ||
-        _isSignOutUnfinished) {
+        _hasSignInEnded) {
       return;
     }
     await _endSignIn();
@@ -680,8 +686,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<void> _endSignIn() async {
     final sessionId = state.sessionId;
-    // Trying again keeps what the first attempt knew about the reason.
-    if (sessionId == null || _isSignOutUnfinished) return _performLogout();
+    if (sessionId == null) return _performLogout();
     _hasSignInEnded = true;
     // Not shown as signed in meanwhile: a live room closes at once, and the app
     // opens no notification for a person who is leaving.
@@ -737,7 +742,7 @@ class AuthController extends StateNotifier<AuthState> {
       final markerPersisted = await _markFcmCleanupPending();
       String? token;
       try {
-        token = await _requireFirebaseIDToken();
+        token = await _requireFirebaseIDToken().timeout(_firebaseWait);
       } catch (_) {
         // Local token deletion can still secure the device.
       }
@@ -749,8 +754,9 @@ class AuthController extends StateNotifier<AuthState> {
       var detached = false;
       if (token != null && token.isNotEmpty) {
         try {
-          // ignore: deprecated_member_use
-          final fcmToken = await _firebaseMessaging.getToken();
+          final fcmToken =
+              // ignore: deprecated_member_use
+              await _firebaseMessaging.getToken().timeout(_firebaseWait);
           if (!mounted ||
               state.sessionId != currentSessionID ||
               _authGeneration != generation) {
@@ -774,7 +780,7 @@ class AuthController extends StateNotifier<AuthState> {
       }
       try {
         // ignore: deprecated_member_use
-        await _firebaseMessaging.deleteToken();
+        await _firebaseMessaging.deleteToken().timeout(_firebaseWait);
         detached = true;
       } catch (_) {
         // The persisted marker protects the next sign-in if deletion fails.

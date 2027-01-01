@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,15 @@ import '../helpers/fake_app_server.dart';
 import '../helpers/fake_session_media.dart';
 
 final _reason = find.byKey(const Key('signInEnded'));
+
+NotificationFcmController _openedFromNotice() => NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: const Stream.empty(),
+      initialMessage: () async => const RemoteMessage(data: {
+        'notification_id': '11111111-1111-1111-1111-111111111111',
+        'type': 'circle_invitation',
+      }),
+    );
 
 /// Firebase says that the sign-in is over, as after a password reset elsewhere.
 void main() {
@@ -74,23 +84,29 @@ void main() {
   });
 
   testWidgets('being offline signs nobody out', (tester) async {
-    final server = FakeAppServer();
-    await startApp(tester, server);
+    final server = FakeAppServer()..accountStatus = 503;
+    final signIn = FakeSignIn();
+    await startApp(tester, server, signIn: signIn);
     server.isOffline = true;
+    signIn.tokenError = FirebaseAuthException(code: 'network-request-failed');
     await returnToApp(tester);
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
+  testWidgets('a start without a session drops an old notification',
+      (tester) async {
+    final notices = _openedFromNotice();
+    await startApp(tester, FakeAppServer(), hasSession: false, overrides: [
+      notificationFcmControllerProvider.overrideWith((_) => notices),
+    ]);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(_reason, findsNothing);
+    expect(notices.state.pendingOpen, isNull);
+  });
+
   testWidgets('a start that ends the session drops its notification',
       (tester) async {
-    final notices = NotificationFcmController(
-      foregroundMessages: const Stream.empty(),
-      openTaps: const Stream.empty(),
-      initialMessage: () async => const RemoteMessage(data: {
-        'notification_id': '11111111-1111-1111-1111-111111111111',
-        'type': 'circle_invitation',
-      }),
-    );
+    final notices = _openedFromNotice();
     final signIn = FakeSignIn()..securingDevice = Completer<void>();
     unawaited(Future<void>.delayed(
         const Duration(seconds: 1), signIn.securingDevice!.complete));

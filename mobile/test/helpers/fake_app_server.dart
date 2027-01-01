@@ -24,6 +24,7 @@ import 'home_server.dart';
 /// Starts the whole app against [server], signed in unless told otherwise.
 Future<void> startApp(WidgetTester tester, FakeAppServer server,
     {FakeSignIn? signIn,
+    bool hasSession = true,
     Locale phoneLocale = const Locale('en'),
     List<Override> overrides = const []}) async {
   signIn ??= FakeSignIn();
@@ -36,7 +37,8 @@ Future<void> startApp(WidgetTester tester, FakeAppServer server,
       dioProvider.overrideWithValue(server.dio),
       firebaseAuthProvider.overrideWithValue(signIn),
       firebaseMessagingProvider.overrideWithValue(_FirebaseMessaging(signIn)),
-      flutterSecureStorageProvider.overrideWithValue(_Storage()),
+      flutterSecureStorageProvider
+          .overrideWithValue(_Storage(hasSession: hasSession)),
       notificationRealtimeClientProvider.overrideWithValue(_NoRealtime()),
       ...overrides,
     ],
@@ -201,12 +203,18 @@ class FakeSignIn extends Fake implements FirebaseAuth {
   Completer<void>? securingDevice;
 
   @override
-  User? currentUser = _FirebaseUser();
+  late User? currentUser = _FirebaseUser(this);
+
+  /// Thrown when a token is asked for, when set.
+  FirebaseAuthException? tokenError;
 
   final _changes = StreamController<User?>.broadcast();
 
   @override
-  Stream<User?> authStateChanges() => _changes.stream;
+  Stream<User?> authStateChanges() async* {
+    yield currentUser;
+    yield* _changes.stream;
+  }
 
   /// Firebase learned that the sign-in is over, and forgot the person.
   void end() {
@@ -215,12 +223,21 @@ class FakeSignIn extends Fake implements FirebaseAuth {
   }
 
   @override
-  Future<void> signOut() async => currentUser = null;
+  Future<void> signOut() async {
+    if (currentUser != null) end();
+  }
 }
 
 class _FirebaseUser extends Fake implements User {
+  _FirebaseUser(this._signIn);
+
+  final FakeSignIn _signIn;
+
   @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
+  Future<String?> getIdToken([bool forceRefresh = false]) async {
+    if (_signIn.tokenError case final error?) throw error;
+    return 'token';
+  }
 }
 
 /// Push is not available, which the app accepts.
@@ -246,7 +263,10 @@ class _FirebaseMessaging extends Fake implements FirebaseMessaging {
 }
 
 class _Storage extends Fake implements FlutterSecureStorage {
-  final _values = {'halaqaty_session_id': 'session-1'};
+  _Storage({required bool hasSession})
+      : _values = {if (hasSession) 'halaqaty_session_id': 'session-1'};
+
+  final Map<String, String> _values;
 
   @override
   Future<String?> read({

@@ -2,7 +2,7 @@ name: halaqaty-dev
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     container_name: halaqaty-postgres
     restart: unless-stopped
     environment:
@@ -12,7 +12,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - halaqaty-postgres-data:/var/lib/postgresql/data
+      - halaqaty-postgres18-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -20,7 +20,7 @@ services:
       retries: 10
 
   livekit:
-    image: livekit/livekit-server:v1.8.3
+    image: livekit/livekit-server:v1.14.1
     container_name: halaqaty-livekit
     restart: unless-stopped
     profiles: ["media"]
@@ -99,7 +99,7 @@ services:
         rc bucket version enable "chatmedia/$$CHAT_MEDIA_BUCKET"
 
 volumes:
-  halaqaty-postgres-data:
+  halaqaty-postgres18-data:
   halaqaty-pub-cache:
   halaqaty-firebase-cli:
   halaqaty-rustfs-data:

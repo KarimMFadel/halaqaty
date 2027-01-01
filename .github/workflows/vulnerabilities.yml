@@ -2,6 +2,8 @@ name: Known vulnerabilities
 
 # Runs when a dependency file changes and once a week, so a new advisory shows
 # up without blocking pull requests that change no dependency.
+# Not covered: the mobile packages and the container images. They are checked by
+# hand every quarter (docs/management/arabic/TECHNOLOGY_AR.md).
 on:
   pull_request:
     paths: &dependency-files

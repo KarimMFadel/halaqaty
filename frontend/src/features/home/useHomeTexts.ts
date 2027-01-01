@@ -34,7 +34,7 @@ export function useHomeTexts() {
       sessionTime: (startsAt: string, now: number) => {
         const days = daysTo(startsAt, now)
         const near = days === 0 ? t('اليوم', 'today') : days === 1 ? t('غدًا', 'tomorrow') : weekday(startsAt, language, zone)
-        const date = days < 7 ? '' : t(` ${dayMonth(startsAt, language, zone)}`, `, ${dayMonth(startsAt, language, zone)}`)
+        const date = days < 7 ? '' : t(` ${dayMonth(startsAt, language, zone)}`, `, ${dayMonth(startsAt, language, zone)},`)
         return `${near}${date} ${clockTime(startsAt, language, zone)}`
       },
       names: (names: (string | null)[], total = names.length) => {

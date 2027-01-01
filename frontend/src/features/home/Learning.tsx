@@ -5,7 +5,7 @@ import { JourneyCard } from './cards/JourneyCard'
 import { Encouragement, ImprovementCard, MilestoneCard, RevisionCard, WeakGradeCard } from './cards/progress'
 import { AssignmentPreparation, SessionBlock } from './cards/SessionBlock'
 import { learningCards, type LearningCard } from './learningCards'
-import { isKnownSession, type Home } from './queries'
+import type { Home } from './queries'
 
 export interface SideProps<Part extends 'learning' | 'circles'> {
   side: NonNullable<Home[Part]>
@@ -20,12 +20,15 @@ export interface SideProps<Part extends 'learning' | 'circles'> {
 export function Learning({ side: learning, now, readNow, isNarrow, news }: SideProps<'learning'>) {
   const { session, assignment, weak_grade, milestone, improvement, revision, journey } = learning
   const cardOf = (card: LearningCard, isTile: boolean): ReactNode => {
-    if (card === 'weak') return weak_grade && <WeakGradeCard passage={weak_grade} session={session && isKnownSession(session) ? session : undefined} now={now} />
+    if (card === 'weak') return weak_grade && <WeakGradeCard passage={weak_grade} session={session} now={now} />
     if (card === 'milestone') return milestone && <MilestoneCard milestone={milestone} isTile={isTile} />
     if (card === 'improvement') return improvement && <ImprovementCard passage={improvement} isTile={isTile} />
     return revision && <RevisionCard revision={revision} isTile={isTile} />
   }
-  const cells = learningCards(learning).map((card, index) => ({ id: card, content: cardOf(card, isNarrow && index > 0) }))
+  const cards = learningCards(learning)
+  // One card beside none has room for its full form.
+  const hasTiles = isNarrow && cards.length > 2
+  const cells = cards.map((card, index) => ({ id: card, content: cardOf(card, hasTiles && index > 0) }))
   const [message, ...tiles] = cells
   // A fourth card shares the row of the journey, and then the news has its own.
   const beside = cells.slice(3)

@@ -9,12 +9,13 @@ export function Circles({ side: circles, readNow, isNarrow, news }: Omit<SidePro
   const waitingCell = { id: 'waiting', content: <WaitingCard waiting={waiting} canAssess={circles.can_assess} /> }
   // When nobody is listed, the good news takes the place.
   const isGoodNewsInPlace = quiet.length === 0
-  const needsCell = quiet.length > 0 && { id: 'needs', content: <NeedsYouCard students={quiet} isTile={isNarrow} /> }
+  const hasTiles = isNarrow && last !== undefined && (!isGoodNewsInPlace || good !== undefined)
+  const needsCell = quiet.length > 0 && { id: 'needs', content: <NeedsYouCard students={quiet} isTile={hasTiles} /> }
   const goodCell = good && {
     id: 'good',
-    content: <GoodNewsCard news={good} tone={isGoodNewsInPlace && (isNarrow || isNothingWaiting(waiting)) ? 'plain' : 'lead'} isTile={isNarrow && isGoodNewsInPlace} />,
+    content: <GoodNewsCard news={good} tone={isGoodNewsInPlace && (isNarrow || isNothingWaiting(waiting)) ? 'plain' : 'lead'} isTile={hasTiles && isGoodNewsInPlace} />,
   }
-  const lastCell = last && { id: 'last', content: <LastSessionsCard last={last} isTile={isNarrow} /> }
+  const lastCell = last && { id: 'last', content: <LastSessionsCard last={last} isTile={hasTiles} /> }
   const second = needsCell || goodCell
   const others = present([needsCell && goodCell, surah && { id: 'surah', content: <SurahToWatchCard surah={surah} /> }, news ? { id: 'news', content: news } : null])
   const tiles = present([lastCell, second])
@@ -26,7 +27,7 @@ export function Circles({ side: circles, readNow, isNarrow, news }: Omit<SidePro
         readNow={readNow}
         isStaff
         isNarrow={isNarrow}
-        preparation={({ isLive, hasGold }) => session && readiness && <ReadinessPreparation readiness={readiness} circleId={session.circle_id} isLive={isLive} hasGold={hasGold} />}
+        preparation={({ isLive, hasGold }) => session && readiness && readiness.student_count > 0 && <ReadinessPreparation readiness={readiness} circleId={session.circle_id} isLive={isLive} hasGold={hasGold} />}
       />
       {isNarrow
         ? <>{waitingCell.content}{tiles.length > 0 && <Tiles cells={tiles} />}{others.map(({ id, content }) => <div key={id}>{content}</div>)}</>

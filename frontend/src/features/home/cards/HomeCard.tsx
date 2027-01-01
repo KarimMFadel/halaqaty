@@ -2,6 +2,7 @@ import { ChevronLeft, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { cx } from '@/ui'
+import { OpenOne, type Destination } from './OpenOne'
 
 export type Tone = 'plain' | 'lead' | 'care'
 
@@ -10,8 +11,8 @@ interface HomeCardProps {
   title: string
   /** The conclusion, in one sentence. */
   says?: string
-  /** The page with the details. The whole card opens it. */
-  to?: string
+  /** The page with the details, or several to choose from. The whole card opens it. */
+  to?: string | Destination[]
   tone?: Tone
   /** The small form beside another one on a narrow screen. */
   isTile?: boolean
@@ -21,6 +22,7 @@ interface HomeCardProps {
 /** One conclusion of Home: what it is about, what it says, and a chart or a line. */
 export function HomeCard({ icon: Icon, title, says, to, tone = 'plain', isTile, children }: HomeCardProps) {
   const heading = cx('mt-0.5 leading-snug font-bold text-balance break-words', isTile ? 'text-[0.9375rem]' : 'text-[1.0625rem] sm:text-xl', tone === 'care' && 'text-care')
+  const only = typeof to === 'string' ? to : to?.length === 1 ? to[0]!.to : undefined
   const Title = says ? 'p' : 'h2'
   return (
     <section
@@ -37,8 +39,13 @@ export function HomeCard({ icon: Icon, title, says, to, tone = 'plain', isTile, 
       </Title>
       {says && (
         <h2 className={heading}>
-          {to ? <Link to={to} className="card-link after:absolute after:inset-0 after:rounded-[1.125rem] focus-visible:outline-none">{says}</Link> : says}
+          {only ? <Link to={only} className="card-link after:absolute after:inset-0 after:rounded-[1.125rem] focus-visible:outline-none">{says}</Link> : says}
         </h2>
+      )}
+      {says && typeof to === 'object' && to.length > 1 && (
+        <OpenOne destinations={to} label={title} className="card-link absolute inset-0 rounded-[1.125rem] focus-visible:outline-none" coversCard>
+          <span className="sr-only">{says}</span>
+        </OpenOne>
       )}
       {children}
     </section>

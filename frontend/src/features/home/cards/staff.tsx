@@ -12,6 +12,9 @@ import { Preparation, roomButton } from './SessionBlock'
 
 const studentPath = (circleId: string, studentId: string) => `${staffPath(circleId, false)}/students/${studentId}`
 
+/** More marks than this say less than the sentence above them. */
+const marksAtMost = 26
+
 /** Which students of the session's circle still have no assignment. */
 export function ReadinessPreparation({ readiness, circleId, isLive, hasGold }: { readiness: Schema<'HomeReadiness'>; circleId: string; isLive: boolean; hasGold: boolean }) {
   const { t, count, names, person } = useHomeTexts()
@@ -24,9 +27,11 @@ export function ReadinessPreparation({ readiness, circleId, isLive, hasGold }: {
   const destinations = left.map(({ student_id, display_name }) => ({ id: student_id, label: person(display_name), to: studentPath(circleId, student_id) }))
   return (
     <Preparation title={title} action={!isLive && <OpenOne destinations={destinations} label={label} className={roomButton(!hasGold)}>{label}</OpenOne>}>
-      <div aria-hidden className="my-1 flex flex-wrap gap-1">
-        {Array.from({ length: students }, (_, index) => <i key={index} className={cx('size-4.5 rounded-full', index < ready ? 'bg-accent' : 'border-2 border-dashed border-accent-soft')} />)}
-      </div>
+      {students <= marksAtMost && (
+        <div aria-hidden className="my-1 flex flex-wrap gap-1">
+          {Array.from({ length: students }, (_, index) => <i key={index} className={cx('size-4.5 rounded-full', index < ready ? 'bg-accent' : 'border-2 border-dashed border-accent-soft')} />)}
+        </div>
+      )}
       {left.length > 0 && <p className="break-words">{t('الباقي: ', 'Left: ')}{names(left.map((student) => student.display_name))}</p>}
     </Preparation>
   )
@@ -62,7 +67,7 @@ export function WaitingCard({ waiting, canAssess }: { waiting: Schema<'HomeWaiti
       text: t(`${nounAfter('surah', assessments.length, language)} بانتظار تقييمك`, `${nounAfter('surah', assessments.length, language)} to assess`),
       destinations: assessments.map(({ circle_id, student, surah_id }) => ({
         id: `${circle_id}:${student.student_id}:${surah_id}`,
-        label: facts(person(student.display_name), t(`سورة ${surahOf(surah_id)}`, `Surah ${surahOf(surah_id)}`)),
+        label: facts(person(student.display_name), surahOf(surah_id)),
         to: `${studentPath(circle_id, student.student_id)}/surahs/${surah_id}`,
       })),
     },
@@ -88,23 +93,27 @@ export function WaitingCard({ waiting, canAssess }: { waiting: Schema<'HomeWaiti
 
 /** Students who have not recited for long, longest first. It opens them, and gives no grade and no rank. */
 export function NeedsYouCard({ students, isTile }: { students: Schema<'HomeNeedsYou'>[]; isTile?: boolean }) {
-  const { t, count, names, person } = useHomeTexts()
+  const { t, count, names, facts, name, person } = useHomeTexts()
   const [first, ...others] = students
   if (!first) return null
   const [who, days] = [person(first.student.display_name), count('day', first.days_since)]
   const says = first.has_recited
     ? t(`آخر تلاوة: ${who}، قبل ${days}`, `${who}: last recitation ${days} ago`)
     : t(`${who}: لا تلاوة منذ الانضمام قبل ${days}`, `${who}: no recitation since joining ${days} ago`)
-  const pathOf = ({ circle_id, student }: Schema<'HomeNeedsYou'>) => studentPath(circle_id, student.student_id)
+  const destinations = students.map(({ circle_id, circle_name, student }) => ({
+    id: `${circle_id}:${student.student_id}`,
+    label: facts(person(student.display_name), name(circle_name)),
+    to: studentPath(circle_id, student.student_id),
+  }))
   return (
-    <HomeCard icon={Heart} title={t('من يحتاج إليك', 'Who needs you')} says={says} to={isTile ? pathOf(first) : undefined} tone="care" isTile={isTile}>
+    <HomeCard icon={Heart} title={t('من يحتاج إليك', 'Who needs you')} says={says} to={isTile ? destinations : undefined} tone="care" isTile={isTile}>
       {isTile
         ? others.length > 0 && <p className="mt-auto text-sm text-muted">{t('أيضًا: ', 'Also ')}{names(others.map(({ student }) => student.display_name))}</p>
         : (
           <ul className="mt-auto pt-1">
-            {students.map((row) => (
-              <li key={row.student.student_id}>
-                <Link to={pathOf(row)} className="grid min-h-12 grid-cols-[minmax(0,3fr)_minmax(1rem,2fr)_auto] items-center gap-2.5 rounded-lg text-[0.9375rem] hover:bg-soft">
+            {students.map((row, index) => (
+              <li key={destinations[index]!.id}>
+                <Link to={destinations[index]!.to} className="grid min-h-12 grid-cols-[minmax(0,3fr)_minmax(1rem,2fr)_auto] items-center gap-2.5 rounded-lg text-[0.9375rem] hover:bg-soft">
                   <span className="min-w-0 py-1 leading-snug break-words">{person(row.student.display_name)}</span>
                   <span aria-hidden className="h-3 overflow-hidden rounded-md border border-outline"><i className="block h-full bg-care" style={{ width: `${(row.days_since / first.days_since) * 100}%` }} /></span>
                   <span className="text-sm text-muted">{count('day', row.days_since)}</span>
@@ -124,22 +133,21 @@ export function LastSessionsCard({ last, isTile }: { last: Schema<'HomeLastSessi
   const latest = sessions.at(-1)!
   const isHighest = sessions.length > 1 && sessions.slice(0, -1).every(({ recited }) => recited < latest.recited)
   const circle = name(last.circle_name)
-  const most = Math.max(...sessions.map(({ attended, recited }) => Math.max(attended, recited)), 1)
   const recitedInWords = sessions.map(({ attended, recited }) => t(`${recited} من ${attended}`, `${recited} of ${attended}`)).join(t('، ', ', '))
   return (
     <HomeCard
       icon={ChartNoAxesColumn}
-      title={isTile ? circle : t(`${circle}، آخر ${count('session', sessions.length, true)}`, `${circle}, last ${sessions.length}`)}
+      title={isTile || sessions.length === 1 ? circle : t(`${circle}، آخر ${count('session', sessions.length, true)}`, `${circle}, last ${sessions.length}`)}
       says={t(`تلا ${latest.recited} من ${latest.students}`, `${latest.recited} of ${latest.students} recited`) + (isHighest ? t('، أعلى عدد', ', a new high') : '')}
       to={summaryPath(last.circle_id, latest.session_id, true)}
       isTile={isTile}
     >
       <div role="img" aria-label={`${t('من تلا ممن حضر، من الأقدم:', 'Recited of those who attended, oldest first:')} ${recitedInWords}`} className={cx('mt-auto flex items-end text-center text-xs leading-snug text-muted', isTile ? 'h-16 gap-1 pt-2' : 'h-28 gap-2 pt-2')}>
-        {sessions.map(({ session_id, attended, recited }) => (
+        {sessions.map(({ session_id, students, attended, recited }) => (
           <div key={session_id} className="flex h-full flex-1 flex-col justify-end">
             {recited}
-            <i className="flex min-h-[3px] items-end overflow-hidden rounded-t-[5px] border border-outline" style={{ height: `${(Math.max(attended, recited) / most) * 75}%` }}>
-              <i className="w-full bg-primary" style={{ height: `${(recited / Math.max(attended, recited, 1)) * 100}%` }} />
+            <i className="flex min-h-[3px] items-end overflow-hidden rounded-t-[5px] border border-outline" style={{ height: `${shareOf(attended, students) * 75}%` }}>
+              <i className="w-full bg-primary" style={{ height: `${shareOf(recited, attended) * 100}%` }} />
             </i>
           </div>
         ))}
@@ -151,15 +159,24 @@ export function LastSessionsCard({ last, isTile }: { last: Schema<'HomeLastSessi
   )
 }
 
+const shareOf = (part: number, whole: number) => (whole === 0 ? 0 : Math.min(part / whole, 1))
+
 const Legend = ({ isFilled, children }: { isFilled?: boolean; children: string }) => (
   <span className="flex items-center gap-1.5 whitespace-nowrap"><i aria-hidden className={cx('size-2.5 rounded-[3px] border', isFilled ? 'border-primary bg-primary' : 'border-outline')} />{children}</span>
 )
 
 /** Students who completed the recitation of a Surah in the last seven days. */
 export function GoodNewsCard({ news, tone, isTile }: { news: Schema<'HomeGoodNews'>; tone: Tone; isTile?: boolean }) {
-  const { t, count, names, person, surahOf } = useHomeTexts()
+  const { t, count, names, facts, person, surahOf } = useHomeTexts()
   const { student_count: students } = news
   const first = news.students[0]!
+  const isOneCircle = news.students.every(({ circle_id }) => circle_id === first.circle_id)
+  // The answer names no circle, so each student leads to theirs.
+  const destinations = news.students.map(({ circle_id, student, surah_id }) => ({
+    id: `${circle_id}:${student.student_id}`,
+    label: facts(person(student.display_name), surahOf(surah_id)),
+    to: staffPath(circle_id, false),
+  }))
   const [who, surah] = [person(first.student.display_name), surahOf(first.surah_id)]
   return (
     <HomeCard
@@ -168,7 +185,7 @@ export function GoodNewsCard({ news, tone, isTile }: { news: Schema<'HomeGoodNew
       says={students === 1
         ? t(`إتمام سورة ${surah} هذا الأسبوع: ${who}`, `${who} completed ${surah} this week`)
         : t(`${count('student', students)} ${students === 2 ? 'أتمّا' : 'أتموا'} سورة هذا الأسبوع`, `${count('student', students)} completed a Surah this week`)}
-      to={staffPath(first.circle_id, false)}
+      to={isOneCircle ? staffPath(first.circle_id, false) : destinations}
       tone={tone}
       isTile={isTile}
     >

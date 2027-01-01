@@ -22,10 +22,12 @@ interface MenuProps {
   icon?: MenuItem['icon'] & {}
   /** A button of another shape, instead of the icon. Its content is its name. */
   trigger?: { className: string; content: ReactNode }
+  /** The button covers a whole card, and the list opens under the card instead of the button. */
+  coversCard?: boolean
 }
 
 /** A small list of actions that floats by its button and closes on an outside press or Escape. */
-export function Menu({ label, items, icon = EllipsisVertical, trigger }: MenuProps) {
+export function Menu({ label, items, icon = EllipsisVertical, trigger, coversCard }: MenuProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -47,6 +49,7 @@ export function Menu({ label, items, icon = EllipsisVertical, trigger }: MenuPro
 
   useEffect(() => {
     if (!open) return
+    list.current?.scrollIntoView({ block: 'nearest' })
     list.current?.querySelector<HTMLElement>('[role=menuitem]:not(:disabled)')?.focus()
     const outside = (event: PointerEvent) => !root.current?.contains(event.target as Node) && setOpen(false)
     // Only another width moves the button sideways. A keyboard on the screen changes the height.
@@ -72,7 +75,7 @@ export function Menu({ label, items, icon = EllipsisVertical, trigger }: MenuPro
 
   if (items.length === 0) return null
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className={coversCard ? undefined : 'relative'}>
       {trigger
         ? <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className={trigger.className}>{trigger.content}</button>
         : <IconButton icon={icon} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />}

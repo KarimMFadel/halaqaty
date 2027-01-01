@@ -6,7 +6,7 @@ import { HomeCard } from './HomeCard'
 import { quranMapPath } from './progress'
 
 /** Enough of a started Juz' to see. */
-const leastShare = 8
+const leastShare = 12
 
 /** The 30 Juz' of the person's journey: "recited", never "memorized". It is the only chart that may be empty. */
 export function JourneyCard({ juz, children }: { juz: number[]; children?: ReactNode }) {

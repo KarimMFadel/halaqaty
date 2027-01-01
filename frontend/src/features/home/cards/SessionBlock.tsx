@@ -9,7 +9,6 @@ import type { Text } from '@/i18n/locale'
 import { weekday, localDate } from '@/lib/dates'
 import { cx } from '@/ui'
 import { countedParts } from '../counts'
-import { isKnownSession } from '../queries'
 import { useHomeTexts, type HomeTexts } from '../useHomeTexts'
 
 type Session = Schema<'HomeSession'>
@@ -42,7 +41,7 @@ interface SessionBlockProps {
   readNow: () => number
   isStaff: boolean
   isNarrow: boolean
-  /** What the session is waiting for. It leaves the gold to the button of the session when that has one. */
+  /** What the session is waiting for. While it is live only a wide screen has room for that, and nothing to press. It leaves the gold to the button of the session when that has one. */
   preparation?: (state: { isLive: boolean; isDue: boolean; hasGold: boolean; isCircleNamed: boolean }) => ReactNode
 }
 
@@ -50,14 +49,14 @@ interface SessionBlockProps {
 export function SessionBlock({ session: given, sessionDays, readNow, isStaff, isNarrow, preparation }: SessionBlockProps) {
   const { t, name, sessionTime } = useHomeTexts()
   // Nothing true can be said about a state from a newer server, not even that no session is planned.
-  const isUnknown = given !== undefined && !isKnownSession(given)
+  const isUnknown = given !== undefined && !['upcoming', 'due', 'live'].includes(given.state)
   const session = isUnknown ? undefined : given
   const { now, left } = useMinutesTo(session?.state === 'upcoming' ? session.starts_at : undefined, readNow)
   const isLive = session?.state === 'live'
   // The next answer says so too, but it may not arrive.
   const isDue = session?.state === 'due' || (session?.state === 'upcoming' && left <= 0)
   const opensCalendar = isDue && isStaff
-  const hasExcuse = session?.excuse_status === 'pending' || session?.excuse_status === 'approved'
+  const hasExcuse = !isLive && (session?.excuse_status === 'pending' || session?.excuse_status === 'approved')
   return (
     <section aria-label={t('الجلسة القادمة', 'Next session')} className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-1 rounded-3xl bg-room px-[min(1rem,4vw)] py-4 text-on-room sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-y-4 sm:px-6 xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)] xl:gap-x-5 [&_:focus-visible]:outline-accent">
       {!isUnknown && <Countdown session={session} isDue={isDue} left={left} />}
@@ -73,7 +72,7 @@ export function SessionBlock({ session: given, sessionDays, readNow, isStaff, is
         {opensCalendar && <Link to="/calendar" className={roomButton(true)}>{t('افتح التقويم', 'Open calendar')}</Link>}
         {!isLive && (!isNarrow || isUnknown) && <SevenDays marked={sessionDays} now={now} />}
       </div>
-      {!(isLive && isNarrow) && preparation?.({ isLive, isDue, hasGold: isLive || opensCalendar || session?.excuse_status === 'approved', isCircleNamed: session !== undefined })}
+      {!(isLive && isNarrow) && preparation?.({ isLive, isDue, hasGold: opensCalendar || session?.excuse_status === 'approved', isCircleNamed: session !== undefined })}
     </section>
   )
 }

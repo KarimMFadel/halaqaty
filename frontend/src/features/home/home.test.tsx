@@ -293,6 +293,17 @@ describe('loading Home', () => {
     expect(page()).toContain('حان الموعد')
   })
 
+  it('offers staff the calendar as soon as the time comes', async () => {
+    answer(staff({ session: { ...staff().circles!.session!, starts_at: '2027-01-07T16:05:00Z' } }))
+    show()
+    await pass(0)
+    get.mockReturnValue(new Promise(() => {}))
+    expect(screen.queryByRole('link', { name: 'افتح التقويم' })).toBeNull()
+    await pass(300_010)
+    expect(link('افتح التقويم')).toHaveAttribute('href', '/calendar')
+    expect(goldButtons()).toHaveLength(1)
+  })
+
   it('keeps what it showed after a failure and says that it may be old', async () => {
     answer(learner())
     show()
@@ -361,6 +372,18 @@ describe('the session block', () => {
     expect(page()).toContain(words)
   })
 
+  it.each([
+    ['2027-01-13T15:00:00Z', 'حلقة الفجر، الأربعاء 5:00 م', 'Wednesday 5:00 PM'],
+    ['2027-01-14T15:00:00Z', 'حلقة الفجر، الخميس 14 يناير 5:00 م', 'Thursday, January 14, 5:00 PM'],
+  ])('adds the date once the weekday could mean another week: %s', async (starts_at, arabic, english) => {
+    const view = await showHome(withSession({ starts_at }))
+    expect(screen.getByRole('heading', { name: named(arabic) })).toBeVisible()
+    view.unmount()
+    inEnglish()
+    await showHome(withSession({ starts_at }))
+    expect(screen.getByRole('heading', { name: named(`حلقة الفجر · ${english}`) })).toBeVisible()
+  })
+
   it('shows only what is left of a part that was begun', async () => {
     const [part] = learner().learning!.assignment!.parts
     await showHome(learner({ assignment: { ...learner().learning!.assignment!, parts: [{ ...part!, rest: { surah_id: 67, from_ayah: 27, to_ayah: 30 } }] } }))
@@ -369,7 +392,10 @@ describe('the session block', () => {
   })
 
   it('offers only to join while the session is live', async () => {
-    await showHome(example('student-live'))
+    const live = example('student-live')
+    await showHome({ ...live, learning: { ...live.learning!, session: { ...live.learning!.session!, excuse_status: 'pending' } } })
+    expect(page()).not.toContain('عذرك بانتظار')
+    expect(page()).not.toContain('الملك 23–30')
     const { circle_id, session_id } = example('student-live').learning!.session!
     expect(page()).toContain('الآنالجلسة مباشرة')
     expect(link('انضمام')).toHaveAttribute('href', `/circles/${circle_id}/room/${session_id}`)
@@ -383,6 +409,7 @@ describe('the session block', () => {
     await showHome(live)
     expect(link('انضمام')).toBeVisible()
     expect(screen.queryByText('حدّد الواجب')).toBeNull()
+    expect(page()).not.toContain('لهم واجب')
   })
 
   it('says that the time came, with a button for staff only', async () => {
@@ -460,18 +487,38 @@ describe('the learning side', () => {
     expect(cardTitles()[0]).toBe('القلم 34–52 تحتاج إلى مراجعة')
     expect(page()).toContain('راجعه قبل جلسة الغد')
     expect(page()).toContain('معلمك: راجع المدود في الآيات الأخيرة.')
-    expect(page()).toContain('سورة نوح بدأتها بدرجة «إعادة»، وأصبحت «ممتاز»')
+    expect(link('سورة نوح بدأتها بدرجة «إعادة»، وأصبحت «ممتاز»')).toHaveAttribute('href', `/progress/recitations/${example('student-weak-grade').learning!.proof!.recitation_id}`)
     expect(page()).not.toContain('سمّعت في آخر')
   })
 
   it.each([
     ['today', { starts_at: '2027-01-07T19:00:00Z' }, 'راجعه قبل جلسة اليوم'],
     ['next week', { starts_at: '2027-01-14T19:00:00Z' }, 'راجعه قبل الجلسة القادمة'],
+    ['in a state from a newer server', { state: 'paused' as 'live' }, 'راجعه قبل جلسة الغد'],
     ['never', null, 'راجعهالقلم'],
   ])('asks to review before a session that is %s', async (_, session, words) => {
     const weak = example('student-weak-grade')
     await showHome({ ...weak, learning: { ...weak.learning!, session: session ? { ...weak.learning!.session!, ...session } : undefined } })
     expect(page()).toContain(words)
+  })
+
+  it('says what is left from exactly half of a Surah', async () => {
+    await showHome(learner({ milestone: { surah_id: 70, ayah_count: 44, covered_ayahs: 22 } }))
+    expect(link('بقي 22 آية وتكمل سورة المعارج')).toBeVisible()
+  })
+
+  it.each([[false], [true]])('shows all four cards, the weak grade first (narrow: %s)', async (narrow) => {
+    isNarrow = narrow
+    await showHome(learner({ weak_grade: example('student-weak-grade').learning!.weak_grade }))
+    const starts = ['القلم 34–52 تحتاج', 'بقي 6', 'تحسّنت في', 'سورتان لم', 'أتممت', 'الجديد']
+    const titles = cardTitles()
+    expect(titles).toHaveLength(starts.length)
+    starts.forEach((start, index) => expect(titles[index]).toContain(start))
+  })
+
+  it('draws even a barely started Juz\' so that it can be seen', async () => {
+    await showHome(learner({ journey: { juz: [1, ...Array(29).fill(0)] } }))
+    expect(screen.getByRole('img', { name: 'الجزء 1 بنسبة 1%' }).children[0]!.getAttribute('style')).toContain('12%')
   })
 
   it('counts the Ayahs of a short Surah', async () => {
@@ -530,6 +577,16 @@ describe('the circles side', () => {
     expect(where()).toBe(student('24000000-0000-4000-8000-000000000028'))
   })
 
+  it.each([[26, 26], [27, 0]])('marks the readiness of %i students with %i marks', async (student_count, marks) => {
+    await showHome(staff({ readiness: { ...staff().circles!.readiness!, student_count } }))
+    expect(document.querySelectorAll('main i.rounded-full')).toHaveLength(marks)
+  })
+
+  it('says nothing of assignments in a circle without students', async () => {
+    await showHome(staff({ readiness: { student_count: 0, without_assignment: [] } }))
+    expect(page()).not.toContain('لهم واجب')
+  })
+
   it('opens the only student without an assignment at once, and nobody when all are ready', async () => {
     const [layan] = staff().circles!.readiness!.without_assignment
     const view = await showHome(staff({ readiness: { student_count: 2, without_assignment: [layan!] } }))
@@ -582,7 +639,7 @@ describe('the circles side', () => {
     expect(link('2 طلبا انضمام')).toHaveAttribute('href', `/circles/${circleA}/requests`)
     expect(link('1 عذر')).toHaveAttribute('href', `/excuses/${waiting.excuses[0]!.request_id}`)
     fireEvent.click(screen.getByRole('button', { name: '2 سورتان بانتظار تقييمك' }))
-    expect(menuItems()).toEqual(['أنس، سورة الأعلى', 'هدى، سورة العلق'])
+    expect(menuItems()).toEqual(['أنس، الأعلى', 'هدى، العلق'])
     fireEvent.click(screen.getAllByRole('menuitem')[1]!)
     const { circle_id, student: huda, surah_id } = waiting.assessments[1]!
     expect(where()).toBe(`/circles/${circle_id}/progress/students/${huda.student_id}/surahs/${surah_id}`)
@@ -617,13 +674,35 @@ describe('the circles side', () => {
   })
 
   it('shows the last sessions, the good news and the Surah to watch', async () => {
-    await showHome(staff())
+    const news = staff().circles!.good_news!
+    await showHome(staff({ good_news: { ...news, students: news.students.map((completion) => ({ ...completion, circle_id: circleA })) } }))
     expect(page()).toContain('حلقة النور، آخر 6 جلسات')
     expect(link('تلا 8 من 10، أعلى عدد')).toHaveAttribute('href', `/circles/${circleA}/progress/sessions/24000000-0000-4000-8000-000000000037`)
     expect(link('3 طلاب أتموا سورة هذا الأسبوع')).toHaveAttribute('href', `/circles/${circleA}/progress`)
     expect(page()).toContain('مريم، وأنس، وهدى')
     expect(link('عبس صعبة على 4 طلاب')).toHaveAttribute('href', `/circles/${circleA}/progress`)
     expect(page()).toContain('5 درجات ضعيفة في 30 يومًا. اقترحها لجولة مراجعة.')
+  })
+
+  it('draws the attendance of a circle against its students, and names one session by its circle only', async () => {
+    const last = staff().circles!.last_sessions!
+    await showHome(staff({ last_sessions: { ...last, sessions: [{ ...last.sessions[0]!, students: 20, attended: 10, recited: 5 }] } }))
+    const column = screen.getByRole('img', { name: /من تلا ممن حضر/ }).querySelector('i')!
+    // The number above a full column takes the other quarter.
+    expect(column).toHaveStyle({ height: '37.5%' })
+    expect(column.querySelector('i')).toHaveStyle({ height: '50%' })
+    expect(page()).toContain('حلقة النورتلا 5 من 20')
+  })
+
+  it('asks whose circle to open when the good news comes from several', async () => {
+    const news = staff().circles!.good_news!
+    const [first, second, third] = news.students
+    await showHome(staff({ good_news: { ...news, students: [first!, { ...second!, circle_id: 'c9' }, third!] } }))
+    fireEvent.click(screen.getByRole('button', { name: '3 طلاب أتموا سورة هذا الأسبوع' }))
+    expect(menuItems()[0]).toBe('مريم، النبأ')
+    expect(menuItems()).toHaveLength(3)
+    fireEvent.click(screen.getAllByRole('menuitem')[1]!)
+    expect(where()).toBe('/circles/c9/progress')
   })
 
   it('calls the last session a new high only when it is', async () => {
@@ -713,6 +792,8 @@ describe('what is new', () => {
     expect(put).not.toHaveBeenCalled()
     fireEvent(line, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    // Home is still open, so the line must leave it.
+    await waitFor(() => expect(loads()).toBe(2))
   })
 
   it('keeps apart two new members of one circle', async () => {
@@ -768,8 +849,26 @@ describe('a narrow screen', () => {
       'حلقة النور، اليوم 8:00 م', '5 أمور تحتاج إلى ردك', 'تلا 8 من 10، أعلى عدد', 'آخر تلاوة: يوسف، قبل 23 يومًا', '3 طلاب أتموا سورة هذا الأسبوع', 'عبس صعبة على 4 طلاب', 'الجديد',
     ])
     expect(page()).toContain('أيضًا: عمر وليان')
-    const { circle_id, student } = staff().circles!.needs_you[0]!
-    expect(link('آخر تلاوة: يوسف، قبل 23 يومًا')).toHaveAttribute('href', `/circles/${circle_id}/progress/students/${student.student_id}`)
+    fireEvent.click(screen.getByRole('button', { name: named('آخر تلاوة: يوسف، قبل 23 يومًا') }))
+    expect(screen.getAllByRole('menuitem').map((item) => plain(item.textContent))).toEqual(staff().circles!.needs_you.map(({ student, circle_name }) => `${student.display_name}، ${circle_name}`))
+    const { circle_id, student } = staff().circles!.needs_you[1]!
+    fireEvent.click(screen.getAllByRole('menuitem')[1]!)
+    expect(where()).toBe(`/circles/${circle_id}/progress/students/${student.student_id}`)
+  })
+
+  it('opens the only student who needs staff at once', async () => {
+    const [only] = staff().circles!.needs_you
+    await showHome(staff({ needs_you: [only!] }))
+    expect(link('آخر تلاوة: يوسف، قبل 23 يومًا')).toHaveAttribute('href', `/circles/${only!.circle_id}/progress/students/${only!.student.student_id}`)
+  })
+
+  it('gives a card that stands alone its full form', async () => {
+    const view = await showHome(learner({ revision: undefined }))
+    expect(page()).toContain('أداؤك في الموضع نفسه')
+    expect(page()).toContain('معلمك: أحسنت')
+    view.unmount()
+    await showHome(staff({ needs_you: [], good_news: undefined }))
+    expect(page()).toContain('حلقة النور، آخر 6 جلسات')
   })
 
   it('shows a climb between the two grades it has room for', async () => {

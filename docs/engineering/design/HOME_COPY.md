@@ -29,6 +29,8 @@ look is in the [approved sample](home-dashboard-sample.html) and the facts are i
 | Less than a minute | بعد أقل من دقيقة | In less than a minute |
 | Circle and time | {circle}، {day} {time} | {circle} · {day} {time} |
 | Day, when near | اليوم / غدًا | today / tomorrow |
+| Day, within a week | {weekday} | {weekday} |
+| Day, later | {weekday} {date} {time} | {weekday}, {date}, {time} |
 | Time reached, not started | حان الموعد، ولم تبدأ الجلسة بعد | It is time. The session has not started yet |
 | Time reached, staff button | افتح التقويم | Open calendar |
 | Live | الآن، الجلسة مباشرة | Now, session is live |
@@ -71,6 +73,7 @@ The count is in days from 48 hours, then in hours from one hour, then in minutes
 | Complete and started | أتممت تلاوة {complete}، وبدأت في {started} | {complete} complete, {started} more started |
 | Only complete | أتممت تلاوة {complete} | {complete} complete |
 | Only started | بدأت في {started} | {started} started |
+| Under the title (wide web) | الأجزاء الثلاثون | The 30 Juz' |
 | Nothing recited | أول تلاوة تلوّن أول جزء هنا | Your first recitation colours your first Juz' here |
 
 One complete Juz' is named (30: جزء عمّ, Juz Amma; any other: الجزء {n}, Juz' {n}); more are counted. A proof over a whole Surah
@@ -96,7 +99,7 @@ says only "سورة {surah}", "Surah {surah}".
 | Has recited | آخر تلاوة: {name}، قبل {days} | {name}: last recitation {days} ago |
 | Never recited | {name}: لا تلاوة منذ الانضمام قبل {days} | {name}: no recitation since joining {days} ago |
 | Others, tile | أيضًا: {names} | Also {names} |
-| Last sessions, title | {circle}، آخر {n} جلسات | {circle}, last {n} |
+| Last sessions, title (tile, or one session: {circle}) | {circle}، آخر {n} جلسات | {circle}, last {n} |
 | Last sessions | تلا {recited} من {students} | {recited} of {students} recited |
 | Higher than every other session shown | …، أعلى عدد | …, a new high |
 | Legend | تلا / حضر فقط | Recited / Attended only |

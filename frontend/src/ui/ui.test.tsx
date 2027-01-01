@@ -40,7 +40,7 @@ it('closes with Escape and returns to its button', async () => {
 })
 
 describe('an open menu', () => {
-  const items = ['أنس', 'هدى'].map((label) => ({ label, onSelect: vi.fn() }))
+  const items = ['أنس', 'ليان', 'هدى'].map((label) => ({ label, onSelect: vi.fn() }))
   const option = (name: string) => screen.getByRole('menuitem', { name })
   const open = async () => {
     const view = render(<><Menu label="الطلاب" items={items} /><button>بعدها</button></>)
@@ -50,12 +50,10 @@ describe('an open menu', () => {
 
   it('moves with the arrows, around both ends', async () => {
     await open()
-    await userEvent.keyboard('{ArrowDown}')
-    expect(option('هدى')).toHaveFocus()
-    await userEvent.keyboard('{ArrowDown}')
-    expect(option('أنس')).toHaveFocus()
-    await userEvent.keyboard('{ArrowUp}')
-    expect(option('هدى')).toHaveFocus()
+    for (const [key, name] of [['ArrowDown', 'ليان'], ['ArrowDown', 'هدى'], ['ArrowDown', 'أنس'], ['ArrowUp', 'هدى'], ['ArrowUp', 'ليان']] as const) {
+      await userEvent.keyboard(`{${key}}`)
+      expect(option(name)).toHaveFocus()
+    }
   })
 
   it('closes with Tab and with a press outside, but not with a press inside', async () => {
@@ -67,6 +65,15 @@ describe('an open menu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'الطلاب' }))
     fireEvent.pointerDown(screen.getByRole('button', { name: 'بعدها' }))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('is scrolled into view when it opens near the bottom of the screen', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    render(<Menu label="الطلاب" items={[{ label: 'أنس', onSelect: () => {} }]} />)
+    await userEvent.click(screen.getByRole('button'))
+    expect(scroll.mock.contexts).toEqual([screen.getByRole('menu')])
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    scroll.mockRestore()
   })
 
   describe('on a screen of 1024', () => {

@@ -1,4 +1,5 @@
 import { ChartNoAxesColumn, Check, Flag, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router'
 import type { Schema } from '@/api/client'
 import { wholeSurah, sameRange } from '@/features/progress/quran'
 import { myRecitationPath, mySurahPath } from '@/features/progress/paths'
@@ -170,12 +171,17 @@ export function Encouragement({ learning: { weak_grade, proof, steady_sessions: 
   if (!hasProof && steady === undefined) return null
   const Icon = hasProof ? Flag : Check
   const passage = hasProof && passageName(proof, texts)
-  return (
-    <p className="mt-auto flex flex-wrap items-center gap-x-2 rounded-[0.875rem] bg-soft px-[min(0.875rem,10vw-0.75rem)] py-2 text-sm font-bold text-on-soft">
+  const look = 'mt-auto flex flex-wrap items-center gap-x-2 rounded-[0.875rem] bg-soft px-[min(0.875rem,10vw-0.75rem)] py-2 text-sm font-bold text-on-soft'
+  const content = (
+    <>
       <Icon className="size-5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-[1_1_7rem] break-words">{hasProof
         ? t(`${passage} بدأتها بدرجة «${grade(first.grade)}»، وأصبحت «${grade(last.grade)}»`, `${passage}: from “${grade(first.grade)}” to “${grade(last.grade)}”`)
         : t(`سمّعت في آخر ${count('session', steady!, true)} حضرتها`, `You recited in your last ${count('session', steady!)}`)}</span>
-    </p>
+    </>
   )
+  // `relative` keeps it above the link that covers the card.
+  return hasProof
+    ? <Link to={myRecitationPath(proof.recitation_id)} className={cx(look, 'relative min-h-12 hover:ring-2 hover:ring-primary hover:ring-inset')}>{content}</Link>
+    : <p className={look}>{content}</p>
 }

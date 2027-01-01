@@ -253,6 +253,9 @@ assessments, attendance, join requests, excuses and notifications.
 | Today's Home shows the title of the next session | It shows the circle, not the title, as in the sample | The circle is what people know it by |
 | "Who needs you" rows are 44 high | 48 | FR-023 |
 | Nothing for a session whose time came but has not started | A state of its own | A gap in the sample |
+| A narrow browser window shows the phone's choice of cards | It shows every card of the web page, in the phone's order, and scrolls | The web page has no second place for them; FR-009 is about the phone app |
+| "A Surah needing attention" and news on both | Web only; on the phone news stay on the bell | The phone has no room without scrolling (FR-009), and the sample shows them on the web only |
+| One mark for every student's assignment | The phone draws none for a person with both roles, and neither app above 26 students | The sentence above says the same number, and the marks would not fit |
 | Nothing for a waiting invitation or join request of a new account | One line above the start options | A gap in the sample |
 
 ## Assumptions

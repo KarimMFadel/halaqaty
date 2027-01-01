@@ -16,9 +16,6 @@ const noticePause = 10_000
 /** The server's time now, whatever the clock of this device says. */
 export const serverTime = (home: Home) => Date.parse(home.generated_at) + performance.now() - home.receivedAt
 
-/** Whether this page knows the state of a session. A newer server may have more of them. */
-export const isKnownSession = ({ state }: Schema<'HomeSession'>) => ['upcoming', 'due', 'live'].includes(state)
-
 /**
  * How long the answer stays true: until the next day, because it says "today" and
  * "tomorrow", until a planned session starts or ends, or for a minute while one is live,

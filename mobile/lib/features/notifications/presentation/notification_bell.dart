@@ -32,7 +32,7 @@ class NotificationBell extends ConsumerWidget {
                 textDirection: TextDirection.ltr,
                 semanticsLabel: isRtl
                     ? _unreadArabic(count)
-                    : '$count unread notifications'),
+                    : '$count unread ${count == 1 ? 'notification' : 'notifications'}'),
         child: const Icon(Icons.notifications_none_outlined),
       ),
     );

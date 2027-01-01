@@ -710,6 +710,16 @@ void main() {
     expect(find.byKey(const Key('NC-SCREEN')), findsOneWidget);
   });
 
+  for (final (count, label) in [
+    (1, '1 unread notification'),
+    (2, '2 unread notifications'),
+  ]) {
+    testWidgets('bell reads out "$label" in English', (tester) async {
+      await _pumpBellWithRouter(tester, _seed(unreadCount: count));
+      expect(tester.widget<Text>(find.text('$count')).semanticsLabel, label);
+    });
+  }
+
   testWidgets('bell hides the badge when the count is unknown (no session)',
       (tester) async {
     await _pumpBellWithRouter(tester, _seed());

@@ -109,7 +109,9 @@ class LiveRoomService : Service() {
 
     private fun build(notice: LiveRoomNotice): Notification {
         val builder = NotificationCompat.Builder(this, channelFor(this, notice.channelName))
-            .setSmallIcon(if (notice.microphoneOpen) R.drawable.ic_mic else R.drawable.ic_listening)
+            // The title and the button say whether the microphone is open.
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(getColor(R.color.ic_launcher_background))
             .setContentTitle(notice.title)
             .setContentText(notice.text)
             .setContentIntent(press(LiveRoomCommand.SHOW, notice.sessionId))

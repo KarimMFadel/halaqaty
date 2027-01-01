@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/application/excuse_controllers.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
@@ -12,6 +13,7 @@ extension ExcuseLabels on ProgressLabels {
         ExcuseStatus.pending => text('قيد المراجعة', 'Under review'),
         ExcuseStatus.approved => text('مقبول', 'Accepted'),
         ExcuseStatus.rejected => text('غير مقبول', 'Not accepted'),
+        ExcuseStatus.unknown => unknownValueLabel(rtl),
       };
 
   /// The status beside an attendance status, where it must name the excuse.
@@ -22,6 +24,8 @@ extension ExcuseLabels on ProgressLabels {
             text('عذر قيد المراجعة', 'Excuse under review'),
           ExcuseStatus.approved => text('عذر مقبول', 'Excuse accepted'),
           ExcuseStatus.rejected => text('عذر غير مقبول', 'Excuse not accepted'),
+          ExcuseStatus.unknown =>
+            text('حالة العذر غير معروفة', 'Excuse status unknown'),
         };
 
   /// A request about a cancelled or moved session is closed in any status.
@@ -33,6 +37,7 @@ extension ExcuseLabels on ProgressLabels {
                 ExcuseStatus.pending => Icons.hourglass_empty,
                 ExcuseStatus.approved => Icons.check,
                 ExcuseStatus.rejected => Icons.remove_circle_outline,
+                ExcuseStatus.unknown => Icons.help_outline,
               },
               label: excuseStatus(excuse.status),
               isWaiting: excuse.status == ExcuseStatus.pending,
@@ -74,11 +79,13 @@ extension ExcuseLabels on ProgressLabels {
               'You attended, so your attendance stays as it is.'),
           final status => _recordedAttendance(status),
         },
+      ExcuseStatus.unknown => _unknownRequest,
     };
   }
 
   /// What the decision in effect does to the attendance, for staff.
   String staffEffect(ExcuseRequest request) {
+    if (request.status == ExcuseStatus.unknown) return _unknownRequest;
     final attendance = request.attendanceStatus;
     if (request.status != ExcuseStatus.approved) {
       return attendance == null
@@ -94,9 +101,15 @@ extension ExcuseLabels on ProgressLabels {
       AttendanceStatus.present || AttendanceStatus.late => text(
           'حضر الطالب، فبقي حضوره كما هو.',
           'The student attended, so the attendance stays as it is.'),
-      AttendanceStatus.absent => _recordedAttendance(attendance),
+      AttendanceStatus.absent ||
+      AttendanceStatus.unknown =>
+        _recordedAttendance(attendance),
     };
   }
+
+  String get _unknownRequest => text(
+      'حالة هذا الطلب غير معروفة في هذه النسخة. حدّث التطبيق لتراها.',
+      'The state of this request is unknown to this version. Update the app to see it.');
 
   String _recordedAttendance(AttendanceStatus status) =>
       '${text('الحضور المسجل', 'Recorded attendance')}: '

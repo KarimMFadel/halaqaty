@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/quran/quran_surahs.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/core/text/arabic_count.dart';
 import 'package:halaqaty_mobile/features/home/domain/home_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
@@ -150,6 +151,7 @@ class HomeLabels extends ProgressLabels {
       AssignmentPart.newMemorization => text('حفظ جديد', 'new'),
       AssignmentPart.nearRevision => text('مراجعة قريبة', 'near revision'),
       AssignmentPart.farRevision => text('مراجعة بعيدة', 'far revision'),
+      AssignmentPart.unknown => unknownValueLabel(rtl),
     }}';
   }
 

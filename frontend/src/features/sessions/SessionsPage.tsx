@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AudioLines, ChevronLeft, CircleCheck, Clock, Lock, Plus, Radio } from 'lucide-react'
+import { AudioLines, ChevronLeft, CircleCheck, CircleQuestionMark, Clock, Lock, Plus, Radio } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { api, unwrap, type Schema } from '@/api/client'
 import { ApiError } from '@/api/errors'
@@ -63,7 +63,7 @@ export function SessionsPage() {
         <ul className="grid gap-3 md:grid-cols-2">
           {data.map((session) => (
             <li key={session.id}>
-              <SessionRow session={session} isStaff={isStaff} isEnabled={session.status === 'ended' ? !isStale : !isStale && !circle.is_archived} />
+              <SessionRow session={session} isStaff={isStaff} isEnabled={!isStale && (session.status === 'ended' || (session.status in statusTexts && !circle.is_archived))} />
             </li>
           ))}
         </ul>
@@ -94,7 +94,7 @@ function CreateSession({ circleId }: { circleId: string }) {
 function SessionRow({ session, isStaff, isEnabled }: { session: Session; isStaff: boolean; isEnabled: boolean }) {
   const { pick } = useLocale()
   const { dateTime } = useDateTexts()
-  const Icon = statusIcons[session.status]
+  const Icon = statusIcons[session.status] ?? CircleQuestionMark
   const isActive = session.status === 'active'
   const content = (
     <>

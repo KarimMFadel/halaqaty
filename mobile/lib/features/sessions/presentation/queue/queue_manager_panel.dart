@@ -293,7 +293,7 @@ class QueueManagerPanel extends StatelessWidget {
                     onCorrect != null
                 ? IconButton(
                     tooltip: labels.correct,
-                    onPressed: isTerminal || queue?.lifecycle == 'finalized'
+                    onPressed: isTerminal || queue?.lifecycle != 'active'
                         ? null
                         : () => onCorrect?.call(entry.id),
                     icon: const Icon(Icons.edit_outlined, size: 20),
@@ -569,7 +569,9 @@ class _ManageRound extends StatelessWidget {
                     ? null
                     : labels.readyRound(next.roundNumber, next.range))),
         // A finished round's policy no longer changes anything.
-        if (queue != null && queue.lifecycle != 'finalized')
+        if (queue != null &&
+            queue.isKnownStage &&
+            queue.lifecycle != 'finalized')
           PopupMenuItem(value: onEditPolicy, child: Text(labels.policy)),
         if (active)
           PopupMenuItem(
@@ -856,9 +858,12 @@ class _QueueLabels {
         'preserve_last_state' => rtl
             ? 'الأدوار التي لم تكتمل تبقى كما هي.'
             : 'Unfinished turns stay as they are.',
-        _ => rtl
+        'mark_unfinished_skipped' => rtl
             ? 'الأدوار التي لم تكتمل ستُسجَّل كمتخطاة.'
             : 'Unfinished turns will be marked as skipped.',
+        _ => rtl
+            ? 'الأدوار التي لم تكتمل تتبع إعدادات الجلسة.'
+            : 'Unfinished turns follow the settings of the session.',
       };
 
   String skipTitle(String name) =>

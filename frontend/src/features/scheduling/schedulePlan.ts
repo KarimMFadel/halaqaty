@@ -143,6 +143,11 @@ export function planOf(form: ScheduleForm): Plan {
   }
 }
 
+const modes: readonly Plan['mode'][] = ['weekday_pattern', 'interval', 'selected_dates', 'one_off']
+/** False for a mode or unit of a newer server: the form would show it as something else. */
+export const repeatsInAKnownWay = ({ mode, interval_unit: unit }: Plan) =>
+  modes.includes(mode) && (mode !== 'interval' || unit == null || unit === 'day' || unit === 'week')
+
 /** Whether a plan has an occurrence on a local date, as the server counts them (weeks from Sunday). */
 export function occursOn(plan: Plan, date: string): boolean {
   if (date < plan.anchor_local_date || (plan.end_local_date && date > plan.end_local_date)) return false
@@ -153,11 +158,13 @@ export function occursOn(plan: Plan, date: string): boolean {
       return (plan.weekdays ?? []).includes(weekdayOf(date)) && weeks % (plan.week_cadence ?? 1) === 0
     }
     case 'interval':
-      return days % ((plan.interval_count ?? 1) * (plan.interval_unit === 'week' ? 7 : 1)) === 0
+      return repeatsInAKnownWay(plan) && days % ((plan.interval_count ?? 1) * (plan.interval_unit === 'week' ? 7 : 1)) === 0
     case 'selected_dates':
       return (plan.selected_dates ?? []).includes(date)
     case 'one_off':
       return date === plan.anchor_local_date
+    default:
+      return false
   }
 }
 

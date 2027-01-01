@@ -13,7 +13,7 @@ import { staffErrorText } from './circleErrors'
 import { roleText } from './labels'
 import { useReloadCircles } from './queries'
 import { canChangeRole, canOpenDirectChat, canRemoveMember } from './roleRules'
-import { circleMembersQuery, useCircle, useCircleRole, type CircleMember, type CircleRole } from './useCircle'
+import { circleMembersQuery, isStaffRole, useCircle, useCircleRole, type CircleMember, type CircleRole } from './useCircle'
 
 type OpenDialog = { kind: 'role' | 'remove'; member: CircleMember } | null
 
@@ -63,7 +63,7 @@ function MemberRow({ member, onOpen }: { member: CircleMember; onOpen: (kind: 'r
           <p className="font-semibold break-words">{name}</p>
           {member.joined_at && <p className="text-sm text-muted">{t('انضم في', 'Joined')}: {date(member.joined_at)}</p>}
         </div>
-        <Badge tone={member.role === 'student' ? 'neutral' : 'green'}>{pick(roleText[member.role ?? 'student'])}</Badge>
+        <Badge tone={isStaffRole(member.role) ? 'green' : 'neutral'}>{pick(roleText[member.role ?? 'student'])}</Badge>
       </div>
       {canOpenDirectChat(viewer, member) && (
         <Link to={`/chats/${userId}`} aria-label={t(`محادثة مباشرة مع ${name}`, `Direct chat with ${name}`)} title={t('محادثة مباشرة', 'Direct chat')} className="grid size-12 shrink-0 place-items-center rounded-xl text-primary hover:bg-soft">

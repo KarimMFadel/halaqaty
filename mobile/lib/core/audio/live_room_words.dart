@@ -21,6 +21,8 @@ abstract final class LiveRoomWords {
         LiveRoomStanding.askedBySupervisor => arabic
             ? 'المشرف يطلب منك التحدث'
             : 'The supervisor is asking you to speak',
+        LiveRoomStanding.asked =>
+          arabic ? 'مطلوب منك التحدث' : 'You are asked to speak',
         LiveRoomStanding.reciting =>
           arabic ? 'دورك الآن' : 'It is your turn now',
         LiveRoomStanding.chosen =>
@@ -60,7 +62,8 @@ abstract final class LiveRoomWords {
         arabic ? 'المس هنا لفتح الجلسة.' : 'Tap here to open the session.',
       _ when notice.voiceMessage => voice,
       LiveRoomStanding.askedByTeacher ||
-      LiveRoomStanding.askedBySupervisor =>
+      LiveRoomStanding.askedBySupervisor ||
+      LiveRoomStanding.asked =>
         arabic
             ? 'ميكروفونك مغلق. افتحه لتتحدث.'
             : 'Your microphone is off. Turn it on to speak.',

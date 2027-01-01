@@ -1,6 +1,8 @@
 /// F-022 models (specs/022-account-moderation/contracts/staff-moderation.md).
 library;
 
+import 'package:halaqaty_mobile/core/server_value.dart';
+
 /// Length limits of what app staff write, in code points after trimming.
 const explanationMinLength = 10;
 const explanationMaxLength = 500;
@@ -23,7 +25,10 @@ enum ModerationReason {
   sexualContent('sexual_content', isSerious: true),
   threats('threats', isSerious: true),
   childSafety('child_safety', isSerious: true),
-  other('other');
+  other('other'),
+
+  /// A value that this version does not know.
+  unknown('');
 
   const ModerationReason(this.wire, {this.isSerious = false});
 
@@ -33,30 +38,35 @@ enum ModerationReason {
   final bool isSerious;
 
   static ModerationReason fromWire(String wire) =>
-      values.firstWhere((reason) => reason.wire == wire, orElse: () => other);
+      values.firstWhere((reason) => reason.wire == wire, orElse: () => unknown);
 }
 
 enum ReportListStatus { open, reviewed }
 
-enum ReportOutcome { dismissed, warned, closed, removed }
+// Each `unknown` below is a value that this version does not know.
+
+enum ReportOutcome { dismissed, warned, closed, removed, unknown }
 
 /// The reporter's role in a circle shared with the reported person when the
 /// report was sent.
 enum ReporterRole {
   teacher,
   supervisor,
-  student;
+  student,
+  unknown;
 
-  bool get isStaffOfCircle => this != student;
+  bool get isStaffOfCircle => this == teacher || this == supervisor;
 }
 
-enum ReportTarget { message, person }
+enum ReportTarget { message, person, unknown }
 
-ReportOutcome? _outcome(Object? wire) =>
-    wire == null ? null : ReportOutcome.values.byName(wire as String);
+ReportOutcome? _outcome(Object? wire) => wire == null
+    ? null
+    : ReportOutcome.values.byNameOr(wire, ReportOutcome.unknown);
 
-ReporterRole? _role(Object? wire) =>
-    wire == null ? null : ReporterRole.values.byName(wire as String);
+ReporterRole? _role(Object? wire) => wire == null
+    ? null
+    : ReporterRole.values.byNameOr(wire, ReporterRole.unknown);
 
 DateTime? _date(Object? wire) =>
     wire == null ? null : DateTime.parse(wire as String);
@@ -100,7 +110,8 @@ class ReportSummary {
         id: json['id'] as String,
         createdAt: DateTime.parse(json['created_at'] as String),
         reason: ModerationReason.fromWire(json['reason'] as String),
-        target: ReportTarget.values.byName(json['target'] as String),
+        target:
+            ReportTarget.values.byNameOr(json['target'], ReportTarget.unknown),
         reported:
             ReportPerson.fromJson(json['reported'] as Map<String, dynamic>),
         reporterRole: _role(json['reporter_role']),
@@ -108,7 +119,7 @@ class ReportSummary {
       );
 }
 
-enum ReportedMessageType { text, voice, image, file }
+enum ReportedMessageType { text, voice, image, file, unknown }
 
 /// The reported message as the server kept it.
 class ReportedMessage {
@@ -130,7 +141,8 @@ class ReportedMessage {
 
   factory ReportedMessage.fromJson(Map<String, dynamic> json) =>
       ReportedMessage(
-        type: ReportedMessageType.values.byName(json['type'] as String),
+        type: ReportedMessageType.values
+            .byNameOr(json['type'], ReportedMessageType.unknown),
         sentAt: DateTime.parse(json['sent_at'] as String),
         isDeleted: json['deleted'] as bool,
         content: json['content'] as String?,
@@ -139,7 +151,7 @@ class ReportedMessage {
       );
 }
 
-enum AccountActionKind { warning, closure }
+enum AccountActionKind { warning, closure, unknown }
 
 /// An earlier warning or closure of the reported person.
 class AccountAction {
@@ -169,7 +181,8 @@ class AccountAction {
 
   factory AccountAction.fromJson(Map<String, dynamic> json) => AccountAction(
         id: json['id'] as String,
-        kind: AccountActionKind.values.byName(json['kind'] as String),
+        kind: AccountActionKind.values
+            .byNameOr(json['kind'], AccountActionKind.unknown),
         reason: ModerationReason.fromWire(json['reason'] as String),
         explanation: json['explanation'] as String,
         createdAt: DateTime.parse(json['created_at'] as String),
@@ -234,7 +247,8 @@ class StaffReport {
         id: json['id'] as String,
         createdAt: DateTime.parse(json['created_at'] as String),
         reason: ModerationReason.fromWire(json['reason'] as String),
-        target: ReportTarget.values.byName(json['target'] as String),
+        target:
+            ReportTarget.values.byNameOr(json['target'], ReportTarget.unknown),
         note: json['note'] as String?,
         reporter: switch (json['reporter']) {
           final Map<String, dynamic> reporter =>

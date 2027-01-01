@@ -9,7 +9,7 @@ import { MediaContent } from './MediaContent'
 import { deletedText, retryText, senderName } from './words'
 
 type Status = 'pending' | 'sent' | 'delivered' | 'read'
-const statuses: Record<Status, { text: Text; icon: typeof Check }> = {
+const statuses: Partial<Record<Status, { text: Text; icon: typeof Check }>> = {
   pending: { text: ['قيد الإرسال', 'Sending'], icon: Hourglass },
   sent: { text: ['أُرسلت', 'Sent'], icon: Check },
   delivered: { text: ['تم التسليم', 'Delivered'], icon: CheckCheck },
@@ -46,7 +46,9 @@ function BubbleText({ text }: { text: string }) {
 
 function StatusMark({ status }: { status: Status }) {
   const { pick } = useLocale()
-  const { text, icon: Icon } = statuses[status]
+  const known = statuses[status]
+  if (!known) return null
+  const { text, icon: Icon } = known
   return <span className="inline-flex items-center gap-1"><Icon className="size-4" aria-hidden />{pick(text)}</span>
 }
 

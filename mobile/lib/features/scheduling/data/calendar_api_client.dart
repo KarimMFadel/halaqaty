@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
@@ -69,7 +70,8 @@ class CalendarItem {
     if (request == null) return null;
     return (
       id: request['id'] as String,
-      status: ExcuseStatus.values.byName(request['status'] as String),
+      status:
+          ExcuseStatus.values.byNameOr(request['status'], ExcuseStatus.unknown),
       isApplicable: json['state'] != 'cancelled',
     );
   }

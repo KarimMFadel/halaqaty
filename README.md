@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-blue.svg)](https://flutter.dev)
-[![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)](https://go.dev)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8.svg)](https://go.dev)
 [![LiveKit](https://img.shields.io/badge/Audio-LiveKit-orange.svg)](https://livekit.io)
 
 ---
@@ -59,7 +59,7 @@ The queue can be **reset and reused multiple times** in a single session — for
 | **File Storage** | RustFS (S3-compatible, self-hosted) | Cost-effective, self-hosted, no vendor lock-in |
 | **Push Notifications** | Firebase Cloud Messaging (FCM) | Industry standard, cross-platform |
 | **Auth** | Firebase Auth | Email/password sign-in; Google and Apple are planned; phone is supplementary verification only |
-| **Deployment** | Docker Compose on Hetzner CX22 | Start cheap (~$8/mo), single-server MVP; no Kubernetes in MVP ([ADR-014](docs/engineering/architecture/adr/ADR-014-mvp-deployment.md)) |
+| **Deployment** | Docker Compose on Hetzner CX23 | Start cheap (~€14/mo), single-server MVP; no Kubernetes in MVP ([ADR-014](docs/engineering/architecture/adr/ADR-014-mvp-deployment.md)) |
 
 ---
 
@@ -80,7 +80,7 @@ halaqaty/
 │   └── memory/constitution.md       ← Governing document — read before writing any code
 ├── .github/                        ← Copilot agents, skills, prompts, workflows
 ├── .opencode/                      ← OpenCode agent and skill definitions
-├── backend/                        ← Go 1.26 service (module halaqaty/backend) — see backend/ layout
+├── backend/                        ← Go 1.27 service (module halaqaty/backend) — see backend/ layout
 ├── mobile/                         ← Flutter app (package halaqaty_mobile) — see mobile/ layout
 ├── specs/                          ← Spec-Kit per-feature specs (generated, do not edit manually)
 │                                   ← each subdirectory is a feature (e.g., 001-auth-roles-profile)

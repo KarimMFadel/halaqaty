@@ -1,3 +1,4 @@
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/media_connection.dart';
@@ -81,7 +82,8 @@ class SessionParticipant {
       SessionParticipant(
         userId: json[SessionJsonKeys.userId] as String?,
         displayName: json[SessionJsonKeys.displayName] as String?,
-        role: CircleRole.values.byName(json[SessionJsonKeys.role] as String),
+        role: CircleRole.values
+            .byNameOr(json[SessionJsonKeys.role], CircleRole.unknown),
         isCurrentlyPresent:
             json[SessionJsonKeys.isCurrentlyPresent] as bool? ?? false,
         handRaisedAt: _date(json[SessionJsonKeys.handRaisedAt]),

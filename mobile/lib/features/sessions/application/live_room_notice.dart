@@ -40,9 +40,11 @@ LiveRoomStanding _standing(SessionRoomState room) {
     default:
   }
   if (room.speakRequest case final request?) {
-    return request.requestedByRole == CircleRole.supervisor
-        ? LiveRoomStanding.askedBySupervisor
-        : LiveRoomStanding.askedByTeacher;
+    return switch (request.requestedByRole) {
+      CircleRole.teacher => LiveRoomStanding.askedByTeacher,
+      CircleRole.supervisor => LiveRoomStanding.askedBySupervisor,
+      CircleRole.student || CircleRole.unknown => LiveRoomStanding.asked,
+    };
   }
   if (!room.isModerator) {
     final turn = studentTurn(room.queueState?.queue, room.currentUserId);

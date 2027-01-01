@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/home/presentation/home_labels.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 
 const _arabic = HomeLabels(rtl: true, timezone: 'Africa/Cairo');
 const _english = HomeLabels(rtl: false, timezone: 'Africa/Cairo');
@@ -31,6 +32,18 @@ void main() {
     expect(_arabic.count(HomeCount.student, 2, isObject: true), 'طالبين');
     expect(_english.count(HomeCount.day, 1), '1 day');
     expect(_english.count(HomeCount.day, 2), '2 days');
+  });
+
+  test('a part that only a newer version knows still shows its range', () {
+    final open = (
+      range: (surahId: 67, fromAyah: 1, toSurahId: 67, toAyah: 30),
+      rest: null,
+      setAt: DateTime.utc(2027),
+    );
+    expect(_plain(_arabic.assigned(AssignmentPart.unknown, open)),
+        'الملك 1–30 غير معروف');
+    expect(_plain(_english.assigned(AssignmentPart.unknown, open)),
+        endsWith('1–30, Unknown'));
   });
 
   test('what waits agrees with its verb', () {

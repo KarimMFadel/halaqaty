@@ -83,7 +83,9 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
                             ),
                             trailing: FilledButton(
                               key: Key('acceptInvitation-${invitation.id}'),
-                              onPressed: accepting.contains(invitation.id)
+                              // Nobody accepts a role they cannot read.
+                              onPressed: accepting.contains(invitation.id) ||
+                                      invitation.role == CircleRole.unknown
                                   ? null
                                   : () =>
                                       _accept(context, ref, invitation, rtl),
@@ -149,5 +151,8 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
         CircleRole.student =>
           rtl ? 'دعوة للانضمام كطالب' : 'Student invitation',
         CircleRole.supervisor => rtl ? 'مشرف' : 'Supervisor',
+        CircleRole.unknown => rtl
+            ? 'دعوة إلى دور لا تعرفه هذه النسخة. حدّث التطبيق.'
+            : 'Invitation to a role this version does not know. Update the app.',
       };
 }

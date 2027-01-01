@@ -1000,6 +1000,11 @@ class AuthController extends StateNotifier<AuthState> {
   Future<void> _handleDioError(DioException e) async {
     if (e.response?.statusCode == 401) {
       await _clearLocalSession();
+      if (mounted && state.errorMessage == null) {
+        // The server does not know this sign-in. Like the web app, the form
+        // must not say which part was wrong.
+        state = state.copyWith(errorMessage: 'invalid-credential');
+      }
       return;
     }
 

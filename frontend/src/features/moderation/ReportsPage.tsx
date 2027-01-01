@@ -65,7 +65,7 @@ function ReportRow({ report }: { report: Schema<'StaffReportSummary'> }) {
           <span><span className="block font-semibold"><bdi>{name}</bdi></span><span className="block">{pick(reasonTexts[report.reason])}</span></span>
           <span className="text-sm text-muted"><span className="block">{pick(targetTexts[report.target])}</span><span className="block">{dateTime(report.created_at)}</span></span>
           <span className="flex flex-wrap gap-2 md:justify-end">
-            {role && role !== 'student' && <StatusChip label={{ icon: GraduationCap, text: sentByTexts[role] }} tone={report.outcome ? 'soft' : 'gold'} />}
+            {(role === 'teacher' || role === 'supervisor') && <StatusChip label={{ icon: GraduationCap, text: sentByTexts[role] }} tone={report.outcome ? 'soft' : 'gold'} />}
             {report.outcome && <StatusChip label={{ icon: CircleCheck, text: outcomeTexts[report.outcome] }} />}
           </span>
         </span>

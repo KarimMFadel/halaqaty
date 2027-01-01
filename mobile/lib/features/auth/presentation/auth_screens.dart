@@ -138,192 +138,198 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Center(child: HalaqatyLogo(size: 56)),
-                const SizedBox(height: 8),
-                Text(
-                  isRtl
-                      ? 'أنشئ حسابك للانضمام إلى حلقتك'
-                      : 'Create your account to join your circle',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-                const SizedBox(height: 24),
-                // Display name
-                TextFormField(
-                  key: const Key('displayNameField'),
-                  controller: _displayNameController,
-                  textInputAction: TextInputAction.next,
-                  textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-                  decoration: InputDecoration(
-                    labelText: isRtl ? 'الاسم المعروض' : 'Display Name',
+            child: AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: HalaqatyLogo(size: 56)),
+                  const SizedBox(height: 8),
+                  Text(
+                    isRtl
+                        ? 'أنشئ حسابك للانضمام إلى حلقتك'
+                        : 'Create your account to join your circle',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                   ),
-                  validator: (value) {
-                    final v = value?.trim() ?? '';
-                    if (v.isEmpty) {
-                      return isRtl
-                          ? 'الاسم المعروض مطلوب'
-                          : 'Display name is required';
-                    }
-                    if (v.length < 2) {
-                      return isRtl
-                          ? 'الاسم يجب أن يكون حرفين على الأقل'
-                          : 'Display name must be at least 2 characters';
-                    }
-                    if (v.length > 100) {
-                      return isRtl
-                          ? 'الاسم يجب أن لا يتجاوز 100 حرف'
-                          : 'Display name must be at most 100 characters';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                // Email
-                TextFormField(
-                  key: const Key('emailField'),
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: isRtl ? 'البريد الإلكتروني' : 'Email',
+                  const SizedBox(height: 24),
+                  // Display name
+                  TextFormField(
+                    key: const Key('displayNameField'),
+                    controller: _displayNameController,
+                    autofillHints: const [AutofillHints.name],
+                    textInputAction: TextInputAction.next,
+                    textDirection:
+                        isRtl ? TextDirection.rtl : TextDirection.ltr,
+                    decoration: InputDecoration(
+                      labelText: isRtl ? 'الاسم المعروض' : 'Display Name',
+                    ),
+                    validator: (value) {
+                      final v = value?.trim() ?? '';
+                      if (v.isEmpty) {
+                        return isRtl
+                            ? 'الاسم المعروض مطلوب'
+                            : 'Display name is required';
+                      }
+                      if (v.length < 2) {
+                        return isRtl
+                            ? 'الاسم يجب أن يكون حرفين على الأقل'
+                            : 'Display name must be at least 2 characters';
+                      }
+                      if (v.length > 100) {
+                        return isRtl
+                            ? 'الاسم يجب أن لا يتجاوز 100 حرف'
+                            : 'Display name must be at most 100 characters';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return isRtl ? 'البريد مطلوب' : 'Email is required';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // Password
-                TextFormField(
-                  key: const Key('passwordField'),
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: isRtl ? 'كلمة المرور' : 'Password',
-                    suffixIcon: IconButton(
-                      tooltip: _obscurePassword
-                          ? (isRtl ? 'إظهار كلمة المرور' : 'Show password')
-                          : (isRtl ? 'إخفاء كلمة المرور' : 'Hide password'),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
+                  // Email
+                  TextFormField(
+                    key: const Key('emailField'),
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: isRtl ? 'البريد الإلكتروني' : 'Email',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return isRtl ? 'البريد مطلوب' : 'Email is required';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Password
+                  TextFormField(
+                    key: const Key('passwordField'),
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: InputDecoration(
+                      labelText: isRtl ? 'كلمة المرور' : 'Password',
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? (isRtl ? 'إظهار كلمة المرور' : 'Show password')
+                            : (isRtl ? 'إخفاء كلمة المرور' : 'Hide password'),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
                       ),
                     ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return isRtl
+                            ? 'كلمة المرور مطلوبة'
+                            : 'Password is required';
+                      }
+                      if (value.length < 6) {
+                        return isRtl
+                            ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل'
+                            : 'Password must be at least 6 characters';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return isRtl
-                          ? 'كلمة المرور مطلوبة'
-                          : 'Password is required';
-                    }
-                    if (value.length < 6) {
-                      return isRtl
-                          ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل'
-                          : 'Password must be at least 6 characters';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // Preferred language
-                DropdownButtonFormField<String>(
-                  key: const Key('languageDropdown'),
-                  initialValue: _selectedLanguage,
-                  decoration: InputDecoration(
-                    labelText: isRtl ? 'اللغة المفضلة' : 'Preferred Language',
+                  // Preferred language
+                  DropdownButtonFormField<String>(
+                    key: const Key('languageDropdown'),
+                    initialValue: _selectedLanguage,
+                    decoration: InputDecoration(
+                      labelText: isRtl ? 'اللغة المفضلة' : 'Preferred Language',
+                    ),
+                    items: _supportedLanguages
+                        .map(
+                          (l) => DropdownMenuItem(
+                            value: l.code,
+                            child: Text(isRtl ? l.labelAr : l.labelEn),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => _selectedLanguage = v);
+                        // Registration choice drives UI direction immediately
+                        // (FR-029), before the account exists.
+                        ref
+                            .read(appLocaleControllerProvider.notifier)
+                            .selectLanguage(v);
+                      }
+                    },
                   ),
-                  items: _supportedLanguages
-                      .map(
-                        (l) => DropdownMenuItem(
-                          value: l.code,
-                          child: Text(isRtl ? l.labelAr : l.labelEn),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() => _selectedLanguage = v);
-                      // Registration choice drives UI direction immediately
-                      // (FR-029), before the account exists.
-                      ref
-                          .read(appLocaleControllerProvider.notifier)
-                          .selectLanguage(v);
-                    }
-                  },
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  isRtl
-                      ? 'إذا علّمت غيرك في حلقتي، فاسمك جزء من إسناد طلابك. وإذا حذفت حسابك يومًا، فسنسألك هل يبقى اسمك على سجلاتهم.'
-                      : "If you teach others here, your name is part of your students' isnad. If you ever delete your account, we will ask whether it may stay on their records.",
-                  key: const Key('registerNameNotice'),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-                const SizedBox(height: 24),
-
-                FilledButton(
-                  key: const Key('submitButton'),
-                  onPressed: isLoading ? null : _submit,
-                  child: isLoading
-                      ? _submitProgress(context)
-                      : Text(isRtl ? 'إنشاء حساب' : 'Register'),
-                ),
-                const SizedBox(height: 16),
-                // The email reaches us before the agreement screen, so what
-                // it is for, and both texts, are here as well (FR-073).
-                Text(
-                  isRtl
-                      ? 'نستخدم بريدك الإلكتروني لإنشاء حسابك وتسجيل دخولك.'
-                      : 'We use your email to create your account and sign you in.',
-                  key: const Key('registerEmailNotice'),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  children: [
-                    for (final text in LegalText.values)
-                      TextButton(
-                        key: Key('registerLegal-${text.name}'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                        ),
-                        onPressed: () => context.push(text.path),
-                        child: Text(text.title(rtl: isRtl)),
-                      ),
-                  ],
-                ),
-                TextButton(
-                  key: const Key('registerToLoginLink'),
-                  onPressed: () => context.push('/login'),
-                  child: Text(
+                  const SizedBox(height: 24),
+                  Text(
                     isRtl
-                        ? 'لديك حساب بالفعل؟ تسجيل الدخول'
-                        : 'Already registered? Sign in',
+                        ? 'إذا علّمت غيرك في حلقتي، فاسمك جزء من إسناد طلابك. وإذا حذفت حسابك يومًا، فسنسألك هل يبقى اسمك على سجلاتهم.'
+                        : "If you teach others here, your name is part of your students' isnad. If you ever delete your account, we will ask whether it may stay on their records.",
+                    key: const Key('registerNameNotice'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 24),
+
+                  FilledButton(
+                    key: const Key('submitButton'),
+                    onPressed: isLoading ? null : _submit,
+                    child: isLoading
+                        ? _submitProgress(context)
+                        : Text(isRtl ? 'إنشاء حساب' : 'Register'),
+                  ),
+                  const SizedBox(height: 16),
+                  // The email reaches us before the agreement screen, so what
+                  // it is for, and both texts, are here as well (FR-073).
+                  Text(
+                    isRtl
+                        ? 'نستخدم بريدك الإلكتروني لإنشاء حسابك وتسجيل دخولك.'
+                        : 'We use your email to create your account and sign you in.',
+                    key: const Key('registerEmailNotice'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      for (final text in LegalText.values)
+                        TextButton(
+                          key: Key('registerLegal-${text.name}'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: () => context.push(text.path),
+                          child: Text(text.title(rtl: isRtl)),
+                        ),
+                    ],
+                  ),
+                  TextButton(
+                    key: const Key('registerToLoginLink'),
+                    onPressed: () => context.push('/login'),
+                    child: Text(
+                      isRtl
+                          ? 'لديك حساب بالفعل؟ تسجيل الدخول'
+                          : 'Already registered? Sign in',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -397,99 +403,106 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Center(child: HalaqatyLogo(size: 56)),
-                const SizedBox(height: 8),
-                Text(
-                  isRtl
-                      ? 'مرحباً بعودتك إلى حلقاتك'
-                      : 'Welcome back to your circles',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-                const SizedBox(height: 24),
-                TextFormField(
-                  key: const Key('emailField'),
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: isRtl ? 'البريد الإلكتروني' : 'Email',
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return isRtl ? 'البريد مطلوب' : 'Email is required';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  key: const Key('passwordField'),
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: isRtl ? 'كلمة المرور' : 'Password',
-                    suffixIcon: IconButton(
-                      tooltip: _obscurePassword
-                          ? (isRtl ? 'إظهار كلمة المرور' : 'Show password')
-                          : (isRtl ? 'إخفاء كلمة المرور' : 'Hide password'),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
-                      ),
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return isRtl
-                          ? 'كلمة المرور مطلوبة'
-                          : 'Password is required';
-                    }
-                    return null;
-                  },
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    key: const Key('forgotPasswordLink'),
-                    onPressed: isLoading
-                        ? null
-                        : () => context.push(passwordResetPath,
-                            extra: _emailController.text.trim()),
-                    child: Text(
-                      isRtl ? 'نسيت كلمة المرور؟' : 'Forgot password?',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  key: const Key('submitButton'),
-                  onPressed: isLoading ? null : _submit,
-                  child: isLoading
-                      ? _submitProgress(context)
-                      : Text(isRtl ? 'دخول' : 'Sign In'),
-                ),
-                TextButton(
-                  key: const Key('loginToRegisterLink'),
-                  onPressed: () => context.push('/register'),
-                  child: Text(
+            child: AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: HalaqatyLogo(size: 56)),
+                  const SizedBox(height: 8),
+                  Text(
                     isRtl
-                        ? 'ليس لديك حساب؟ إنشاء حساب'
-                        : 'No account yet? Create one',
+                        ? 'مرحباً بعودتك إلى حلقاتك'
+                        : 'Welcome back to your circles',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  TextFormField(
+                    key: const Key('emailField'),
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [
+                      AutofillHints.username,
+                      AutofillHints.email,
+                    ],
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: isRtl ? 'البريد الإلكتروني' : 'Email',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return isRtl ? 'البريد مطلوب' : 'Email is required';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    key: const Key('passwordField'),
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    autofillHints: const [AutofillHints.password],
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: InputDecoration(
+                      labelText: isRtl ? 'كلمة المرور' : 'Password',
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? (isRtl ? 'إظهار كلمة المرور' : 'Show password')
+                            : (isRtl ? 'إخفاء كلمة المرور' : 'Hide password'),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                      ),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return isRtl
+                            ? 'كلمة المرور مطلوبة'
+                            : 'Password is required';
+                      }
+                      return null;
+                    },
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      key: const Key('forgotPasswordLink'),
+                      onPressed: isLoading
+                          ? null
+                          : () => context.push(passwordResetPath,
+                              extra: _emailController.text.trim()),
+                      child: Text(
+                        isRtl ? 'نسيت كلمة المرور؟' : 'Forgot password?',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('submitButton'),
+                    onPressed: isLoading ? null : _submit,
+                    child: isLoading
+                        ? _submitProgress(context)
+                        : Text(isRtl ? 'دخول' : 'Sign In'),
+                  ),
+                  TextButton(
+                    key: const Key('loginToRegisterLink'),
+                    onPressed: () => context.push('/register'),
+                    child: Text(
+                      isRtl
+                          ? 'ليس لديك حساب؟ إنشاء حساب'
+                          : 'No account yet? Create one',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

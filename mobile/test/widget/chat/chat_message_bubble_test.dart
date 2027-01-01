@@ -28,6 +28,30 @@ Widget _host(TextDirection direction, Widget child) => MaterialApp(
     );
 
 void main() {
+  testWidgets('a message of an unknown type asks to update', (tester) async {
+    final message = ChatMessage.fromJson(const {
+      'id': 'm1',
+      'sender_id': 'sender',
+      'circle_id': 'c',
+      'content': 'raw',
+      'message_type': 'added_later',
+      'sent_at': '2026-12-31T10:00:00Z',
+      'delivery_status': 'delivered',
+    });
+    for (final (direction, words) in [
+      (TextDirection.rtl, 'رسالة لا تعرضها هذه النسخة. حدّث التطبيق.'),
+      (
+        TextDirection.ltr,
+        'This version cannot show this message. Update the app.'
+      ),
+    ]) {
+      await tester.pumpWidget(
+          _host(direction, ChatMessageBubble(message: message, isOwn: false)));
+      expect(find.text(words), findsOneWidget);
+      expect(find.text('raw'), findsNothing);
+    }
+  });
+
   for (final (direction, member) in [
     (TextDirection.rtl, 'عضو'),
     (TextDirection.ltr, 'Member'),

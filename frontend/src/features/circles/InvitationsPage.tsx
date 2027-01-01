@@ -8,7 +8,7 @@ import { personName } from '@/lib/personName'
 import { useDateTexts } from '@/lib/useDateTexts'
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, LoadError, Loading, SectionTitle, SelectField, toast } from '@/ui'
 import { staffErrorText } from './circleErrors'
-import { archivedNotice, roleText } from './labels'
+import { archivedNotice, roleText, unknownInvitation } from './labels'
 import { PersonSearch, type FoundPerson } from './PersonSearch'
 import { circleInvitationsQuery } from './queries'
 import { circleMembersQuery, circleQuery, useCircle, useCircleRole } from './useCircle'
@@ -122,7 +122,7 @@ function PendingInvitations() {
           {invitations.data!.map((invitation) => (
             <li key={invitation.id} className="flex items-center gap-3 px-4 py-2">
               <div className="min-w-0 flex-1">
-                <p className="font-semibold">{invitation.role === 'teacher' ? t('دعوة معلم', 'Teacher invitation') : t('دعوة طالب', 'Student invitation')}</p>
+                <p className="font-semibold">{invitation.role === 'teacher' ? t('دعوة معلم', 'Teacher invitation') : invitation.role === 'student' ? t('دعوة طالب', 'Student invitation') : pick(unknownInvitation)}</p>
                 <p className="text-sm break-all text-muted">{recipientName(invitation)}</p>
                 <p className="text-sm text-muted">{date(invitation.created_at)}</p>
               </div>

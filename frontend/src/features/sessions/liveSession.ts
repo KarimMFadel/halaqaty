@@ -155,9 +155,10 @@ export class LiveSession {
       if (isAbandoned()) return
       this.cancel('enter')
       this.lastEvent = ''
+      const me = participants.find((person) => person.user_id === this.view.userId)
       this.set({
         status: 'connected', session: entry.session, participants, isLocked: entry.session.is_locked,
-        isModerator: entry.is_moderator, hasActionError: false,
+        isModerator: entry.is_moderator && (!me || isManager(me)), hasActionError: false,
       })
       this.openQueue(sessionId)
       this.follow(sessionId)

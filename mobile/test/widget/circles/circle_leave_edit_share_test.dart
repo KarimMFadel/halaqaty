@@ -72,6 +72,7 @@ CircleResponse _circle({
   String name = 'حلقة النور',
   bool isArchived = false,
   int maxCapacity = 30,
+  String joinPolicy = 'open',
 }) =>
     CircleResponse(
       id: 'circle-1',
@@ -83,11 +84,13 @@ CircleResponse _circle({
       maxCapacity: maxCapacity,
       createdAt: DateTime.utc(2026, 8, 1),
       isArchived: isArchived,
+      joinPolicy: joinPolicy,
     );
 
 Widget _app({
   required CircleRole role,
   bool isArchived = false,
+  String joinPolicy = 'open',
   _FakeCircleApi? api,
   TextDirection direction = TextDirection.rtl,
 }) =>
@@ -98,7 +101,8 @@ Widget _app({
         ),
         circleApiClientProvider.overrideWithValue(api ?? _FakeCircleApi()),
         circleDetailProvider('circle-1').overrideWith(
-          (_) => Future.value(_circle(isArchived: isArchived)),
+          (_) => Future.value(
+              _circle(isArchived: isArchived, joinPolicy: joinPolicy)),
         ),
         circleMembersProvider('circle-1').overrideWith(
           (_) => Future.value([
@@ -245,7 +249,7 @@ void main() {
         await _openDetail(tester, _app(role: role));
         expect(
           find.byKey(const Key('openJoinRequests')),
-          role == CircleRole.student ? findsNothing : findsOneWidget,
+          role.isStaff ? findsOneWidget : findsNothing,
           reason: role.name,
         );
       }
@@ -253,6 +257,54 @@ void main() {
       await _openDetail(
           tester, _app(role: CircleRole.teacher, isArchived: true));
       expect(find.byKey(const Key('openJoinRequests')), findsNothing);
+    });
+
+    testWidgets('an unknown way to join is not called open', (tester) async {
+      await _openDetail(
+          tester, _app(role: CircleRole.teacher, joinPolicy: 'added_later'));
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('openJoinRequests')),
+              matching: find.text('غير معروف')),
+          findsOneWidget);
+      expect(find.text('الانضمام مفتوح'), findsNothing);
+    });
+
+    testWidgets(
+        'choices this version does not know stay as they are when saved',
+        (tester) async {
+      final api = _FakeCircleApi();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          circleCredentialsProvider.overrideWith(
+              (_) => () async => (token: 'token', sessionId: 'session')),
+          circleApiClientProvider.overrideWithValue(api),
+        ],
+        child: MaterialApp(
+          home: EditCircleScreen(
+            circle: CircleResponse(
+              id: 'circle-1',
+              name: 'Fajr',
+              inviteCode: 'CODE',
+              inviteLink: 'https://example.test/CODE',
+              createdAt: DateTime.utc(2026),
+              genderRestriction: 'added_later',
+              language: 'xx',
+              joinPolicy: 'added_later',
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Unknown'), findsNWidgets(2));
+
+      await tester.ensureVisible(find.byKey(const Key('editCircleSaveButton')));
+      await tester.tap(find.byKey(const Key('editCircleSaveButton')));
+      await tester.pumpAndSettle();
+      final sent = api.updates.single;
+      expect(sent['gender_restriction'], 'added_later');
+      expect(sent['language'], 'xx');
+      expect(sent['join_policy'], 'added_later');
     });
 
     testWidgets('capacity above 30 is refused before sending', (tester) async {

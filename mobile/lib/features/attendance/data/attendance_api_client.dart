@@ -1,14 +1,17 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 
-enum AttendanceStatus { present, late, absent, excused }
+/// How a session was attended. [unknown] is a status that this version does not
+/// know.
+enum AttendanceStatus { present, late, absent, excused, unknown }
 
 extension AttendanceStatusWire on AttendanceStatus {
   String get value => name;
 
   static AttendanceStatus parse(String value) =>
-      AttendanceStatus.values.firstWhere((status) => status.name == value);
+      AttendanceStatus.values.byNameOr(value, AttendanceStatus.unknown);
 }
 
 class AttendanceCorrection {

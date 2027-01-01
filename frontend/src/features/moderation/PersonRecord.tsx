@@ -42,7 +42,7 @@ function Entry({ action, onReverse }: { action: AccountAction; onReverse: () => 
       <p className="text-sm text-muted">{dateTime(action.created_at)}</p>
       {action.from_this_report && <p className="text-sm text-muted">{t('القرار المسجل على هذا البلاغ', 'Decided on this report')}</p>}
       <p className="text-sm text-muted">{standing}</p>
-      {action.counts && <Button variant="outlined" className="mt-1" onClick={onReverse}>{action.kind === 'warning' ? t('سحب التحذير', 'Withdraw warning') : t('إعادة فتح الحساب', 'Reopen account')}</Button>}
+      {action.counts && action.kind in wording && <Button variant="outlined" className="mt-1" onClick={onReverse}>{action.kind === 'warning' ? t('سحب التحذير', 'Withdraw warning') : t('إعادة فتح الحساب', 'Reopen account')}</Button>}
     </li>
   )
 }

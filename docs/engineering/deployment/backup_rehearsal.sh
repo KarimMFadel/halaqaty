@@ -50,7 +50,7 @@ sed -n '/^# \/etc\/systemd\/journald.conf.d\/halaqaty.conf/,/^```/p' $scripts/DE
 dockerd > /var/log/dockerd.log 2>&1 &
 for _ in $(seq 60); do docker info > /dev/null 2>&1 && break; sleep 1; done
 # Only to read the images that this computer already has.
-DOCKER_HOST=unix:///outer.sock docker save rustfs/rustfs:1.1.0 postgres:16-alpine debian:bookworm-slim | docker load -q > /dev/null
+DOCKER_HOST=unix:///outer.sock docker save rustfs/rustfs:1.1.0 postgres:18-alpine debian:bookworm-slim | docker load -q > /dev/null
 cd /app
 sed -n '/^# \/app\/docker-compose.yml/,/^```/p' $scripts/DEPLOYMENT.md | grep -v '^```' > docker-compose.yml
 # A loaded image has no registry digest.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { fromNewerServer } from '@/test/show'
 import type { Participant } from './events'
+import { speakRequestText, stageWords, studentTurnWords } from './labels'
 import { othersWithoutManager } from './participants'
 import { testEntry, testQueue } from './testQueue'
 import { canCorrectGrade, roomSeats, studentTurn, teacherStep } from './turns'
@@ -51,6 +53,37 @@ describe('roomSeats', () => {
     expect(shown).toHaveLength(12)
     expect(hidden).toBe(8)
     expect(shown.find((seat) => seat.look === 'now')?.name).toBe('Student 15')
+  })
+})
+
+describe('a round of a newer server', () => {
+  const unknownEntry = testEntry(1, { status: fromNewerServer })
+
+  it('shows a student an unknown turn as unknown, with nothing to ask', () => {
+    const turn = studentTurn(testQueue({ entries: [unknownEntry] }), 'u1')
+    expect(turn).toMatchObject({ kind: 'unknown', canAskToSkip: false })
+    expect(studentTurnWords(turn, true).title[1]).toBe('Your turn: Unknown')
+  })
+
+  it('never ends a round in one press over a turn that may still be open', () => {
+    const queue = testQueue({ entries: [unknownEntry, testEntry(2, { status: 'completed' })], next_prepared_round: { round_number: 2 } as never })
+    expect(teacherStep(queue, 'teacher', null).main).toBeNull()
+  })
+
+  it('says and offers nothing about an unknown stage of the round', () => {
+    const queue = testQueue({ lifecycle: fromNewerServer, entries: [testEntry(1, { status: 'completed' })] })
+    expect(stageWords(queue).headline[1]).toBe('Unknown')
+    expect(teacherStep(queue, 'teacher', null).main).toBeNull()
+    expect(canCorrectGrade(queue, queue.entries[0]!, 'teacher')).toBe(false)
+  })
+
+  it('does not say who asks to speak when the role is unknown', () =>
+    expect(speakRequestText(fromNewerServer)[1]).toBe('You are asked to speak'))
+
+  it('keeps a person of an unknown role in the circle', () => {
+    const person: Participant = { user_id: 'a', role: fromNewerServer, display_name: 'A', is_currently_present: true, hand_raised_at: null }
+    expect(roomSeats(null, [person]).shown).toEqual([{ name: 'A', look: 'plain' }])
+    expect(roomSeats(testQueue({ entries: [unknownEntry] }), []).shown[0]?.look).toBe('plain')
   })
 })
 

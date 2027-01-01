@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,6 +92,9 @@ type MiddlewareSet struct {
 	// ReportMetrics says how long open chat reports have waited (OQ-073).
 	ReportMetrics *metrics.ReportMetrics
 	MetricsToken  string
+	// MinAppBuild is announced on every answer. No request is refused for it, so
+	// a person with an old app can still sign out and close the account.
+	MinAppBuild int
 }
 
 // Router wires API routes and middleware in one place.
@@ -158,7 +162,9 @@ func (r *Router) Handler() http.Handler {
 	timedUpload := logged(phttp.TimeoutMiddleware(uploadTimeout, upload))
 	realtimeUpgrade := logged(standard)
 
+	minAppBuild := strconv.Itoa(r.mw.MinAppBuild)
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set(httpconst.HeaderMinAppBuild, minAppBuild)
 		switch {
 		case isRealtimeWebSocketUpgrade(req):
 			realtimeUpgrade.ServeHTTP(w, req)

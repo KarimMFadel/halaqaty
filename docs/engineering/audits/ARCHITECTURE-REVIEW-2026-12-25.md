@@ -224,6 +224,7 @@ Fix: load again when the page opens. Home asks for its own next session.
 **10. Installed old apps can get stuck after a server update. M, in small pieces. Before the first store release.**
 *Read.* After the next change of the terms, an old app cannot sign up new people. An unknown excuse status, role or message type makes the old app fail; one new excuse status would break the whole calendar month. There is no "please update" page. The path has a version (`/api/v1`), and unknown extra fields are ignored by the app, which is good. The server refuses unknown fields in a request ([`json.go`](../../../backend/internal/platform/http/json.go)), so removing an accepted field breaks old apps.
 Fix: an update page, an "unknown" value in the app's lists, and a written rule: never remove a field that was accepted.
+**Fixed on 2026-12-31.** The server can name the oldest app build that still works, and an older app shows an "Update the app" page; by default none is stopped. Both apps show a value they do not know as "Unknown", and an unknown role gives no rights. The rule is in the [contracts README](../../contracts/README.md#old-versions-of-the-app).
 
 **11. Some actions can happen twice or lose something. S each.**
 A circle, an unplanned session and a direct message can be created twice (section 2). A failed reply in chat is sent again as a normal message, without what it replied to ([`pending_message_store.dart`](../../../mobile/lib/features/chat/data/pending_message_store.dart), *read*).
@@ -361,7 +362,7 @@ Done items are marked. Each line can be its own small change.
 
 9. Queue commands on one connection (6). **Done.**
 10. The two repeating jobs (7, 8). **Done.**
-11. Update page, unknown values, and the rule for old apps (10).
+11. Update page, unknown values, and the rule for old apps (10). **Done.**
 12. Home's own next session (the rest of 9).
 13. Repeat-safe circle, session and direct message; replies kept (11).
 14. "Read up to here" (2, **done**), time limits (13), a separate limit for LiveKit's calls, and a live room that keeps trying to reconnect (section 5; **done** in the mobile app).

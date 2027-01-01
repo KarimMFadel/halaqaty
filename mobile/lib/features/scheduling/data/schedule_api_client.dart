@@ -46,6 +46,15 @@ class SchedulePlanInput {
   final String? intervalUnit;
   final List<String>? selectedDates;
 
+  /// False for a repeat that only a newer server knows: the edit form would
+  /// show it, and save it, as another one.
+  bool get isKnownRepeat => switch (mode) {
+        ScheduleModes.weekdayPattern || ScheduleModes.selectedDates => true,
+        ScheduleModes.interval =>
+          const {null, 'day', 'week'}.contains(intervalUnit),
+        _ => false,
+      };
+
   Map<String, dynamic> toJson() => {
         'mode': mode,
         'anchor_local_date': anchorLocalDate,

@@ -3,7 +3,8 @@ import { ApiError } from '@/api/errors'
 import { isAccessLost, joinErrorText, staffErrorText } from './circleErrors'
 import { isWaitingRequest, readInvite, type JoinAnswer } from './invite'
 import { canChangeRole, canOpenDirectChat, canRemoveMember, circleTabs } from './roleRules'
-import type { CircleRole } from './useCircle'
+import { fromNewerServer } from '@/test/show'
+import { isStaffRole, type CircleRole } from './useCircle'
 
 const conflict = (message: string) => new ApiError(409, { error: { code: 'ERR_CONFLICT', message } })
 
@@ -75,5 +76,19 @@ describe('roles', () => {
     expect(circleTabs('teacher', false)).toEqual([...shared, 'progress', 'excuses', 'invitations', 'requests', 'manage'])
     expect(circleTabs('teacher', true)).toEqual([...shared, 'progress', 'excuses'])
     expect(circleTabs('student', true)).toEqual(shared)
+  })
+
+  it('gives a role this version does not know no more than a student has', () => {
+    const unknown = viewer(fromNewerServer)
+    expect(isStaffRole(fromNewerServer)).toBe(false)
+    expect(circleTabs(fromNewerServer, false)).toEqual(circleTabs('student', false))
+    expect(canChangeRole(unknown, other('student'))).toBe(false)
+    expect(canRemoveMember(unknown, other('student'))).toBe(false)
+    expect(canOpenDirectChat(unknown, other('student'))).toBe(false)
+  })
+
+  it('offers no change of a role it does not know, and no private chat with that person', () => {
+    expect(canChangeRole(viewer('teacher'), other(fromNewerServer))).toBe(false)
+    for (const role of ['teacher', 'student'] as const) expect(canOpenDirectChat(viewer(role), other(fromNewerServer))).toBe(false)
   })
 })

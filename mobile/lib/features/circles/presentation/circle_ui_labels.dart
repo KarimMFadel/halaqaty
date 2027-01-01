@@ -1,3 +1,5 @@
+import 'package:halaqaty_mobile/core/server_value.dart';
+
 String circleCancelLabel(bool rtl) => rtl ? 'إلغاء' : 'Cancel';
 String circleMutationErrorLabel(bool rtl) => rtl
     ? 'تعذر إكمال الطلب. حاول مرة أخرى'
@@ -24,25 +26,25 @@ String joinRequestWaitingLabel(bool rtl) =>
 String askToJoinLabel(bool rtl) => rtl ? 'اطلب الانضمام' : 'Ask to join';
 
 /// Localized display name for a circle language code so user-facing copy never
-/// exposes the raw database value. Unknown codes fall back to the code itself.
+/// exposes the raw database value.
 String circleLanguageLabel(String code, bool rtl) => switch (code) {
       'ar' => rtl ? 'العربية' : 'Arabic',
       'en' => rtl ? 'الإنجليزية' : 'English',
-      _ => code,
+      _ => unknownValueLabel(rtl),
     };
 
 /// Localized display name for a circle audience restriction. The single source
-/// for the restriction→copy mapping (mirrors [CircleDetailLabels]); unknown
-/// values render as "unspecified".
+/// for the restriction→copy mapping (mirrors [CircleDetailLabels]).
 String circleAudienceLabel(String restriction, bool rtl) =>
     switch (restriction) {
       'male' => rtl ? CircleDetailLabels.maleAr : CircleDetailLabels.maleEn,
       'female' =>
         rtl ? CircleDetailLabels.femaleAr : CircleDetailLabels.femaleEn,
       'mixed' => rtl ? CircleDetailLabels.mixedAr : CircleDetailLabels.mixedEn,
-      _ => rtl
+      'unspecified' => rtl
           ? CircleDetailLabels.unspecifiedAr
           : CircleDetailLabels.unspecifiedEn,
+      _ => unknownValueLabel(rtl),
     };
 
 abstract final class CircleDetailLabels {

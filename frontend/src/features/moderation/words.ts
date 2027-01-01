@@ -1,5 +1,5 @@
 import { ApiError, errorText } from '@/api/errors'
-import type { Text } from '@/i18n/locale'
+import { unknownText, type Text } from '@/i18n/locale'
 import type { AccountAction, Reason, StaffReport } from './rules'
 
 export const reasonTexts: Record<Reason, Text> = {
@@ -38,7 +38,7 @@ const reporterRoleTexts: Record<Role, Text> = {
   student: ['طالب في حلقة جمعتهما وقت البلاغ', 'Student in a circle they shared when it was sent'],
 }
 export const reporterRoleText = (role: StaffReport['reporter_role']): Text =>
-  role ? reporterRoleTexts[role] : ['لا توجد حلقة مسجلة جمعتهما وقت البلاغ', 'No circle on record that they shared when it was sent']
+  role ? (reporterRoleTexts[role] ?? unknownText) : ['لا توجد حلقة مسجلة جمعتهما وقت البلاغ', 'No circle on record that they shared when it was sent']
 
 export const actionTexts: Record<AccountAction['kind'], Text> = {
   warning: ['تحذير', 'Warning'],

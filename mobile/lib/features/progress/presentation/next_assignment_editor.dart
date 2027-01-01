@@ -93,13 +93,21 @@ class AssignmentParts extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        for (final part in AssignmentPart.values) ...[
-          if (part != AssignmentPart.values.first) const Divider(height: 1),
+        for (final part in AssignmentPart.settable) ...[
+          if (part != AssignmentPart.settable.first) const Divider(height: 1),
           _PartRow(
             part: part,
             open: open[part],
             draft: draft,
             controller: controller,
+            labels: labels,
+          ),
+        ],
+        if (open[AssignmentPart.unknown] case final part?) ...[
+          const Divider(height: 1),
+          AssignmentPartText(
+            part: AssignmentPart.unknown,
+            value: part.range.text(rtl: labels.rtl),
             labels: labels,
           ),
         ],

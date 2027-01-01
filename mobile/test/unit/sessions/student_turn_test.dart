@@ -65,6 +65,15 @@ void main() {
     expect(turn.isNext, isFalse);
   });
 
+  test('nothing is said about a round in an unknown stage', () {
+    final turn = studentTurn(
+        _queue([_entry('mine', 1, 'waiting', studentId: me)],
+            lifecycle: 'added_later'),
+        me);
+    expect(turn.kind, StudentTurnKind.unknown);
+    expect(turn.canAskToSkip, isFalse);
+  });
+
   test('nobody is next in a round that has not started', () {
     final turn = studentTurn(
         _queue([_entry('mine', 1, 'waiting', studentId: me)],

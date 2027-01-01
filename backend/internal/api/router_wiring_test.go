@@ -308,6 +308,9 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 			if rec.Code != http.StatusUnauthorized {
 				t.Fatalf("status: got %d, want %d body=%s", rec.Code, http.StatusUnauthorized, rec.Body.String())
 			}
+			if rec.Header().Get(httpconst.HeaderMinAppBuild) == "" {
+				t.Errorf("%s is missing", httpconst.HeaderMinAppBuild)
+			}
 			var envelope phttp.ErrorEnvelope
 			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 				t.Fatalf("decode error envelope: %v body=%s", err, rec.Body.String())

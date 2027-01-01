@@ -24,7 +24,7 @@ export function withEvent(people: Participant[], event: SessionEvent): Participa
 export const presentPeople = (people: Participant[]) => people.filter((person) => person.is_currently_present)
 
 /** A teacher or a supervisor manages the room (the server's own rule). */
-export const isManager = (person: Participant) => person.role !== 'student'
+export const isManager = (person: Participant) => person.role === 'teacher' || person.role === 'supervisor'
 
 /**
  * How many would stay without a teacher or supervisor if this person left, or

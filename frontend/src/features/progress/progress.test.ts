@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/errors'
 import type { Schema } from '@/api/client'
-import { canSave, clearPart, dueRange, emptyDraft, setPart, togglePart, type OpenPart } from './assignment'
+import { fromNewerServer } from '@/test/show'
+import { canSave, clearPart, dueRange, emptyDraft, inPartOrder, setPart, togglePart, type OpenPart } from './assignment'
 import { canExcuse } from './AttendanceHistory'
 import { progressLabels, type Recitation } from './labels'
 import { lastWeekBefore, monthThrough } from './periods'
@@ -18,6 +19,13 @@ const plain = (text: string) => text.replace(/[\u2060\u2066-\u2069]/g, '')
 const recitation = (change: Partial<Recitation> = {}): Recitation => ({
   id: 'r1', session_id: 's1', circle_id: 'c1', circle_name: 'النور', surah_id: 78, surah_name_arabic: 'النبأ', surah_name_transliterated: 'An-Naba',
   from_ayah: 1, to_ayah: 20, type: 'revision', grade: 'good', notes: null, completed_at: '2026-12-20T18:00:00Z', updated_after_access: false, ...change,
+})
+
+it('names values of a newer server neutrally', () => {
+  const labels = progressLabels('en')
+  expect([labels.recitationType(fromNewerServer), labels.grade(fromNewerServer)]).toEqual(['Unknown', 'Unknown'])
+  const parts = [{ part: fromNewerServer }, { part: 'revision' }] as OpenPart[]
+  expect(inPartOrder(parts).map(({ part }) => part)).toEqual(['revision', fromNewerServer])
 })
 
 describe('ranges', () => {

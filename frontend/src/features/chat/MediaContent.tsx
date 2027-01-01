@@ -7,16 +7,18 @@ import { Button, IconButton, Spinner } from '@/ui'
 import { isAccessLost } from './conversation'
 import type { Message } from './history'
 import { useVoicePlayer } from './useVoicePlayer'
-import { fileText, imageText, minutesAndSeconds, voiceText } from './words'
+import { fileText, imageText, minutesAndSeconds, unknownMessageText, voiceText } from './words'
 
 const renewUrl = async (messageId: string) =>
   unwrap(api.POST('/messages/{messageId}/media-url', { params: { path: { messageId } } }))
 
-/** The voice, image or PDF of a message. */
+/** The voice, image or PDF of a message. A type of a newer server is only named as such. */
 export function MediaContent({ message }: { message: Message }) {
+  const { pick } = useLocale()
   if (message.message_type === 'voice') return <VoiceContent message={message} />
   if (message.message_type === 'image') return <ImageContent message={message} />
-  return <FileContent message={message} />
+  if (message.message_type === 'file') return <FileContent message={message} />
+  return <p className="text-muted italic">{pick(unknownMessageText)}</p>
 }
 
 function Problem({ isDenied }: { isDenied: boolean }) {

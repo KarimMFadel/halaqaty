@@ -87,7 +87,7 @@ function RequestCard({ transfer, onAnswered }: { transfer: Transfer; onAnswered:
   }
   if (members.isPending) return <Loading />
   if (members.error) return <LoadError error={members.error} onRetry={() => void members.refetch()} />
-  const isTeacher = members.data.find((member) => member.user_id === me.id)?.role === 'teacher'
+  const role = members.data.find((member) => member.user_id === me.id)?.role
   const sender = pick(personName(transfer.from_display_name))
   const lastDay = date(transfer.expires_at)
   return (
@@ -98,7 +98,7 @@ function RequestCard({ transfer, onAnswered }: { transfer: Transfer; onAnswered:
         <h2 className="font-semibold">{t('إذا وافقت', 'If you accept')}</h2>
         <ul className="list-disc ps-6">
           <li>{t('تصبح مالك الحلقة ومسؤولًا عنها فورًا.', 'You own the circle and are responsible for it at once.')}</li>
-          <li>{isTeacher ? t('يبقى دورك معلمًا.', 'You stay a teacher.') : t('يتغير دورك من مشرف إلى معلم.', 'Your role changes from supervisor to teacher.')}</li>
+          <li>{role === 'teacher' ? t('يبقى دورك معلمًا.', 'You stay a teacher.') : role === 'supervisor' ? t('يتغير دورك من مشرف إلى معلم.', 'Your role changes from supervisor to teacher.') : t('يصبح دورك معلمًا.', 'You become a teacher.')}</li>
           <li>{t(`يبقى ${sender} معلمًا في الحلقة.`, `${sender} stays a teacher in the circle.`)}</li>
         </ul>
       </div>

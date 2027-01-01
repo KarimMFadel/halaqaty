@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { useUser } from '@/auth/store'
+import { isStaffRole } from '@/features/circles/useCircle'
 import { useLocale, type Text } from '@/i18n/locale'
 import { fullDate } from '@/lib/dates'
 import { personName } from '@/lib/personName'
@@ -139,7 +140,7 @@ function CircleOutcome({ circle, isBusy, onSend }: { circle: OwnedCircle; isBusy
     queryKey: ['circle', circleId, 'members', 'possible-owners'],
     queryFn: async () => {
       const members = (await unwrap(api.GET('/circles/{circleId}/members', { params: { path: { circleId } } }))).data ?? []
-      return members.filter((member) => member.user_id !== me.id && member.role !== 'student')
+      return members.filter((member) => member.user_id !== me.id && isStaffRole(member.role))
     },
   })
   const hasNobody = people?.length === 0

@@ -57,11 +57,11 @@ up() {
   docker run -d --name "$pod" -e POSTGRES_USER=web -e POSTGRES_PASSWORD=web -e POSTGRES_DB=web \
     -p 127.0.0.1:15439:5432 -p 127.0.0.1:18080:8080 -p 127.0.0.1:19000:19000 -p 127.0.0.1:19099:19099 \
     -p 127.0.0.1:17880:17880 -p 127.0.0.1:17881:17881 -p 127.0.0.1:17882:17882/udp \
-    postgres:16-alpine >/dev/null
+    postgres:18-alpine >/dev/null
   docker run -d --name hlq-web-rustfs --network "container:$pod" \
     -e RUSTFS_ACCESS_KEY=webweb -e RUSTFS_SECRET_KEY=webwebweb -e RUSTFS_ADDRESS=:19000 \
     -e RUSTFS_CONSOLE_ENABLE=false -e RUSTFS_OBS_LOG_DIRECTORY= -e RUSTFS_CORS_ALLOWED_ORIGINS="*" "$rustfs" >/dev/null
-  docker run -d --name hlq-web-livekit --network "container:$pod" livekit/livekit-server:v1.8.3 --config-body '
+  docker run -d --name hlq-web-livekit --network "container:$pod" livekit/livekit-server:v1.14.1 --config-body '
 port: 17880
 bind_addresses: ["0.0.0.0"]
 rtc: {tcp_port: 17881, udp_port: 17882, use_external_ip: false, node_ip: 127.0.0.1}

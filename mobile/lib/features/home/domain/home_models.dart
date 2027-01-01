@@ -1,3 +1,4 @@
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
@@ -76,8 +77,8 @@ class HomeSession {
   final ExcuseStatus? excuse;
 
   factory HomeSession.fromJson(Map<String, dynamic> json) => HomeSession(
-        state: HomeSessionState.values.asNameMap()[json['state']] ??
-            HomeSessionState.unknown,
+        state: HomeSessionState.values
+            .byNameOr(json['state'], HomeSessionState.unknown),
         circleId: json['circle_id'] as String,
         circleName: json['circle_name'] as String,
         startsAt: DateTime.parse(json['starts_at'] as String),

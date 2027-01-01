@@ -97,6 +97,7 @@ class _FakeFirebaseMessaging implements FirebaseMessaging {
       StreamController<String>.broadcast();
   String? currentToken;
   Completer<void>? deleteTokenBarrier;
+  Completer<void>? getTokenBarrier;
   bool deleteFails = false;
   bool getFails = false;
 
@@ -112,6 +113,7 @@ class _FakeFirebaseMessaging implements FirebaseMessaging {
   Future<String?> getToken(
       {String? vapidKey, String? serviceWorkerScriptPath}) async {
     log.add('getToken:$currentToken');
+    await getTokenBarrier?.future;
     if (getFails) throw StateError('FCM get failed');
     return currentToken;
   }
@@ -1881,6 +1883,54 @@ void main() {
       expectEnded(h);
       // The next sign-in deletes the old push token first.
       expect(h.storage.values, contains('halaqaty_fcm_cleanup_pending'));
+    });
+
+    testWidgets('a push token deleted late is registered for the next person',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await tester.pump();
+      await h.signIn();
+      final late = h.messaging.deleteTokenBarrier = Completer<void>();
+      unawaited(h.controller.signOut());
+      await tester.pump(const Duration(seconds: 11));
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+
+      h.messaging.deleteTokenBarrier = null;
+      await h.signIn(email: 'next@example.com');
+      final before = h.api.registrations.length;
+      late.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(h.api.registrations, hasLength(before + 1));
+    });
+
+    testWidgets('a sign-in says so when the push service never answers',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await tester.pump();
+      h.storage.values['halaqaty_fcm_cleanup_pending'] = '1';
+      h.messaging.deleteTokenBarrier = Completer<void>();
+      unawaited(h.signIn());
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+      expect(h.controller.state.isLoading, isFalse);
+      expect(h.controller.state.errorMessage, authFcmCleanupError);
+    });
+
+    testWidgets('a stuck registration of the push token does not hold an end',
+        (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await tester.pump();
+      h.messaging.getTokenBarrier = Completer<void>();
+      unawaited(h.signIn());
+      await tester.pump();
+      h.auth.endSignIn();
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+      expectEnded(h);
     });
 
     test('the reason can be forgotten after an account closure', () async {

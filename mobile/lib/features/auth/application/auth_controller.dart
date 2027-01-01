@@ -22,8 +22,8 @@ const authLogoutCleanupError = 'Could not sign out safely. Please try again.';
 const authFcmCleanupError =
     'Unable to safely clear the previous device notification token. Please try again.';
 
-/// How long signing out waits for each answer of Firebase. Securing the device
-/// goes on without it, and the next sign-in finishes what is left.
+/// How long signing in or out waits for each Firebase answer that it can go on
+/// without.
 const _firebaseWait = Duration(seconds: 10);
 
 /// Firebase's answers for a sign-in that is no longer valid.
@@ -779,8 +779,7 @@ class AuthController extends StateNotifier<AuthState> {
         return;
       }
       try {
-        // ignore: deprecated_member_use
-        await _firebaseMessaging.deleteToken().timeout(_firebaseWait);
+        await _deletePushToken();
         detached = true;
       } catch (_) {
         // The persisted marker protects the next sign-in if deletion fails.
@@ -918,6 +917,19 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  Future<void> _deletePushToken() async {
+    // ignore: deprecated_member_use
+    final deletion = _firebaseMessaging.deleteToken();
+    try {
+      await deletion.timeout(_firebaseWait);
+    } on TimeoutException {
+      // Ending late, it may take away the token of whoever is signed in then.
+      unawaited(deletion.then((_) => registerCurrentFcmToken(),
+          onError: (Object _) {}));
+      rethrow;
+    }
+  }
+
   Future<bool> _prepareFcmForNewSession() async {
     try {
       final pending = await _secureStorage.read(key: _localCleanupPendingKey);
@@ -942,8 +954,7 @@ class AuthController extends StateNotifier<AuthState> {
           _fcmCleanupPending ||
           await _secureStorage.read(key: _fcmCleanupPendingKey) != null;
       if (pending) {
-        // ignore: deprecated_member_use
-        await _firebaseMessaging.deleteToken();
+        await _deletePushToken();
         await _clearFcmCleanupPending();
         if (_fcmCleanupPending) throw StateError('cleanup marker unavailable');
         _restorationUncertain = false;
@@ -965,10 +976,12 @@ class AuthController extends StateNotifier<AuthState> {
     try {
       await _tokenRemoval?.future;
       if (!mounted || !state.isAuthenticated || state.isLoading) return;
-      final idToken = firebaseIdToken ?? await _requireFirebaseIDToken();
+      final idToken = firebaseIdToken ??
+          await _requireFirebaseIDToken().timeout(_firebaseWait);
       if (idToken == null || idToken.isEmpty) return;
-      // ignore: deprecated_member_use
-      final fcmToken = await _firebaseMessaging.getToken();
+      final fcmToken =
+          // ignore: deprecated_member_use
+          await _firebaseMessaging.getToken().timeout(_firebaseWait);
       if (fcmToken == null || fcmToken.isEmpty) return;
       final sessionId = state.sessionId;
       if (sessionId == null) return;

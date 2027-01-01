@@ -391,11 +391,12 @@ describe('the session block', () => {
     expect(page()).not.toContain('23–30')
   })
 
-  it('offers only to join while the session is live', async () => {
+  it.each([[false], [true]])('offers only to join while the session is live (narrow: %s)', async (narrow) => {
+    isNarrow = narrow
     const live = example('student-live')
     await showHome({ ...live, learning: { ...live.learning!, session: { ...live.learning!.session!, excuse_status: 'pending' } } })
     expect(page()).not.toContain('عذرك بانتظار')
-    expect(page()).not.toContain('الملك 23–30')
+    expect(page().includes('الملك 23–30')).toBe(!narrow)
     const { circle_id, session_id } = example('student-live').learning!.session!
     expect(page()).toContain('الآنالجلسة مباشرة')
     expect(link('انضمام')).toHaveAttribute('href', `/circles/${circle_id}/room/${session_id}`)
@@ -403,13 +404,14 @@ describe('the session block', () => {
     expect(screen.queryByRole('link', { name: 'افتح الواجب' })).toBeNull()
   })
 
-  it('offers staff nothing to prepare while the session is live', async () => {
+  it.each([[false], [true]])('offers staff nothing to set while the session is live (narrow: %s)', async (narrow) => {
+    isNarrow = narrow
     const live = example('staff-live')
     expect(live.circles!.readiness!.without_assignment).not.toHaveLength(0)
     await showHome(live)
     expect(link('انضمام')).toBeVisible()
     expect(screen.queryByText('حدّد الواجب')).toBeNull()
-    expect(page()).not.toContain('لهم واجب')
+    expect(page().includes('لهم واجب')).toBe(!narrow)
   })
 
   it('says that the time came, with a button for staff only', async () => {

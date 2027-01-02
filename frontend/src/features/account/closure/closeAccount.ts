@@ -1,10 +1,9 @@
-import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useSyncExternalStore } from 'react'
 import { apiBase, authHeaders, type Schema } from '@/api/client'
 import { ApiError, errorKey } from '@/api/errors'
+import { confirmWithPassword, hasIdentity } from '@/auth/identity'
 import { authState, closeLocally, onSessionClosed } from '@/auth/store'
 import type { Text } from '@/i18n/locale'
-import { firebaseAuth } from '@/lib/firebase'
 
 export type ClosureKind = 'deactivation' | 'deletion'
 
@@ -80,8 +79,7 @@ export interface ClosureRequest {
 /** Closes the account and ends the session here. Returns why it did not finish, or null when it did. */
 export async function closeAccount({ kind, password, archiveCircleIds, keepName }: ClosureRequest): Promise<ClosureProblem | null> {
   const { sessionId } = authState()
-  const user = firebaseAuth.currentUser
-  if (!sessionId || !user) return 'not-completed'
+  if (!sessionId || !hasIdentity()) return 'not-completed'
   const mayBeClosed = unanswered?.sessionId === sessionId
   // An earlier request may have closed the account, so only an answer that
   // proves the opposite may say that nothing changed.
@@ -89,10 +87,9 @@ export async function closeAccount({ kind, password, archiveCircleIds, keepName 
     mayBeClosed && (problem === 'not-completed' || problem === 'offline') ? 'unknown-outcome' : problem
 
   try {
-    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email ?? '', password))
-    await user.getIdToken(true)
+    await confirmWithPassword(password)
   } catch (error) {
-    return careful(problemFromFirebase(errorKey(error)))
+    return careful(problemFromIdentity(errorKey(error)))
   }
   if (authState().sessionId !== sessionId) return careful('not-completed')
 
@@ -139,13 +136,11 @@ async function requestClosure(kind: ClosureKind, body: Schema<'DeleteAccountRequ
   return isDeletion ? (answer as Schema<'DeleteAccountPendingResponse'> | null)?.erase_after : undefined
 }
 
-function problemFromFirebase(code: string): ClosureProblem {
+function problemFromIdentity(code: string): ClosureProblem {
   switch (code) {
-    case 'auth/wrong-password':
-    case 'auth/invalid-credential':
-    case 'auth/invalid-login-credentials':
+    case 'wrongCredentials':
       return 'wrong-password'
-    case 'auth/network-request-failed':
+    case 'offline':
       return 'offline'
     default:
       return 'not-completed'

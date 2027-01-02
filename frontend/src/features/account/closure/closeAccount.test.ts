@@ -1,18 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClosureRequest } from './closeAccount'
 
-const firebase = vi.hoisted(() => ({
-  reauthenticate: vi.fn(),
-  user: { email: 'a@example.com', getIdToken: vi.fn(async () => 'fresh-token') },
-}))
-vi.mock('@/lib/firebase', () => ({ firebaseAuth: { currentUser: firebase.user, authStateReady: async () => {} } }))
-vi.mock('firebase/auth', () => ({
-  EmailAuthProvider: { credential: (email: string, password: string) => ({ email, password }) },
-  reauthenticateWithCredential: firebase.reauthenticate,
-  signInWithEmailAndPassword: vi.fn(),
-  createUserWithEmailAndPassword: vi.fn(),
-  onAuthStateChanged: vi.fn(),
-  signOut: vi.fn(async () => {}),
+const identity = vi.hoisted(() => ({ confirmWithPassword: vi.fn() }))
+vi.mock('@/auth/identity', async (original) => ({
+  ...(await original<object>()),
+  hasIdentity: () => true,
+  // The old token is refused by the server as too old, so only a confirmed sign-in may be sent.
+  identityToken: async () => (identity.confirmWithPassword.mock.calls.length ? 'fresh-token' : 'old-token'),
+  confirmWithPassword: identity.confirmWithPassword,
+  signInWithPassword: async () => {},
+  signOutIdentity: async () => {},
 }))
 const session = { session_id: 's1', expires_at: '', user: { id: 'u1' } }
 vi.mock('@/api/client', async (original) => ({
@@ -39,7 +36,7 @@ const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
   localStorage.clear()
   vi.stubGlobal('fetch', fetchMock.mockReset())
-  firebase.reauthenticate.mockReset().mockResolvedValue({})
+  identity.confirmWithPassword.mockReset().mockResolvedValue(undefined)
 })
 
 describe('closing an account', () => {
@@ -66,7 +63,7 @@ describe('closing an account', () => {
 
   it('sends nothing after a wrong password', async () => {
     const { close, status } = await signedIn()
-    firebase.reauthenticate.mockRejectedValue({ code: 'auth/invalid-credential' })
+    identity.confirmWithPassword.mockRejectedValue({ code: 'wrongCredentials' })
     expect(await close(deletion)).toBe('wrong-password')
     expect(fetchMock).not.toHaveBeenCalled()
     expect(status()).toBe('open')

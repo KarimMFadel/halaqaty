@@ -1,5 +1,5 @@
 import createClient, { type Middleware } from 'openapi-fetch'
-import { firebaseAuth } from '@/lib/firebase'
+import { IdentityFailure, identityToken } from '@/auth/identity'
 import { ApiError } from './errors'
 import type { components, paths } from './schema'
 
@@ -9,7 +9,7 @@ export type Schema<Name extends keyof components['schemas']> = components['schem
 export const apiBase = '/api/v1'
 const sessionHeader = 'X-Halaqaty-Session-ID'
 
-// Endpoints that open a session: they carry a Firebase token only, and a 401
+// Endpoints that open a session: they carry the sign-in token only, and a 401
 // from them is an answer about the sign-in, not the end of an open session.
 const openingPaths = new Set(['/auth/register', '/auth/sessions', '/auth/reactivation', '/auth/closed-account/deletion'])
 
@@ -24,7 +24,7 @@ export function connectSession(source: { sessionId: () => string | null; ended: 
 
 /** The headers of a signed-in request, for the few calls that do not go through `api`. */
 export async function authHeaders(): Promise<Record<string, string>> {
-  const token = await firebaseAuth.currentUser?.getIdToken()
+  const token = await identityToken()
   const sessionId = readSessionId()
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -62,8 +62,8 @@ export async function unwrap<T>(call: Promise<Result<T>>): Promise<T> {
   try {
     result = await call
   } catch (error) {
-    // The Firebase token could not be renewed, or the request never arrived.
-    if ((error as { code?: string }).code?.startsWith('auth/')) throw error
+    // The sign-in token could not be renewed, or the request never arrived.
+    if (error instanceof IdentityFailure) throw error
     if ((error as Error).name === 'AbortError') throw error
     throw new ApiError(0, null)
   }

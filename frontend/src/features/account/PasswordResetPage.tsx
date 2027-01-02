@@ -1,11 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
-import { sendPasswordResetEmail } from 'firebase/auth'
 import { MailCheck } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router'
 import { errorKey } from '@/api/errors'
+import { sendPasswordReset } from '@/auth/identity'
 import { useLocale } from '@/i18n/locale'
-import { firebaseAuth } from '@/lib/firebase'
 import { Button, LinkButton, TextField } from '@/ui'
 import { focusFirstProblem } from './formFocus'
 import { Notice } from './Notice'
@@ -20,10 +19,7 @@ export function PasswordResetPage() {
   const [email, setEmail] = useState(visit?.email ?? '')
   const [wasTried, setTried] = useState(false)
   const send = useMutation({
-    mutationFn: async () => {
-      firebaseAuth.languageCode = language
-      await sendPasswordResetEmail(firebaseAuth, email.trim())
-    },
+    mutationFn: () => sendPasswordReset(email.trim(), language),
   })
   const problem = resetEmailProblem(email)
   const failure = send.error && resetFailure(errorKey(send.error))

@@ -52,7 +52,7 @@ Flutter. It is one new library.
 is made only when the sign-in or closing page opens. It has the pop-up resolver and keeps nothing
 after the page. The Google credential it returns then signs in the main instance.
 On the closing page it first gets a copy of the signed-in person (`updateCurrentUser`) and uses
-`reauthenticateWithPopup`, so that choosing a wrong account creates nothing in Firebase.
+`reauthenticateWithPopup`, so that a wrong account is refused and the signed-in person does not change (part 11).
 
 - Browsers block a pop-up that opens too long after the press. Firebase prepares it early on Safari and phones only when the resolver was given at the start ([source](https://github.com/firebase/firebase-js-sdk/blob/main/packages/auth/src/platform_browser/popup_redirect.ts)). Giving it to the main instance would load Google's frame on every page and make the start wait for it, which `frontend/src/lib/firebase.ts` avoids on purpose.
 - Google refuses browsers inside other apps, where shared links often open. The page says to open it in the browser, or use the email.

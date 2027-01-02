@@ -63,7 +63,7 @@ describe('legal texts', () => {
 })
 
 it('never tells which emails have an account', () => {
-  expect(resetFailure('auth/user-not-found')).toBeNull()
-  expect(resetFailure('auth/user-disabled')).toBeNull()
-  expect(resetFailure('auth/network-request-failed')).not.toBeNull()
+  expect(resetFailure('ended')).toBeNull()
+  expect(resetFailure('disabled')).toBeNull()
+  expect(resetFailure('offline')).not.toBeNull()
 })

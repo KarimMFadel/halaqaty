@@ -6,7 +6,7 @@ export const emailProblem = (email: string): Text | null => (email.trim() ? null
 
 const invalidEmail: Text = ['اكتب بريدًا إلكترونيًا صحيحًا', 'Enter a valid email address']
 
-/** Catches slips such as a missing `@`; Firebase decides what is valid. */
+/** Catches slips such as a missing `@`; the sign-in provider decides what is valid. */
 export const resetEmailProblem = (email: string): Text | null =>
   emailProblem(email) ?? (/^\S+@\S+\.\S+$/.test(email.trim()) ? null : invalidEmail)
 
@@ -24,18 +24,18 @@ export function displayNameProblem(name: string): Text | null {
   return null
 }
 
-/** Firebase hides these only while its email enumeration protection is on, so the page must not depend on it. */
-const hiddenAnswers = new Set(['auth/user-not-found', 'auth/user-disabled'])
+/** The provider hides these only while its email enumeration protection is on, so the page must not depend on it. */
+const hiddenAnswers = new Set(['ended', 'disabled'])
 
 /** What to say after a failed request for a reset link, or null when it must look like a success (OQ-079). */
 export function resetFailure(code: string): Text | null {
   if (hiddenAnswers.has(code)) return null
   switch (code) {
-    case 'auth/invalid-email':
+    case 'invalidEmail':
       return invalidEmail
-    case 'auth/network-request-failed':
+    case 'offline':
       return ['لا يوجد اتصال بالإنترنت. حاول مرة أخرى.', 'There is no internet connection. Try again.']
-    case 'auth/too-many-requests':
+    case 'tooManyRequests':
       return ['طلبات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.', 'Too many requests. Wait a while, then try again.']
     default:
       return ['تعذر إرسال الرسالة. حاول مرة أخرى.', 'We could not send the message. Try again.']

@@ -1,26 +1,27 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
 import '../../../helpers/account_closure_fakes.dart';
+import '../../../helpers/fake_identity.dart';
 
 void main() {
   late FakeClosureApi api;
-  late FakePasswordUser user;
+  late FakeIdentity identity;
   late ClosureAuthNotifier auth;
   late ProviderContainer container;
 
   setUp(() {
     api = FakeClosureApi();
-    user = FakePasswordUser();
+    identity = FakeIdentity();
     auth = ClosureAuthNotifier();
     container = ProviderContainer(overrides: [
       authControllerProvider.overrideWith((_) => auth),
-      firebaseAuthProvider.overrideWithValue(FakeFirebaseAuth(user)),
+      identityProvider.overrideWithValue(identity),
       profileApiClientProvider.overrideWithValue(api),
     ]);
     addTearDown(container.dispose);
@@ -72,21 +73,20 @@ void main() {
   });
 
   test('a session switch during the password check closes nothing', () async {
-    user.onReauthenticate = () => auth.becomeAuthenticated('session-2');
+    identity.onConfirm = () => auth.becomeAuthenticated('session-2');
     expect(await close(), ClosureProblem.notCompleted);
     expect(api.requests, isEmpty);
     expect(auth.ended, isEmpty);
   });
 
   group('a problem before sending never reaches the server', () {
-    for (final (code, problem) in [
-      ('invalid-credential', ClosureProblem.wrongPassword),
-      ('wrong-password', ClosureProblem.wrongPassword),
-      ('network-request-failed', ClosureProblem.offline),
-      ('too-many-requests', ClosureProblem.notCompleted),
+    for (final (failure, problem) in [
+      (IdentityFailureKind.wrongCredentials, ClosureProblem.wrongPassword),
+      (IdentityFailureKind.offline, ClosureProblem.offline),
+      (IdentityFailureKind.tooManyRequests, ClosureProblem.notCompleted),
     ]) {
-      test(code, () async {
-        user.onReauthenticate = () => throw FirebaseAuthException(code: code);
+      test(failure.name, () async {
+        identity.onConfirm = () => throw IdentityFailure(failure);
         expect(await close(), problem);
         expect(api.requests, isEmpty);
       });

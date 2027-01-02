@@ -1162,6 +1162,9 @@ Set it up once, as root:
      > /etc/cron.d/halaqaty-backup
    ```
    The server's clock must be in UTC (`timedatectl set-timezone UTC`).
+   Keep it synchronized too (`timedatectl set-ntp true`): signing out of all devices
+   compares it with Firebase's clock. A slow clock would let recent sign-ins through, and
+   a fast one would refuse new ones for a while.
 
 **A failed night is never silent.** The script calls the heartbeat address only
 when every step worked, so a failed copy, a stopped cron and a dead server all

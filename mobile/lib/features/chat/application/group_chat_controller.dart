@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
@@ -871,14 +872,15 @@ final groupChatControllerProvider = StateNotifierProvider.autoDispose
   final auth = ref.watch(authControllerProvider);
   Future<({String token, String sessionId, String userId})>
       credentials() async {
-    final user = ref.read(firebaseAuthProvider).currentUser;
+    final identity = ref.read(identityProvider);
+    final person = identity.current;
     final sessionId = auth.sessionId;
-    if (user == null || user.uid != auth.user?.firebaseUid) {
+    if (person == null || person.id != auth.user?.firebaseUid) {
       throw StateError('User not authenticated');
     }
-    final token = await user.getIdToken();
+    final token = await identity.token();
     final userId = auth.user?.id;
-    if (ref.read(firebaseAuthProvider).currentUser?.uid != user.uid ||
+    if (identity.current?.id != person.id ||
         ref.read(authControllerProvider).sessionId != sessionId ||
         token == null ||
         token.isEmpty ||

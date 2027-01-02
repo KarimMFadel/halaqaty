@@ -17,6 +17,7 @@ const (
 	closeReasonSlowClient  = "slow client"
 	closeReasonWriteFailed = "write failed"
 	closeReasonSilent      = "no answer to ping"
+	closeReasonSignedOut   = "device signed out"
 )
 
 // logClosed logs the end of a connection. Its first recorded reason wins,
@@ -48,4 +49,10 @@ func logChatCommandFailure(ctx context.Context, userID string, err error) {
 func logSessionFailure(ctx context.Context, message, userID, sessionID string, err error) {
 	slog.WarnContext(ctx, message,
 		"user_id", userID, "session_id", sessionID, "error", logging.SafeError(err))
+}
+
+// logSessionCheckFailure logs that the hub could not tell whether a device is
+// still signed in. The client sees only a refusal.
+func logSessionCheckFailure(ctx context.Context, userID string, err error) {
+	slog.WarnContext(ctx, "realtime session check failed", "user_id", userID, "error", logging.SafeError(err))
 }

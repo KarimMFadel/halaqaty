@@ -3,14 +3,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
-import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
+
+import '../../../helpers/fake_identity.dart';
 
 const _circleId = '22222222-2222-2222-2222-222222222222';
 
@@ -292,7 +293,8 @@ void main() {
     addTearDown(server.close);
     final container = ProviderContainer(overrides: [
       dioProvider.overrideWithValue(server.dio),
-      firebaseAuthProvider.overrideWithValue(_FirebaseAuth('fresh-token')),
+      identityProvider
+          .overrideWithValue(FakeIdentity()..bearer = 'fresh-token'),
     ]);
     addTearDown(container.dispose);
     final client = container.read(chatRealtimeClientProvider);
@@ -437,22 +439,6 @@ Future<void> _until(bool Function() condition) async {
     }
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
-}
-
-class _FirebaseUser extends Fake implements User {
-  _FirebaseUser(this.token);
-
-  final String token;
-
-  @override
-  Future<String> getIdToken([bool forceRefresh = false]) async => token;
-}
-
-class _FirebaseAuth extends Fake implements FirebaseAuth {
-  _FirebaseAuth(String token) : currentUser = _FirebaseUser(token);
-
-  @override
-  final User currentUser;
 }
 
 /// Minimal loopback chat backend: issues realtime tickets and records each

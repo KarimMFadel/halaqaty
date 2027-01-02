@@ -1,7 +1,5 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'auth_controller.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 
 /// Where a request for a password reset email stands.
 enum PasswordResetStatus {
@@ -20,11 +18,11 @@ enum PasswordResetStatus {
 /// Asks Firebase to email a password reset link. The new password is chosen on
 /// Firebase's own page; the backend takes no part (FR-060).
 class PasswordResetController extends StateNotifier<PasswordResetStatus> {
-  PasswordResetController({required FirebaseAuth firebaseAuth})
-      : _firebaseAuth = firebaseAuth,
+  PasswordResetController({required Identity identity})
+      : _identity = identity,
         super(PasswordResetStatus.editing);
 
-  final FirebaseAuth _firebaseAuth;
+  final Identity _identity;
 
   /// Sends the link to [email], written in [languageCode].
   Future<void> send({
@@ -35,11 +33,11 @@ class PasswordResetController extends StateNotifier<PasswordResetStatus> {
     state = PasswordResetStatus.sending;
     var outcome = PasswordResetStatus.failed;
     try {
-      await _firebaseAuth.setLanguageCode(languageCode);
-      await _firebaseAuth.sendPasswordResetEmail(email: email);
+      await _identity.sendPasswordReset(
+          email: email, languageCode: languageCode);
       outcome = PasswordResetStatus.sent;
-    } on FirebaseException catch (error) {
-      outcome = _outcomeOf(error.code);
+    } on IdentityFailure catch (error) {
+      outcome = _outcomeOf(error.kind);
     } finally {
       if (mounted) state = outcome;
     }
@@ -48,13 +46,17 @@ class PasswordResetController extends StateNotifier<PasswordResetStatus> {
   /// Returns to the form, to correct the email or ask again.
   void edit() => state = PasswordResetStatus.editing;
 
-  static PasswordResetStatus _outcomeOf(String code) => switch (code) {
+  static PasswordResetStatus _outcomeOf(IdentityFailureKind kind) =>
+      switch (kind) {
         // Firebase hides these only while its email enumeration protection is
         // on, so the app must not depend on that setting.
-        'user-not-found' || 'user-disabled' => PasswordResetStatus.sent,
-        'invalid-email' => PasswordResetStatus.invalidEmail,
-        'network-request-failed' => PasswordResetStatus.offline,
-        'too-many-requests' => PasswordResetStatus.tooManyRequests,
+        IdentityFailureKind.ended ||
+        IdentityFailureKind.disabled =>
+          PasswordResetStatus.sent,
+        IdentityFailureKind.invalidEmail => PasswordResetStatus.invalidEmail,
+        IdentityFailureKind.offline => PasswordResetStatus.offline,
+        IdentityFailureKind.tooManyRequests =>
+          PasswordResetStatus.tooManyRequests,
         _ => PasswordResetStatus.failed,
       };
 }
@@ -62,6 +64,5 @@ class PasswordResetController extends StateNotifier<PasswordResetStatus> {
 /// Starts afresh each time the password reset screen opens.
 final passwordResetControllerProvider = StateNotifierProvider.autoDispose<
     PasswordResetController, PasswordResetStatus>(
-  (ref) =>
-      PasswordResetController(firebaseAuth: ref.watch(firebaseAuthProvider)),
+  (ref) => PasswordResetController(identity: ref.watch(identityProvider)),
 );

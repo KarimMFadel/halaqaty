@@ -133,7 +133,7 @@ type closeAccountRequest struct {
 }
 
 func (req closeAccountRequest) validate(w http.ResponseWriter) bool {
-	if !confirmAccountDeletion(w, req.Confirm) {
+	if !requireConfirmation(w, req.Confirm) {
 		return false
 	}
 	if req.ArchiveCircleIDs == nil || hasDuplicates(*req.ArchiveCircleIDs) {
@@ -184,7 +184,7 @@ func (h *Handler) requireAccountDeletionPrincipal(w http.ResponseWriter, r *http
 	return principal, true
 }
 
-func confirmAccountDeletion(w http.ResponseWriter, confirmed bool) bool {
+func requireConfirmation(w http.ResponseWriter, confirmed bool) bool {
 	if !confirmed {
 		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"confirm": "must be true"})
 	}
@@ -237,6 +237,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if refuseSignIn(w, principal) {
+		return
+	}
+
 	result, err := h.service.Register(r.Context(), RegisterInput{
 		FirebaseUID:       principal.FirebaseUID,
 		Email:             principal.Email,
@@ -246,7 +250,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		TokensValidAfter:  principal.TokensValidAfter,
 	})
 	if err != nil {
-		if writeClosedAccountAnswer(w, err) {
+		if writeSignInRefusal(w, err) {
 			return
 		}
 		if errors.Is(err, ErrDuplicateEmail) {
@@ -288,9 +292,17 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if refuseSignIn(w, principal) {
+		return
+	}
+
 	response, err := h.service.SignIn(r.Context(), principal, deviceName, false)
+	if errors.Is(err, ErrAccountNotRegistered) {
+		phttp.WriteError(w, httpconst.ErrorCodeAccountNotRegistered, httpconst.ErrorMessageAccountNotRegistered, http.StatusNotFound)
+		return
+	}
 	if err != nil {
-		if !writeClosedAccountAnswer(w, err) {
+		if !writeSignInRefusal(w, err) {
 			phttp.RecordError(w, err)
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		}
@@ -315,11 +327,15 @@ func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
 		Confirm    bool   `json:"confirm"`
 		DeviceName string `json:"device_name"`
 	}
-	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+	if !phttp.DecodeJSONBody(w, r, &req) || !requireConfirmation(w, req.Confirm) {
 		return
 	}
 	deviceName, ok := validDeviceName(w, req.DeviceName)
 	if !ok {
+		return
+	}
+
+	if refuseSignIn(w, principal) {
 		return
 	}
 
@@ -329,7 +345,7 @@ func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
 		phttp.WriteJSON(w, http.StatusOK, response)
 	case errors.Is(err, ErrNotPendingDeletion):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountNotPendingDeletion, http.StatusConflict)
-	case !writeClosedAccountAnswer(w, err):
+	case !writeSignInRefusal(w, err):
 		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	}
@@ -351,7 +367,7 @@ func (h *Handler) DeleteClosedAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Confirm bool `json:"confirm"`
 	}
-	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+	if !phttp.DecodeJSONBody(w, r, &req) || !requireConfirmation(w, req.Confirm) {
 		return
 	}
 	// The person cannot cancel this deletion, so an old sign-in is not enough.
@@ -420,11 +436,28 @@ func newClosedByStaffResponse(closed *ClosedByStaffError) closedByStaffResponse 
 	return response
 }
 
-// writeClosedAccountAnswer answers a sign-in that reached a closed account. A
+// refuseSignIn answers a verified sign-in that may not open, create or restore
+// an account. It runs before any account is looked up, so its answer says
+// nothing about one. The deletion of a closed account does not use it: the
+// person keeps that right.
+func refuseSignIn(w http.ResponseWriter, principal AuthPrincipal) bool {
+	switch {
+	case principal.signInEnded():
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	case principal.GoogleEmailChanged:
+		phttp.WriteError(w, httpconst.ErrorCodeGoogleEmailChanged, httpconst.ErrorMessageGoogleEmailChanged, http.StatusForbidden)
+	default:
+		return false
+	}
+	return true
+}
+
+// writeSignInRefusal answers a sign-in that ended or could not be confirmed
+// while its session was stored, or that reached a closed account. A
 // refusal looks the same as an unknown account, except to a sign-in made after
 // a deletion request, which learns the erasure date, and to one that app staff
 // closed, which learns why.
-func writeClosedAccountAnswer(w http.ResponseWriter, err error) bool {
+func writeSignInRefusal(w http.ResponseWriter, err error) bool {
 	var pending *PendingDeletionError
 	var closed *ClosedByStaffError
 	switch {
@@ -435,8 +468,15 @@ func writeClosedAccountAnswer(w http.ResponseWriter, err error) bool {
 			Error:      phttp.ErrorBody{Code: httpconst.ErrorCodeAccountPendingDeletion, Message: httpconst.ErrorMessageAccountPendingDeletion},
 			EraseAfter: pending.EraseAfter.UTC(),
 		})
+	case errors.Is(err, ErrRevokedToken):
+		// The cause may also hold a failed revocation of the new session.
+		phttp.RecordError(w, err)
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 	case errors.Is(err, ErrAccountDeleted):
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	case errors.Is(err, ErrRevocationCheckUnavailable):
+		phttp.RecordError(w, err)
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	default:
 		return false
 	}
@@ -467,6 +507,32 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.Logout(r.Context(), principal.UserID, sessionID); err != nil {
 		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// LogoutAll handles POST /auth/logout-all: it signs the person out of every
+// device, this one too. It answers 204 only after all of it is done.
+func (h *Handler) LogoutAll(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.service == nil {
+		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
+		return
+	}
+	principal, ok := CurrentPrincipal(r.Context())
+	if !ok || principal.UserID == "" {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	var req struct {
+		Confirm bool `json:"confirm"`
+	}
+	if !phttp.DecodeJSONBody(w, r, &req) || !requireConfirmation(w, req.Confirm) {
+		return
+	}
+	if err := h.service.LogoutAll(r.Context(), principal); err != nil {
+		phttp.RecordError(w, err)
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

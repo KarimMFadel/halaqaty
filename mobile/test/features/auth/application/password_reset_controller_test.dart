@@ -1,18 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/password_reset_controller.dart';
 
-import '../../../helpers/fake_password_reset_auth.dart';
+import '../../../helpers/fake_identity.dart';
 
 void main() {
   group('PasswordResetController', () {
-    late FakePasswordResetAuth auth;
+    late FakeIdentity auth;
     late PasswordResetController controller;
 
     setUp(() {
-      auth = FakePasswordResetAuth();
-      controller = PasswordResetController(firebaseAuth: auth);
+      auth = FakeIdentity();
+      controller = PasswordResetController(identity: auth);
     });
 
     Future<void> send({String languageCode = 'ar'}) =>
@@ -29,18 +30,21 @@ void main() {
       });
     }
 
-    for (final (code, status) in [
+    for (final (failure, status) in [
       // Whether the email has an account must not show.
-      ('user-not-found', PasswordResetStatus.sent),
-      ('user-disabled', PasswordResetStatus.sent),
-      ('invalid-email', PasswordResetStatus.invalidEmail),
-      ('network-request-failed', PasswordResetStatus.offline),
-      ('too-many-requests', PasswordResetStatus.tooManyRequests),
-      ('internal-error', PasswordResetStatus.failed),
+      (IdentityFailureKind.ended, PasswordResetStatus.sent),
+      (IdentityFailureKind.disabled, PasswordResetStatus.sent),
+      (IdentityFailureKind.invalidEmail, PasswordResetStatus.invalidEmail),
+      (IdentityFailureKind.offline, PasswordResetStatus.offline),
+      (
+        IdentityFailureKind.tooManyRequests,
+        PasswordResetStatus.tooManyRequests
+      ),
+      (IdentityFailureKind.unknown, PasswordResetStatus.failed),
     ]) {
-      test('Firebase answer $code becomes ${status.name}', () async {
+      test('the answer ${failure.name} becomes ${status.name}', () async {
         addTearDown(controller.dispose);
-        auth.errorCode = code;
+        auth.resetFailure = failure;
         await send();
 
         expect(controller.state, status);
@@ -49,21 +53,21 @@ void main() {
 
     test('a second request while one is being sent is ignored', () async {
       addTearDown(controller.dispose);
-      auth.barrier = Completer<void>();
+      auth.resetBarrier = Completer<void>();
       final first = send();
       await send();
       expect(controller.state, PasswordResetStatus.sending);
-      auth.barrier!.complete();
+      auth.resetBarrier!.complete();
       await first;
 
       expect(auth.requestedEmails, hasLength(1));
     });
 
     test('leaving the screen while sending is safe', () async {
-      auth.barrier = Completer<void>();
+      auth.resetBarrier = Completer<void>();
       final request = send();
       controller.dispose();
-      auth.barrier!.complete();
+      auth.resetBarrier!.complete();
 
       await expectLater(request, completes);
     });

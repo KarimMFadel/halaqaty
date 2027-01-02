@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
@@ -17,6 +18,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/main.dart';
 
+import 'fake_identity.dart';
 import 'fake_session_media.dart';
 import 'fake_session_room.dart';
 import 'home_server.dart';
@@ -35,7 +37,7 @@ Future<void> startApp(WidgetTester tester, FakeAppServer server,
     overrides: [
       platformLocaleProvider.overrideWithValue(phoneLocale),
       dioProvider.overrideWithValue(server.dio),
-      firebaseAuthProvider.overrideWithValue(signIn),
+      identityProvider.overrideWithValue(signIn),
       firebaseMessagingProvider.overrideWithValue(_FirebaseMessaging(signIn)),
       flutterSecureStorageProvider
           .overrideWithValue(_Storage(hasSession: hasSession)),
@@ -198,46 +200,9 @@ class FakeAppServer {
       };
 }
 
-class FakeSignIn extends Fake implements FirebaseAuth {
+class FakeSignIn extends FakeIdentity {
   /// Holds the cleanup of the device open when set.
   Completer<void>? securingDevice;
-
-  @override
-  late User? currentUser = _FirebaseUser(this);
-
-  /// Thrown when a token is asked for, when set.
-  FirebaseAuthException? tokenError;
-
-  final _changes = StreamController<User?>.broadcast();
-
-  @override
-  Stream<User?> authStateChanges() async* {
-    yield currentUser;
-    yield* _changes.stream;
-  }
-
-  /// Firebase learned that the sign-in is over, and forgot the person.
-  void end() {
-    currentUser = null;
-    _changes.add(null);
-  }
-
-  @override
-  Future<void> signOut() async {
-    if (currentUser != null) end();
-  }
-}
-
-class _FirebaseUser extends Fake implements User {
-  _FirebaseUser(this._signIn);
-
-  final FakeSignIn _signIn;
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async {
-    if (_signIn.tokenError case final error?) throw error;
-    return 'token';
-  }
 }
 
 /// Push is not available, which the app accepts.

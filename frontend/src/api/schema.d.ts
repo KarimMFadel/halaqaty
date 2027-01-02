@@ -19,8 +19,10 @@ export interface paths {
          *     record and create a backend session for this device. The Firebase UID is
          *     derived solely from the verified bearer token; it is never accepted in the
          *     request body. Idempotent for the same Firebase identity.
-         *     Email not confirmed, and a Google account whose email differs, are refused
-         *     before any account is looked up (F-025, approved; not built yet).
+         *     Before any account is looked up, it answers 401 if this sign-in has ended or
+         *     its way of signing in is no longer connected, and 403
+         *     (ERR_GOOGLE_EMAIL_CHANGED) if the Google account has another email. Refusing
+         *     an email that is not confirmed is approved and not built yet (F-025).
          */
         post: operations["registerUser"];
         delete?: never;
@@ -50,9 +52,11 @@ export interface paths {
          *     here: a sign-in made after the closure gets 403 with the date.
          *     After a password reset, it revokes the account's sessions from before
          *     the reset and removes their push tokens.
-         *     Email not confirmed, and a Google account whose email differs, are refused
-         *     before any account is looked up. ERR_ACCOUNT_NOT_REGISTERED tells the app to
-         *     offer "Create account" (F-025, approved; not built yet).
+         *     Before any account is looked up, it answers 401 if this sign-in has ended or
+         *     its way of signing in is no longer connected, and 403
+         *     (ERR_GOOGLE_EMAIL_CHANGED) if the Google account has another email. Refusing
+         *     an email that is not confirmed is approved and not built yet (F-025).
+         *     ERR_ACCOUNT_NOT_REGISTERED tells the app to offer "Create account".
          */
         post: operations["createBackendSession"];
         delete?: never;
@@ -75,9 +79,12 @@ export interface paths {
          * @description Requires a token that Firebase confirms was not revoked, whose auth_time
          *     is later than the closure, before the erasure date. Clears the date and
          *     creates a session. Circle ownership and archived circles do not return.
-         *     Email not confirmed, and a Google account whose email differs, are refused
-         *     before any account is looked up (F-025, approved; not built yet). After a 503
-         *     the account may already be open: call POST /auth/sessions once.
+         *     Before any account is looked up, it answers 401 if this sign-in has ended or
+         *     its way of signing in is no longer connected, and 403
+         *     (ERR_GOOGLE_EMAIL_CHANGED) if the Google account has another email. Refusing
+         *     an email that is not confirmed is approved and not built yet (F-025). After a 503, or a 401
+         *     because the sign-in ended meanwhile, the account may already be open: after
+         *     the 503, call POST /auth/sessions once.
          */
         post: operations["reactivateAccount"];
         delete?: never;
@@ -145,8 +152,9 @@ export interface paths {
         put?: never;
         /**
          * Sign out of every device
-         * @description F-025 (ADR-049), approved; not built yet. Ends the Firebase sign-ins of the
-         *     person, then all backend sessions and push tokens, the caller's too.
+         * @description Ends the Firebase sign-ins of the person, then all backend sessions and push
+         *     tokens, the caller's too (ADR-049). Shortly after, the person leaves any live
+         *     room.
          *     Success is answered only after both. Uses the plain session check, so the
          *     same request with the same token may be repeated after a 503.
          */
@@ -4959,7 +4967,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description Invalid token, unknown or erased account, erasure date passed, or a closed account signed in before its closure. The answer does not say which. */
+            /** @description Invalid token, unknown or erased account, erasure date passed, or a closed account signed in before its closure. The answer does not say which. It is also the answer if this sign-in has ended or its way of signing in is no longer connected. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5004,7 +5012,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description Invalid token, unknown or erased account, erasure date passed, or a closed account signed in before its closure. The answer does not say which. */
+            /** @description Invalid token, erased account, erasure date passed, or a closed account signed in before its closure. The answer does not say which. It is also the answer if this sign-in has ended or its way of signing in is no longer connected. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5049,7 +5057,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description Invalid token, unknown or erased account, erasure date passed, or a sign-in older than the closure. The answer does not say which. */
+            /** @description Invalid token, unknown or erased account, erasure date passed, or a sign-in older than the closure. The answer does not say which. It is also the answer if this sign-in has ended or its way of signing in is no longer connected. */
             401: {
                 headers: {
                     [name: string]: unknown;

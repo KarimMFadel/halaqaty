@@ -19,6 +19,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // T025 — RBAC denial coverage for the F-003 US1 queue management surface.
@@ -155,7 +156,7 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 
 	sessionRepo := auth.NewSessionRepository(pool)
 	authMW := middleware.NewAuthMiddleware(verifier, auth.NewSessionService(24*time.Hour), sessionRepo)
-	authHandler := auth.NewHandler(auth.NewService(sessionRepo, nil, 24*time.Hour))
+	authHandler := auth.NewHandler(auth.NewService(sessionRepo, &testsupport.SignIns{}, nil, 24*time.Hour))
 
 	repo := queue.NewQueueRepository(pool)
 	handler := queue.NewHandler(repo,

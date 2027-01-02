@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -557,7 +557,7 @@ void main() {
 
     for (final error in [
       const SignedOutException(),
-      FirebaseAuthException(code: 'user-disabled'),
+      IdentityFailure(IdentityFailureKind.disabled),
     ]) {
       testWidgets('the sign-in is over: ${error.runtimeType}', (tester) async {
         await room.join(roomSessionId);

@@ -23,6 +23,13 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 )
 
+// steadySignIns is a sign-in provider that never ended a sign-in.
+type steadySignIns struct{}
+
+func (steadySignIns) ValidAfter(context.Context, string) (time.Time, error) { return time.Time{}, nil }
+
+func (steadySignIns) End(context.Context, string) error { return nil }
+
 // perfStore is an in-memory stub that satisfies auth.Store for performance tests.
 type perfStore struct{}
 
@@ -45,6 +52,8 @@ func (s *perfStore) ClosedAccountAnswer(context.Context, string, time.Time) erro
 }
 
 func (s *perfStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
+
+func (*perfStore) EndAllDevices(context.Context, string) error { return nil }
 
 // perfVerifier returns a valid decoded token immediately.
 type perfVerifier struct{}
@@ -71,7 +80,7 @@ func (s *perfMiddlewareStore) GetLocalUserIDByFirebaseUID(_ context.Context, _ s
 }
 
 func buildPerfRegisterHandler() http.Handler {
-	svc := auth.NewService(&perfStore{}, nil, 24*time.Hour)
+	svc := auth.NewService(&perfStore{}, steadySignIns{}, nil, 24*time.Hour)
 	handler := auth.NewHandler(svc)
 	sessionSvc := auth.NewSessionService(24 * time.Hour)
 	mw := middleware.NewAuthMiddleware(&perfVerifier{}, sessionSvc, &perfMiddlewareStore{})
@@ -79,7 +88,7 @@ func buildPerfRegisterHandler() http.Handler {
 }
 
 func buildPerfSessionHandler() http.Handler {
-	svc := auth.NewService(&perfStore{}, nil, 24*time.Hour)
+	svc := auth.NewService(&perfStore{}, steadySignIns{}, nil, 24*time.Hour)
 	handler := auth.NewHandler(svc)
 	sessionSvc := auth.NewSessionService(24 * time.Hour)
 	mw := middleware.NewAuthMiddleware(&perfVerifier{}, sessionSvc, &perfMiddlewareStore{})

@@ -130,7 +130,7 @@ func main() {
 
 	auditLogger := logging.NewAuditLogger(logger)
 
-	authService := auth.NewService(sessionRepo, auditLogger, cfg.SessionAbsoluteTTL)
+	authService := auth.NewService(sessionRepo, auth.NewFirebaseSignIns(firebaseAuthClient), auditLogger, cfg.SessionAbsoluteTTL)
 	authHandler := auth.NewHandler(authService)
 	authHandler.SetDeviceTokenStore(sessionRepo)
 	sessionRepo.SetClosedEmailKey(cfg.ClosedEmailKey)
@@ -203,6 +203,8 @@ func main() {
 		sessionTopicAuthorizer = liveSessionService
 		// A member who leaves or is removed is taken out of a live session (T100).
 		rbacService.SetDepartureObserver(liveSessionService)
+		// So is a person who signs out of every device (FR-034).
+		authService.SetSignOutObserver(liveSessionService)
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
 	}
@@ -223,7 +225,8 @@ func main() {
 	rateLimitMW := middleware.NewRateLimitMiddleware(cfg.RateLimitPerIPPerMin, cfg.RateLimitPerUserPerMin)
 	rateLimitMW.SetTrustedProxyCount(cfg.TrustedProxyCount)
 
-	realtimeHub := realtime.NewHub(ticketService, sessionTopicAuthorizer)
+	realtimeSessions := realtimeSessionValidator(sessionRepo, sessionService)
+	realtimeHub := newRealtimeHub(ticketService, sessionTopicAuthorizer, realtimeSessions)
 	realtimeHub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
 	queueProjector := queue.NewRealtimeOutboxProjector(queueRepo, realtimeHub)
 	queueMetrics := new(metrics.QueueMetrics)
@@ -252,7 +255,7 @@ func main() {
 	chatRepo := chat.NewRepository(pool)
 	chatMetrics := new(metrics.ChatMetrics)
 	chatService := chat.NewGroupService(chatRepo, rbacRepo, chatMetrics, auditLogger)
-	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, realtimeSessionValidator(sessionRepo, sessionService))
+	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, realtimeSessions)
 	chatProjector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err

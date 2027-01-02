@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
 
@@ -524,9 +525,8 @@ VoiceNoteController _voiceNoteController(Ref ref,
     player: JustAudioPreviewPlayer(),
     gate: ref.watch(voiceGateProvider),
     upload: (filePath, durationSeconds) async {
-      final user = ref.read(firebaseAuthProvider).currentUser;
       final sessionId = auth.sessionId;
-      final token = await user?.getIdToken();
+      final token = await ref.read(identityProvider).token();
       if (token == null ||
           token.isEmpty ||
           sessionId == null ||

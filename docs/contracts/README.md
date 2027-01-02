@@ -80,6 +80,8 @@ All error paths, including request timeouts, use the JSON envelope above.
 | `ERR_SESSION_REVOKED` | 401 | Session was explicitly revoked via logout |
 | `ERR_SESSION_USER_MISMATCH` | 401 | Session belongs to a different Firebase identity |
 | `ERR_FORBIDDEN` | 403 | Authenticated but lacks the required circle role |
+| `ERR_GOOGLE_EMAIL_CHANGED` | 403 | The Google account used has another email than the sign-in identity |
+| `ERR_ACCOUNT_NOT_REGISTERED` | 404 | A valid sign-in at `POST /auth/sessions` with no account yet |
 | `ERR_NOT_FOUND` | 404 | Referenced resource does not exist |
 | `ERR_CONFLICT` | 409 | Resource already exists (e.g. duplicate email from a different Firebase UID) |
 | `ERR_CIRCLE_SESSION_ACTIVE` | 409 | The circle cannot be archived while it has an active session |

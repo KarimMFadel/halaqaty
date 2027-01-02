@@ -340,6 +340,22 @@ func TestRegisterRoutes_AttendanceExcusesAndProgressUseAuthenticatedPerUserLimit
 	}
 }
 
+// The limit comes after the session check and before the handler, which here
+// refuses an empty confirmation.
+func TestRegisterRoutes_LogoutAllUsesAuthenticatedPerUserLimit(t *testing.T) {
+	mw := fullWiringMiddlewareSet(wiringAuthMiddleware())
+	mw.AuthHandler = auth.NewHandler(auth.NewService(nil, nil, nil, time.Hour))
+	mw.RateLimit = middleware.NewRateLimitMiddleware(100, 1)
+	router := NewRouter(mw)
+	for i, want := range []int{http.StatusBadRequest, http.StatusTooManyRequests} {
+		rec := httptest.NewRecorder()
+		router.Handler().ServeHTTP(rec, wiringAuthenticatedRequest(http.MethodPost, "/api/v1/auth/logout-all", `{}`))
+		if rec.Code != want {
+			t.Fatalf("request %d status = %d, want %d body=%s", i+1, rec.Code, want, rec.Body.String())
+		}
+	}
+}
+
 // TestRegisterRoutes_CircleInviteJoinUsesAuthenticatedPerUserLimit pins the
 // invite-guessing defence: POST /api/v1/circles/join must sit behind the same
 // authenticated per-user budget as user search, so a principal cannot hammer

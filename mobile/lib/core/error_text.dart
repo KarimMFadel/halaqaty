@@ -46,24 +46,19 @@ const _errors = <String, _ErrorText>{
     'This took longer than usual. Please try again.'
   ),
   sessionMissingErrorKey: _signInAgain,
-  // Firebase Auth codes. A wrong password and an unknown email read the same,
-  // so the form never tells which accounts exist.
-  'invalid-credential': _wrongPassword,
-  'wrong-password': _wrongPassword,
-  'user-not-found': _wrongPassword,
-  'INVALID_LOGIN_CREDENTIALS': _wrongPassword,
-  'invalid-email': (
+  // The names of IdentityFailureKind.
+  'wrongCredentials': _wrongPassword,
+  'invalidEmail': (
     'البريد الإلكتروني غير صحيح.',
     'The email address is not valid.'
   ),
-  'email-already-in-use': _emailInUse,
-  'weak-password': (
+  'emailInUse': _emailInUse,
+  'weakPassword': (
     'كلمة المرور ضعيفة. اختر كلمة مرور أقوى.',
     'The password is too weak. Choose a stronger one.'
   ),
-  'user-disabled': ('هذا الحساب موقوف.', 'This account is disabled.'),
-  'too-many-requests': _tooMany,
-  'network-request-failed': _offline,
+  'disabled': ('هذا الحساب موقوف.', 'This account is disabled.'),
+  'tooManyRequests': _tooMany,
   // Server error codes, and the server messages that share ERR_CONFLICT.
   'ERR_RATE_LIMIT_EXCEEDED': _tooMany,
   'ERR_UNAUTHORIZED': _signInAgain,

@@ -316,6 +316,26 @@ func (r *SessionRepository) Revoke(ctx context.Context, sessionID string, revoke
 	return nil
 }
 
+// EndAllDevices revokes every session of the account and deletes its push
+// tokens. It takes the account lock of a sign-in, so a sign-in is stored either
+// before it, and ends, or after it.
+func (r *SessionRepository) EndAllDevices(ctx context.Context, userID string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("end all devices: begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, query := range []string{lockAccountQuery, revokeAllSessionsQuery, deleteAllDeviceTokensQuery} {
+		if _, err := tx.Exec(ctx, query, userID); err != nil {
+			return fmt.Errorf("end all devices: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("end all devices: commit: %w", err)
+	}
+	return nil
+}
+
 // RoleForUserInCircle returns the role of userID in circleID from circle_members.
 // Satisfies middleware.CircleMembershipRepository.
 func (r *SessionRepository) RoleForUserInCircle(ctx context.Context, circleID string, userID string) (string, error) {

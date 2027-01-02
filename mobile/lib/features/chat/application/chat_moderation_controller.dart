@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
@@ -134,8 +135,7 @@ final chatModerationControllerProvider =
   final auth = ref.watch(authControllerProvider);
   Future<({String token, String sessionId, String userId})>
       credentials() async {
-    final user = ref.read(firebaseAuthProvider).currentUser;
-    final token = await user?.getIdToken();
+    final token = await ref.read(identityProvider).token();
     final sessionId = auth.sessionId;
     final userId = auth.user?.id;
     if (token == null || token.isEmpty || sessionId == null || userId == null) {

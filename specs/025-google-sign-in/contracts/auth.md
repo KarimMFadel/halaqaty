@@ -1,6 +1,6 @@
 # Contract Proposal: Sign-In
 
-In `docs/contracts/openapi.yaml` since 2027-01-02 (T005), ahead of the code. No WebSocket change.
+In `docs/contracts/openapi.yaml` since 2027-01-02 (T005). Built except `ERR_EMAIL_NOT_VERIFIED` (T029). `ws_events.md` says what happens to an open connection.
 
 ## Changed: `POST /auth/register`, `POST /auth/sessions`, `POST /auth/reactivation`
 

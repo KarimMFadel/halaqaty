@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
@@ -31,8 +32,7 @@ final _zoneToSaveProvider = Provider<({String sessionId, String zone})?>((ref) {
 final phoneTimeZoneSaverProvider = Provider<void>((ref) {
   Future<void> save(({String sessionId, String zone}) wanted) async {
     try {
-      final token =
-          await ref.read(firebaseAuthProvider).currentUser?.getIdToken();
+      final token = await ref.read(identityProvider).token();
       if (token == null || ref.read(_zoneToSaveProvider) != wanted) return;
       final api = ref.read(profileApiClientProvider);
       final current =

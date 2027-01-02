@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
@@ -150,8 +150,8 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
         clearFailure: true,
         clearMyCirclesFailure: true,
       );
-    } on FirebaseAuthException catch (error) {
-      debugPrint('loadMyCircles: FirebaseAuthException ${error.code}');
+    } on IdentityFailure catch (error) {
+      debugPrint('loadMyCircles: $error');
       state = state.copyWith(
         isLoading: false,
         myCirclesFailure: CircleJoinFailure.sessionExpired,
@@ -196,7 +196,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
         clearFailure: true,
         clearPublicCirclesFailure: true,
       );
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       state = state.copyWith(
         isLoading: false,
         publicCirclesFailure: CircleJoinFailure.sessionExpired,
@@ -237,7 +237,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
       }
       state = state.copyWith(clearJoining: true);
       return (attempt: attempt, failure: null);
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       state = state.copyWith(clearJoining: true);
       return (
         attempt: CircleJoinAttempt.failed,
@@ -277,7 +277,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
       final attempt = _record(outcome);
       state = state.copyWith(clearJoining: true, clearFailure: true);
       return attempt;
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       _fail(CircleJoinFailure.sessionExpired);
     } on DioException catch (error) {
       _fail(await _failureFrom(error));
@@ -296,7 +296,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
         sessionId: credentials.$2,
       );
       state = state.copyWith(myJoinRequests: requests);
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       return;
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) await _logout();
@@ -315,7 +315,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
       );
       state = state.copyWith(myJoinRequests: _withoutRequest(circleId));
       return JoinRequestWithdrawal.withdrawn;
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       return JoinRequestWithdrawal.failed;
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) await _logout();
@@ -444,9 +444,7 @@ final circleDiscoveryControllerProvider =
         (ref) {
   return CircleDiscoveryController(
     apiClient: ref.watch(circleApiClientProvider),
-    loadFirebaseIdToken: () =>
-        ref.read(firebaseAuthProvider).currentUser?.getIdToken() ??
-        Future<String?>.value(),
+    loadFirebaseIdToken: () => ref.read(identityProvider).token(),
     readAuthState: () => ref.read(authControllerProvider),
     logout: ref.read(authControllerProvider.notifier).logout,
   );

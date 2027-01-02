@@ -17,6 +17,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 const (
@@ -35,7 +36,7 @@ func TestAuthFlow_RegisterSessionProtectedLogout(t *testing.T) {
 		},
 	}
 
-	authService := auth.NewService(repo, nil, 24*time.Hour)
+	authService := auth.NewService(repo, &testsupport.SignIns{}, nil, 24*time.Hour)
 	authHandler := auth.NewHandler(authService)
 	sessionService := auth.NewSessionService(24 * time.Hour)
 	authMW := middleware.NewAuthMiddleware(verifier, sessionService, repo)
@@ -259,3 +260,5 @@ func (s *flowStore) GetLocalUserIDByFirebaseUID(_ context.Context, firebaseUID s
 	}
 	return userID, nil
 }
+
+func (*flowStore) EndAllDevices(context.Context, string) error { return nil }

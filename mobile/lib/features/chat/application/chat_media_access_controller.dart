@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/voice_note_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -152,8 +153,7 @@ final chatMediaAccessControllerProvider = StateNotifierProvider.autoDispose
     gate: ref.watch(voiceGateProvider),
     renew: () async {
       final sessionId = ref.read(authControllerProvider).sessionId;
-      final token =
-          await ref.read(firebaseAuthProvider).currentUser?.getIdToken();
+      final token = await ref.read(identityProvider).token();
       if (sessionId == null || token == null) {
         throw StateError('User not authenticated');
       }

@@ -199,12 +199,13 @@ func isNotFound(err error) bool {
 	return errors.As(err, &twirpErr) && twirpErr.Code() == twirp.NotFound
 }
 
-// RemoveParticipant disconnects one participant from the room.
+// RemoveParticipant disconnects one participant from the room. Someone who is
+// already gone is a success.
 func (a *Adapter) RemoveParticipant(ctx context.Context, roomRef sessions.MediaRoomRef, userID string) error {
 	if _, err := a.rooms.RemoveParticipant(ctx, &lkmodel.RoomParticipantIdentity{
 		Room:     string(roomRef),
 		Identity: userID,
-	}); err != nil {
+	}); err != nil && !isNotFound(err) {
 		return fmt.Errorf("remove media participant: %w", err)
 	}
 	return nil

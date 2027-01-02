@@ -14,6 +14,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,7 +50,7 @@ func TestSessionCheck_DatabaseFaultDoesNotEndTheSession(t *testing.T) {
 			faulty := *a
 			faulty.router = api.NewRouter(api.MiddlewareSet{
 				Auth:        middleware.NewAuthMiddleware(auth.NewFirebaseVerifier(firebase), auth.NewSessionService(time.Hour), repo),
-				AuthHandler: auth.NewHandler(auth.NewService(repo, nil, time.Hour)),
+				AuthHandler: auth.NewHandler(auth.NewService(repo, &testsupport.SignIns{}, nil, time.Hour)),
 			}).Handler()
 			expectAuthError(t, faulty.post("logout", "", idTokenAfterReset, a.olderSession), http.StatusServiceUnavailable, httpconst.ErrorCodeServiceUnavailable)
 		})

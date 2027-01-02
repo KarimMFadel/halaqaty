@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -47,7 +47,7 @@ class CircleTakeoverController {
         return CircleTakeoverResult.unavailable;
       }
       return CircleTakeoverResult.failed;
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       return CircleTakeoverResult.failed;
     } on StateError {
       return CircleTakeoverResult.failed;

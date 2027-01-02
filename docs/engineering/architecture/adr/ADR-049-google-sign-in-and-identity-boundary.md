@@ -1,6 +1,6 @@
 # ADR-049: Google Sign-In, Confirmed Email, and the Identity Boundary
 
-**Status:** Accepted; not built yet
+**Status:** Accepted; the boundary is built, the rest is not
 **Date:** 2027-01-02
 **Decider:** Karim (product owner)
 **Decision reference:** OQ-081, [F-025](../../../../specs/025-google-sign-in/spec.md)
@@ -17,7 +17,7 @@ Email and password is the only way in, and nobody confirms the email. People for
 3. **The server requires a confirmed email** to create, open or restore an account. It reads this from the verified token. Deleting a closed account never requires it.
 4. **An old or foreign sign-in is refused** in the same places: one made before Firebase last ended the account's sign-ins, one by a way that is no longer connected, and a Google account whose email is not the identity's email.
 5. **One boundary in each app** holds the provider's sign-in library and its error codes. Automated checks fail when another file uses them. There is one implementation: no registry, no switch. Push messaging is outside.
-6. **Signing out everywhere** ends the Firebase sign-ins first, then all sessions and push tokens in one transaction. It reports success only after both, and is safe to repeat.
+6. **Signing out everywhere** ends the Firebase sign-ins first, then all sessions and push tokens in one transaction. It reports success only after both, and is safe to repeat. Right after that, the person is taken out of any live room. Known limit: the room knows people, not devices, so once the person signs in again, someone who copied a media credential out of the lost phone could use it until it expires, at most an hour (ADR-024).
 7. **The apps never delete a sign-in identity**, since they cannot be sure that no account was made with it.
 
 ## Consequences

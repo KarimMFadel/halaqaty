@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/core/retry_key.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
@@ -162,9 +163,8 @@ final circleSessionsControllerProvider = StateNotifierProvider.family<
       // Read lazily per call: watching auth eagerly would build the real
       // Firebase-backed providers for any consumer of this section.
       final auth = ref.read(authControllerProvider);
-      final user = ref.read(firebaseAuthProvider).currentUser;
       final sessionId = auth.sessionId;
-      final token = await user?.getIdToken();
+      final token = await ref.read(identityProvider).token();
       if (token == null ||
           token.isEmpty ||
           sessionId == null ||

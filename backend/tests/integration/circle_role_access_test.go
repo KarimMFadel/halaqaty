@@ -22,6 +22,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // circleRoleUsers are the actors exercised against the real role middleware chain.
@@ -129,7 +130,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 	rbacRepo := rbac.NewRepository(pool)
 	rbacService := rbac.NewService(rbacRepo, nil)
 	rbacHandler := rbac.NewHandler(rbacService)
-	authService := auth.NewService(sessionRepo, nil, 24*time.Hour)
+	authService := auth.NewService(sessionRepo, &testsupport.SignIns{}, nil, 24*time.Hour)
 	authHandler := auth.NewHandler(authService)
 
 	verifier := &circleTokenVerifier{tokens: make(map[string]*auth.DecodedToken)}

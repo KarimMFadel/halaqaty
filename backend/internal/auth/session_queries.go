@@ -164,6 +164,17 @@ SET revoked_at = NOW(), updated_at = NOW()
 WHERE user_id = $1::uuid AND revoked_at IS NULL AND created_at < $2
 `
 
+// lockAccountQuery also locks a closed account.
+const lockAccountQuery = `
+SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE
+`
+
+const revokeAllSessionsQuery = `
+UPDATE user_sessions
+SET revoked_at = NOW(), updated_at = NOW()
+WHERE user_id = $1::uuid AND revoked_at IS NULL
+`
+
 const deleteDeviceTokensCreatedBeforeQuery = `
 DELETE FROM device_tokens
 WHERE user_id = $1::uuid AND created_at < $2

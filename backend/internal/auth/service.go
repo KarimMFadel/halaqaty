@@ -13,6 +13,14 @@ import (
 // defaultSessionAbsoluteTTL mirrors config.DefaultAuthConfig when no TTL is injected.
 const defaultSessionAbsoluteTTL = 90 * 24 * time.Hour
 
+const (
+	// LogoutAll waits this long for the provider, then up to three times for
+	// the database: less than the server's 15-second write timeout.
+	signInProviderTimeout = 5 * time.Second
+	endDevicesTimeout     = 2 * time.Second
+	endDevicesAttempts    = 3
+)
+
 // Store is the persistence contract required by Service. SessionRepository
 // satisfies it against PostgreSQL; contract tests provide in-memory stubs.
 type Store interface {
@@ -22,6 +30,16 @@ type Store interface {
 	StartSession(ctx context.Context, in SignIn) (userID string, restored bool, err error)
 	ClosedAccountAnswer(ctx context.Context, firebaseUID string, authTime time.Time) error
 	Revoke(ctx context.Context, sessionID string, revokedAt time.Time) error
+	EndAllDevices(ctx context.Context, userID string) error
+}
+
+// SignIns is what the service needs from the sign-in provider. FirebaseSignIns
+// satisfies it.
+type SignIns interface {
+	// ValidAfter returns when the sign-ins of the identity last ended.
+	ValidAfter(ctx context.Context, firebaseUID string) (time.Time, error)
+	// End makes every sign-in of the identity up to now void.
+	End(ctx context.Context, firebaseUID string) error
 }
 
 // AuditLogger records security-relevant auth events.
@@ -56,16 +74,24 @@ type RegisterResult struct {
 	Created  bool
 }
 
+// SignOutObserver is told when a person signed out of every device, to take
+// them out of a live room that a device is still connected to.
+type SignOutObserver interface {
+	SignedOutEverywhere(ctx context.Context, userID string)
+}
+
 // Service groups authentication use cases.
 type Service struct {
 	store              Store
+	signIns            SignIns
+	signOuts           SignOutObserver
 	audit              AuditLogger
 	sessionAbsoluteTTL time.Duration
 	nowFn              func() time.Time
 }
 
 // NewService constructs the auth application service.
-func NewService(store Store, audit AuditLogger, sessionAbsoluteTTL time.Duration) *Service {
+func NewService(store Store, signIns SignIns, audit AuditLogger, sessionAbsoluteTTL time.Duration) *Service {
 	if sessionAbsoluteTTL <= 0 {
 		sessionAbsoluteTTL = defaultSessionAbsoluteTTL
 	}
@@ -74,6 +100,7 @@ func NewService(store Store, audit AuditLogger, sessionAbsoluteTTL time.Duration
 	}
 	return &Service{
 		store:              store,
+		signIns:            signIns,
 		audit:              audit,
 		sessionAbsoluteTTL: sessionAbsoluteTTL,
 		nowFn:              time.Now,
@@ -133,6 +160,49 @@ func (s *Service) Logout(ctx context.Context, userID, sessionID string) error {
 	return nil
 }
 
+// SetSignOutObserver sets who is told after a person signed out of every
+// device. It runs after the answer and must limit its own time: a failure
+// there never undoes the sign-out.
+func (s *Service) SetSignOutObserver(observer SignOutObserver) {
+	s.signOuts = observer
+}
+
+// LogoutAll signs the person out of every device: first the sign-ins at the
+// provider, so that no device can start a new session, then the sessions and
+// push tokens here. It finishes even if the caller disconnects. After an error
+// it is safe to repeat.
+func (s *Service) LogoutAll(ctx context.Context, principal AuthPrincipal) error {
+	ctx = context.WithoutCancel(ctx)
+	if err := s.endSignIns(ctx, principal.FirebaseUID); err != nil {
+		s.audit.Log(ctx, logging.LogoutAllEvent(principal.UserID, "sign_ins_not_ended"))
+		return fmt.Errorf("logout all: %w", err)
+	}
+	var err error
+	for range endDevicesAttempts {
+		if err = s.endDevices(ctx, principal.UserID); err == nil {
+			s.audit.Log(ctx, logging.LogoutAllEvent(principal.UserID, ""))
+			if s.signOuts != nil {
+				go s.signOuts.SignedOutEverywhere(ctx, principal.UserID)
+			}
+			return nil
+		}
+	}
+	s.audit.Log(ctx, logging.LogoutAllEvent(principal.UserID, "sessions_not_ended"))
+	return fmt.Errorf("logout all: %w", err)
+}
+
+func (s *Service) endSignIns(ctx context.Context, firebaseUID string) error {
+	ctx, cancel := context.WithTimeout(ctx, signInProviderTimeout)
+	defer cancel()
+	return s.signIns.End(ctx, firebaseUID)
+}
+
+func (s *Service) endDevices(ctx context.Context, userID string) error {
+	ctx, cancel := context.WithTimeout(ctx, endDevicesTimeout)
+	defer cancel()
+	return s.store.EndAllDevices(ctx, userID)
+}
+
 func (s *Service) startSession(ctx context.Context, in SignIn) (BackendSessionResponse, error) {
 	userID, restored, err := s.store.StartSession(ctx, in)
 	if err != nil {
@@ -141,8 +211,35 @@ func (s *Service) startSession(ctx context.Context, in SignIn) (BackendSessionRe
 	if restored {
 		s.audit.Log(ctx, logging.AccountRestoreEvent(userID))
 	}
+	if err := s.confirmSignIn(ctx, in); err != nil {
+		return BackendSessionResponse{}, err
+	}
 	in.Session.UserID = userID
 	return s.sessionResponse(ctx, in.Session)
+}
+
+// confirmSignIn reads again, after the session is stored, when the sign-ins of
+// the person last ended. Without it, a sign-in that was checked just before
+// they signed out of all devices would be stored just after. It revokes the
+// session of a void sign-in, and of one it could not check.
+func (s *Service) confirmSignIn(ctx context.Context, in SignIn) error {
+	readCtx, cancelRead := context.WithTimeout(ctx, signInProviderTimeout)
+	defer cancelRead()
+	validAfter, err := s.signIns.ValidAfter(readCtx, in.FirebaseUID)
+	if err == nil && !in.AuthTime.Before(validAfter) {
+		return nil
+	}
+	refusal := ErrRevokedToken
+	if err != nil {
+		refusal = fmt.Errorf("%w: %w", ErrRevocationCheckUnavailable, err)
+	}
+	revokeCtx, cancelRevoke := context.WithTimeout(context.WithoutCancel(ctx), endDevicesTimeout)
+	defer cancelRevoke()
+	if err := s.store.Revoke(revokeCtx, in.Session.ID, s.nowFn().UTC()); err != nil {
+		// Nobody was told the ID of this session, so nobody can use it.
+		return errors.Join(refusal, fmt.Errorf("revoke unconfirmed session: %w", err))
+	}
+	return refusal
 }
 
 func (s *Service) newSession(deviceName *string) Session {

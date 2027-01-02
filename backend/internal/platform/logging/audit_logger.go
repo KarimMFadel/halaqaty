@@ -12,6 +12,7 @@ const (
 	ActionRegister             = "user.register"
 	ActionSessionCreate        = "session.create"
 	ActionLogout               = "session.logout"
+	ActionLogoutAll            = "session.logout_all"
 	ActionAccountDeactivate    = "account.deactivate"
 	ActionAccountDeleteRequest = "account.delete_request"
 	ActionAccountRestore       = "account.restore"
@@ -189,6 +190,16 @@ func LogoutEvent(actorUserID, sessionID string) AuditEvent {
 		ActorUserID: actorUserID,
 		Metadata:    map[string]any{"session_id": sessionID},
 	}
+}
+
+// LogoutAllEvent builds the audit event for signing out of every device.
+// failure names what did not end, and is empty after success.
+func LogoutAllEvent(actorUserID, failure string) AuditEvent {
+	event := AuditEvent{Action: ActionLogoutAll, ActorUserID: actorUserID}
+	if failure != "" {
+		event.Metadata = map[string]any{"failure": failure}
+	}
+	return event
 }
 
 // ProfileUpdateEvent builds a profile update audit event.

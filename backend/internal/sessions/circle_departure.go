@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -80,4 +81,60 @@ func (s *Service) MemberDeparted(ctx context.Context, circleID, userID string) {
 		return
 	}
 	s.disconnectDeparted(ctx, store, sessionID, userID)
+}
+
+const (
+	signedOutTimeout         = 15 * time.Second
+	signedOutDisconnectTries = 3
+)
+
+// connectedSessionsFinder finds the running sessions a person is in.
+type connectedSessionsFinder interface {
+	ConnectedSessions(ctx context.Context, userID string) ([]string, error)
+}
+
+// ConnectedSessions returns the IDs of the active sessions the person is in now.
+func (r *Repository) ConnectedSessions(ctx context.Context, userID string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, connectedSessionsQuery, userID)
+	if err != nil {
+		return nil, fmt.Errorf("find connected sessions: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read connected sessions: %w", err)
+	}
+	return ids, nil
+}
+
+// SignedOutEverywhere takes a person who signed out of every device out of the
+// live sessions they are in: a lost phone would otherwise still hear the room.
+// Best effort: the presence sync drops anyone it misses, but only until they
+// sign in again, so a failed disconnection is tried again here.
+func (s *Service) SignedOutEverywhere(ctx context.Context, userID string) {
+	finder, ok := s.store.(connectedSessionsFinder)
+	if !ok {
+		return
+	}
+	store, err := s.presenceStore()
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signedOutTimeout)
+	defer cancel()
+	sessionIDs, err := finder.ConnectedSessions(ctx, userID)
+	if err != nil {
+		slog.WarnContext(ctx, "signed-out person's sessions not found", "user_id", userID)
+		return
+	}
+	for _, sessionID := range sessionIDs {
+		if _, err := s.recordLeaving(ctx, store, sessionID, userID, false); err != nil {
+			slog.WarnContext(ctx, "signed-out person not taken out of session", "session_id", sessionID, "user_id", userID)
+			continue
+		}
+		for range signedOutDisconnectTries {
+			if s.disconnectDeparted(ctx, store, sessionID, userID) {
+				break
+			}
+		}
+	}
 }

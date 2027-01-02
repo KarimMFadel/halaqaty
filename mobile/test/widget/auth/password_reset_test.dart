@@ -6,10 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/router.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/password_reset_screen.dart';
 
-import '../../helpers/fake_password_reset_auth.dart';
+import '../../helpers/fake_identity.dart';
 import '../../helpers/halaqaty_test_app.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
@@ -24,7 +25,7 @@ const _sentEnglish =
 /// Opens Sign in on the app's own router and follows "Forgot password?".
 Future<void> _openReset(
   WidgetTester tester,
-  FakePasswordResetAuth auth, {
+  FakeIdentity auth, {
   bool rtl = false,
   String typedEmail = '',
   double textScale = 1,
@@ -34,7 +35,7 @@ Future<void> _openReset(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((_) => StubAuthNotifier()),
-      firebaseAuthProvider.overrideWithValue(auth),
+      identityProvider.overrideWithValue(auth),
       platformLocaleProvider.overrideWithValue(Locale(rtl ? 'ar' : 'en')),
     ],
     child: HalaqatyTestApp.router(
@@ -74,7 +75,7 @@ void main() {
     testWidgets(
         'the typed email is carried over and the answer names no account '
         '(${rtl ? 'Arabic' : 'English'})', (tester) async {
-      final auth = FakePasswordResetAuth();
+      final auth = FakeIdentity();
       await _openReset(tester, auth, rtl: rtl, typedEmail: ' a@b.com ');
       expect(_typed(tester, _emailField), 'a@b.com');
 
@@ -91,7 +92,7 @@ void main() {
   }
 
   testWidgets('offers the addresses saved on the phone', (tester) async {
-    await _openReset(tester, FakePasswordResetAuth());
+    await _openReset(tester, FakeIdentity());
 
     final field = tester.widget<EditableText>(find.descendant(
         of: find.byKey(const Key('passwordResetEmailField')),
@@ -101,7 +102,7 @@ void main() {
 
   testWidgets('the typed email never appears in the route address',
       (tester) async {
-    await _openReset(tester, FakePasswordResetAuth(), typedEmail: 'a@b.com');
+    await _openReset(tester, FakeIdentity(), typedEmail: 'a@b.com');
     expect(_typed(tester, _emailField), 'a@b.com');
 
     final screen = tester.element(find.byType(PasswordResetScreen));
@@ -111,7 +112,7 @@ void main() {
   });
 
   testWidgets('the answer is announced to screen readers', (tester) async {
-    await _openReset(tester, FakePasswordResetAuth(), typedEmail: 'a@b.com');
+    await _openReset(tester, FakeIdentity(), typedEmail: 'a@b.com');
     await _tap(tester, _sendButton);
 
     expect(tester.getSemantics(find.text(_sentEnglish)),
@@ -119,7 +120,7 @@ void main() {
   });
 
   testWidgets('an email with no account gets the same answer', (tester) async {
-    final auth = FakePasswordResetAuth()..errorCode = 'user-not-found';
+    final auth = FakeIdentity()..resetFailure = IdentityFailureKind.ended;
     await _openReset(tester, auth, typedEmail: 'nobody@b.com');
     await _tap(tester, _sendButton);
 
@@ -133,7 +134,7 @@ void main() {
   ]) {
     testWidgets('"$email" is refused beside the field and nothing is sent',
         (tester) async {
-      final auth = FakePasswordResetAuth();
+      final auth = FakeIdentity();
       await _openReset(tester, auth, rtl: true, typedEmail: email);
       await _tap(tester, _sendButton);
 
@@ -142,40 +143,40 @@ void main() {
     });
   }
 
-  for (final (code, arabic, english) in [
+  for (final (failure, arabic, english) in [
     (
-      'invalid-email',
+      IdentityFailureKind.invalidEmail,
       'اكتب بريدًا إلكترونيًا صحيحًا',
       'Enter a valid email address',
     ),
     (
-      'network-request-failed',
+      IdentityFailureKind.offline,
       'لا يوجد اتصال بالإنترنت. حاول مرة أخرى.',
       'There is no internet connection. Try again.',
     ),
     (
-      'too-many-requests',
+      IdentityFailureKind.tooManyRequests,
       'طلبات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
       'Too many requests. Wait a while, then try again.',
     ),
     (
-      'internal-error',
+      IdentityFailureKind.unknown,
       'تعذر إرسال الرسالة. حاول مرة أخرى.',
       'We could not send the message. Try again.',
     ),
   ]) {
     for (final rtl in [true, false]) {
       testWidgets(
-          '$code is explained, and the email stays for another try '
+          '${failure.name} is explained, and the email stays for another try '
           '(${rtl ? 'Arabic' : 'English'})', (tester) async {
-        final auth = FakePasswordResetAuth()..errorCode = code;
+        final auth = FakeIdentity()..resetFailure = failure;
         await _openReset(tester, auth, rtl: rtl, typedEmail: 'a@b.com');
         await _tap(tester, _sendButton);
 
         expect(find.text(rtl ? arabic : english), findsOneWidget);
         expect(_typed(tester, _emailField), 'a@b.com');
 
-        auth.errorCode = null;
+        auth.resetFailure = null;
         await _tap(tester, _sendButton);
         expect(find.text(rtl ? _sentArabic : _sentEnglish), findsOneWidget);
         expect(find.text(rtl ? arabic : english), findsNothing);
@@ -185,7 +186,7 @@ void main() {
 
   testWidgets('the button waits while the request is being sent',
       (tester) async {
-    final auth = FakePasswordResetAuth()..barrier = Completer<void>();
+    final auth = FakeIdentity()..resetBarrier = Completer<void>();
     await _openReset(tester, auth, typedEmail: 'a@b.com');
     await tester.tap(find.byKey(_sendButton));
     await tester.pump();
@@ -194,14 +195,14 @@ void main() {
         tester.widget<FilledButton>(find.byKey(_sendButton)).onPressed, isNull);
     expect(find.bySemanticsLabel('Sending'), findsOneWidget);
 
-    auth.barrier!.complete();
+    auth.resetBarrier!.complete();
     await tester.pumpAndSettle();
     expect(find.text(_sentEnglish), findsOneWidget);
   });
 
   testWidgets('a mistyped email can be corrected after the answer',
       (tester) async {
-    final auth = FakePasswordResetAuth();
+    final auth = FakeIdentity();
     await _openReset(tester, auth, typedEmail: 'a@c.com');
     await _tap(tester, _sendButton);
     await _tap(tester, const Key('passwordResetAnotherEmail'));
@@ -216,7 +217,7 @@ void main() {
       ..physicalSize = const Size(320, 640)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await _openReset(tester, FakePasswordResetAuth(),
+    await _openReset(tester, FakeIdentity(),
         rtl: true, typedEmail: 'a.long.address@example.com', textScale: 2);
     await _tap(tester, _sendButton);
 

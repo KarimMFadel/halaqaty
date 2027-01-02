@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,8 @@ type stubAuthStore struct {
 	createErr  error
 	revokeErr  error
 	revokedIDs []string
+	endErrs    []error // one for each call to EndAllDevices, then none
+	endCalls   int
 }
 
 type stubDeviceTokenStore struct {
@@ -62,12 +65,20 @@ func (s *stubAuthStore) ClosedAccountAnswer(context.Context, string, time.Time) 
 	return ErrAccountDeleted
 }
 
-func (s *stubAuthStore) Revoke(_ context.Context, sessionID string, _ time.Time) error {
-	if s.revokeErr != nil {
-		return s.revokeErr
+func (s *stubAuthStore) Revoke(ctx context.Context, sessionID string, _ time.Time) error {
+	if err := cmp.Or(s.revokeErr, ctx.Err()); err != nil {
+		return err
 	}
 	s.revokedIDs = append(s.revokedIDs, sessionID)
 	return nil
+}
+
+func (s *stubAuthStore) EndAllDevices(ctx context.Context, _ string) error {
+	s.endCalls++
+	if len(s.endErrs) >= s.endCalls {
+		return s.endErrs[s.endCalls-1]
+	}
+	return ctx.Err()
 }
 
 func newAuthHandlerRequest(method, target, body string) *http.Request {
@@ -95,7 +106,7 @@ func decodeAuthErrorEnvelope(t *testing.T, rec *httptest.ResponseRecorder) phttp
 func TestCreateSessionHandler_Rejections_MapToStatus(t *testing.T) {
 	t.Parallel()
 
-	configured := NewHandler(NewService(&stubAuthStore{}, nil, time.Hour))
+	configured := NewHandler(NewService(&stubAuthStore{}, &stubSignIns{}, nil, time.Hour))
 	var unconfigured *Handler
 
 	cases := []struct {
@@ -141,7 +152,7 @@ func TestCreateSessionHandler_Rejections_MapToStatus(t *testing.T) {
 		},
 		{
 			name:        "session store failure returns 500",
-			handler:     NewHandler(NewService(&stubAuthStore{createErr: errors.New("db down")}, nil, time.Hour)),
+			handler:     NewHandler(NewService(&stubAuthStore{createErr: errors.New("db down")}, &stubSignIns{}, nil, time.Hour)),
 			principal:   true,
 			body:        `{}`,
 			wantCode:    http.StatusInternalServerError,
@@ -149,7 +160,7 @@ func TestCreateSessionHandler_Rejections_MapToStatus(t *testing.T) {
 		},
 		{
 			name:        "deleted account returns 401",
-			handler:     NewHandler(NewService(&stubAuthStore{createErr: ErrAccountDeleted}, nil, time.Hour)),
+			handler:     NewHandler(NewService(&stubAuthStore{createErr: ErrAccountDeleted}, &stubSignIns{}, nil, time.Hour)),
 			principal:   true,
 			body:        `{}`,
 			wantCode:    http.StatusUnauthorized,
@@ -185,7 +196,7 @@ func TestCreateSessionHandler_Rejections_MapToStatus(t *testing.T) {
 }
 
 func TestRegisterDeletedAccountReturnsUnauthorized(t *testing.T) {
-	h := NewHandler(NewService(&stubAuthStore{upsertErr: ErrAccountDeleted}, nil, time.Hour))
+	h := NewHandler(NewService(&stubAuthStore{upsertErr: ErrAccountDeleted}, &stubSignIns{}, nil, time.Hour))
 	r := newAuthHandlerRequest(http.MethodPost, "/auth/register", `{"display_name":"Student"}`)
 	r = r.WithContext(WithPrincipal(r.Context(), AuthPrincipal{FirebaseUID: "deleted-firebase"}))
 	w := httptest.NewRecorder()
@@ -202,7 +213,7 @@ func TestCreateSessionHandler_ValidRequest_ReturnsSessionWithProfile(t *testing.
 	store := &stubAuthStore{profile: UserProfile{
 		ID: "11111111-1111-1111-1111-111111111111", DisplayName: &displayName, PreferredLanguage: "ar",
 	}}
-	handler := NewHandler(NewService(store, nil, time.Hour))
+	handler := NewHandler(NewService(store, &stubSignIns{}, nil, time.Hour))
 
 	req := withLocalUser(newAuthHandlerRequest(http.MethodPost, "/auth/sessions", `{"device_name":"Pixel 9"}`), store.profile.ID)
 	rec := httptest.NewRecorder()
@@ -227,7 +238,7 @@ func TestLogoutHandler_Rejections_MapToStatus(t *testing.T) {
 	t.Parallel()
 
 	userID := "11111111-1111-1111-1111-111111111111"
-	configured := NewHandler(NewService(&stubAuthStore{}, nil, time.Hour))
+	configured := NewHandler(NewService(&stubAuthStore{}, &stubSignIns{}, nil, time.Hour))
 	var unconfigured *Handler
 
 	cases := []struct {
@@ -271,7 +282,7 @@ func TestLogoutHandler_Rejections_MapToStatus(t *testing.T) {
 		{
 			name: "revoke failure returns 500",
 			handler: NewHandler(NewService(
-				&stubAuthStore{revokeErr: errors.New("db down")}, nil, time.Hour,
+				&stubAuthStore{revokeErr: errors.New("db down")}, &stubSignIns{}, nil, time.Hour,
 			)),
 			principal:   true,
 			header:      "22222222-2222-2222-2222-222222222222",
@@ -306,7 +317,7 @@ func TestLogoutHandler_ValidSession_RevokesExactlyThatSession(t *testing.T) {
 	t.Parallel()
 
 	store := &stubAuthStore{}
-	handler := NewHandler(NewService(store, nil, time.Hour))
+	handler := NewHandler(NewService(store, &stubSignIns{}, nil, time.Hour))
 	sessionID := "33333333-3333-3333-3333-333333333333"
 
 	req := withLocalUser(newAuthHandlerRequest(http.MethodPost, "/auth/logout", ""), "11111111-1111-1111-1111-111111111111")

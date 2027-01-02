@@ -52,9 +52,9 @@ Flutter. It is one new library.
 is made only when the sign-in or closing page opens. It has the pop-up resolver and keeps nothing
 after the page. The Google credential it returns then signs in the main instance.
 On the closing page it first gets a copy of the signed-in person (`updateCurrentUser`) and uses
-`reauthenticateWithPopup`, so that choosing a wrong account creates nothing in Firebase.
+`reauthenticateWithPopup`, so that a wrong account is refused and the signed-in person does not change (part 11).
 
-- Browsers block a pop-up that opens too long after the press. Firebase prepares it early on Safari and phones only when the resolver was given at the start ([source](https://github.com/firebase/firebase-js-sdk/blob/main/packages/auth/src/platform_browser/popup_redirect.ts)). Giving it to the main instance would load Google's frame on every page and make the start wait for it, which `frontend/src/lib/firebase.ts` avoids on purpose.
+- Browsers block a pop-up that opens too long after the press. Firebase prepares it early on Safari and phones only when the resolver was given at the start ([source](https://github.com/firebase/firebase-js-sdk/blob/main/packages/auth/src/platform_browser/popup_redirect.ts)). Giving it to the main instance would load Google's frame on every page and make the start wait for it, which `frontend/src/auth/identity.ts` avoids on purpose.
 - Google refuses browsers inside other apps, where shared links often open. The page says to open it in the browser, or use the email.
 
 - Redirect rejected: needs Firebase's pages on our own domain for browsers that block third-party storage.
@@ -107,6 +107,7 @@ Error names, so that moving changes nothing (FR-042):
 | Neutral | Today's codes |
 |---|---|
 | cancelled | Google's `canceled`, `popup-closed-by-user`, `cancelled-popup-request` |
+| addressHeld | `provider-already-linked` at sign-in ([part 11](#11-what-the-real-project-showed-2027-01-02)) |
 | popupBlocked | `popup-blocked` |
 | offline | `network-request-failed` |
 | wrongCredentials | `invalid-credential`, `invalid-login-credentials`, `wrong-password`, and `user-not-found` at sign-in |
@@ -117,6 +118,11 @@ Error names, so that moving changes nothing (FR-042):
 | otherAccount | `user-mismatch` |
 | unavailable | Google's other errors, no Google services or account |
 | unknown | the rest; the raw code goes to the debug log only |
+
+Two rare messages on the phone change with this table, and both are better. `invalid-login-credentials`
+now reads as a wrong password everywhere, also when closing an account. A token refused with
+`user-not-found` gets the general message, since no password was typed. On the web, a failure of the
+browser's storage during a request now reads as a lost connection and is tried again, instead of the general message.
 
 ## 7. Sign-in identities without an account
 
@@ -148,7 +154,7 @@ United States becomes a legal problem.
 
 ## 10. What the emulator showed, 2027-01-02
 
-Firebase CLI 15.28.2, invented accounts, calls straight to the sign-in API. The real project is still to be tried.
+Firebase CLI 15.28.2, invented accounts, calls straight to the sign-in API. The real project is in [part 11](#11-what-the-real-project-showed-2027-01-02).
 
 | Case | Result |
 |---|---|
@@ -163,9 +169,27 @@ Firebase CLI 15.28.2, invented accounts, calls straight to the sign-in API. The 
 | The same, but the owner resets the password | The other person's Google then opens a different, new identity |
 | The same, but the owner opens the confirmation link | The other person's Google is refused by its email; their password works (the "left over" of part 1) |
 
-**The emulator cannot answer these; the real project must (rest of T003):**
+The emulator differs from the real service in several places, so the next part decides.
 
-- It gives a refreshed token a new `auth_time`, which the real service should not. The third check depends on it.
-- After the owner took over, it let the other person in again with their own Google, and that replaced the owner's. Our server refused them by the email, but then the owner too, until they signed in with Google again.
-- It never answers "needs the password" for other domains, accepts an older confirmation link after a newer one was sent, and makes an identity for an unknown Google account when a sign-in is being confirmed.
-- The account chooser and the pop-up.
+## 11. What the real project showed, 2027-01-02
+
+`halaqaty-test`, two throwaway Gmail accounts of Karim (A owns the address, B is another person), through the pop-up in his browser on a computer. Everything the test made was deleted.
+
+| Case | Result |
+|---|---|
+| A refreshed sign-in | Keeps its `auth_time`, so the third check of part 1 works |
+| Password not confirmed, then Google A | Same ID. The password is removed, and the time of the last ended sign-ins moves |
+| Password confirmed, then Google A | Same ID, both ways work, older sign-ins stay |
+| Google A, then register with a password | `email-already-in-use` |
+| Reset of a Google-only account | Same ID. Google stays and the password is added (the emulator removes Google) |
+| B registers A's address, not confirmed, and connects their own Google | Google A is **refused** with `provider-already-linked`. Our server refuses every sign-in of B: not confirmed |
+| The same, then A resets the password | B's Google is removed and their older sign-in ends. B's Google then opens a new, separate identity. Google A reaches the address's identity, with the password connected |
+| Confirming A with B in the pop-up | `user-mismatch`, but Firebase **makes an identity for B** |
+| Two confirmation messages within seconds | The second is refused with `too-many-requests`. The first link worked |
+
+**Decisions from it**
+
+- `provider-already-linked` at sign-in gets its own message: this address needs "Forgot password" first, then Google works. Karim approved it on 2027-01-02, and the sample has it: «هذا البريد مربوط بحساب Google آخر. اضغط «نسيت كلمة المرور؟» أولًا، ثم ادخل بحساب Google.» / "This email is connected to another Google account. Use "Forgot password?" first, then sign in with Google." Our apps never connect Google to an unconfirmed address, so only someone calling Firebase directly causes it.
+- A wrong choice while closing leaves an identity without an account, like an unfinished registration (part 7). It opens nothing. The claim of part 3 that it creates nothing was wrong; the app does not delete it.
+
+**Not tried:** entering with the new password itself after the last reset (it was mistyped in the test; the record shows the password connected); an address outside Gmail; an older confirmation link; Safari and phone browsers; the chooser on Android. They are checked with the work they belong to (T016, T017, T035).

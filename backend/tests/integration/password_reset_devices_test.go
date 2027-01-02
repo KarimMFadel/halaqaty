@@ -3,8 +3,10 @@
 package integration
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,10 +22,13 @@ import (
 )
 
 const (
-	resetUID = "reset-uid"
+	resetUID   = "reset-uid"
+	resetEmail = resetUID + "@example.com"
 	// The ID token of the older device was issued before the reset and has not expired.
 	idTokenBeforeReset = "before-reset"
 	idTokenAfterReset  = "after-reset"
+	// The older device refreshed its ID token: issued now, for the old sign-in.
+	idTokenRefreshed = "refreshed"
 )
 
 // resetFirebase stands in for the Firebase Admin client of one account. The
@@ -32,43 +37,84 @@ type resetFirebase struct {
 	reset      time.Time
 	validAfter time.Time
 	readErr    error
+	endErr     error
+	// provider is the way of signing in, and googleEmail the email Google has
+	// for the person. The account always has a password; it has Google when
+	// googleEmail is set.
+	provider, googleEmail string
+	// signedIn fixes the time of the newer device's sign-in. It is now otherwise.
+	signedIn time.Time
+	// reads counts GetUser. onRead runs before each with its number.
+	reads  int
+	onRead func(read int)
 }
 
 func (c *resetFirebase) VerifyIDToken(_ context.Context, token string) (*firebaseauth.Token, error) {
-	signedIn := time.Now()
-	if token == idTokenBeforeReset {
+	signedIn, issued := time.Now(), time.Now()
+	if !c.signedIn.IsZero() {
+		signedIn = c.signedIn
+	}
+	if token != idTokenAfterReset {
 		signedIn = c.reset.Add(-20 * time.Minute)
 	}
-	return &firebaseauth.Token{UID: resetUID, AuthTime: signedIn.Unix(), IssuedAt: signedIn.Unix(), Expires: time.Now().Add(time.Hour).Unix(),
-		Claims: map[string]any{"email": resetUID + "@example.com"}}, nil
+	if token == idTokenBeforeReset {
+		issued = signedIn
+	}
+	decoded := &firebaseauth.Token{UID: resetUID, AuthTime: signedIn.Unix(), IssuedAt: issued.Unix(), Expires: time.Now().Add(time.Hour).Unix(),
+		Claims: map[string]any{"email": resetEmail}}
+	decoded.Firebase.SignInProvider = cmp.Or(c.provider, "password")
+	return decoded, nil
 }
 
 func (c *resetFirebase) VerifyIDTokenAndCheckRevoked(ctx context.Context, token string) (*firebaseauth.Token, error) {
 	return c.VerifyIDToken(ctx, token)
 }
 
-func (c *resetFirebase) GetUser(context.Context, string) (*firebaseauth.UserRecord, error) {
-	return &firebaseauth.UserRecord{TokensValidAfterMillis: c.validAfter.UnixMilli()}, c.readErr
+func (c *resetFirebase) GetUser(_ context.Context, uid string) (*firebaseauth.UserRecord, error) {
+	if uid != resetUID {
+		return nil, fmt.Errorf("firebase has no user %q", uid)
+	}
+	c.reads++
+	if c.onRead != nil {
+		c.onRead(c.reads)
+	}
+	ways := []*firebaseauth.UserInfo{{ProviderID: "password", Email: resetEmail}}
+	if c.googleEmail != "" {
+		ways = append(ways, &firebaseauth.UserInfo{ProviderID: "google.com", Email: c.googleEmail})
+	}
+	return &firebaseauth.UserRecord{UserInfo: &firebaseauth.UserInfo{Email: resetEmail}, ProviderUserInfo: ways, TokensValidAfterMillis: c.validAfter.UnixMilli()}, c.readErr
+}
+
+// RevokeRefreshTokens ends the sign-ins. Like Firebase, it stores whole seconds.
+func (c *resetFirebase) RevokeRefreshTokens(_ context.Context, uid string) error {
+	if uid != resetUID {
+		return fmt.Errorf("firebase has no user %q", uid)
+	}
+	if c.endErr == nil {
+		c.validAfter = time.Now().Truncate(time.Second)
+	}
+	return c.endErr
 }
 
 // resetAPI serves the auth routes for one person who has an older device.
 type resetAPI struct {
 	*testsupport.ProgressFixture
 	router       http.Handler
+	firebase     *resetFirebase
 	person       string
 	olderSession string
 }
 
 func newResetAPI(t *testing.T, firebase *resetFirebase) *resetAPI {
 	t.Helper()
-	a := &resetAPI{ProgressFixture: testsupport.NewProgressFixture(t)}
+	a := &resetAPI{ProgressFixture: testsupport.NewProgressFixture(t), firebase: firebase}
 	a.person = a.User("Maryam")
 	a.Exec(`UPDATE users SET firebase_uid = $2 WHERE id = $1::uuid`, a.person, resetUID)
 	a.olderSession = testsupport.DeviceSession(t, a.Pool, a.person)
 	a.Exec(`UPDATE user_sessions SET created_at = $2 WHERE session_id = $1::uuid`, a.olderSession, firebase.reset.Add(-20*time.Minute))
 
 	repo := auth.NewSessionRepository(a.Pool)
-	handler := auth.NewHandler(auth.NewService(repo, nil, time.Hour))
+	handler := auth.NewHandler(auth.NewService(repo, auth.NewFirebaseSignIns(firebase), nil, time.Hour))
 	handler.SetDeviceTokenStore(repo)
 	a.router = api.NewRouter(api.MiddlewareSet{
 		Auth:        middleware.NewAuthMiddleware(auth.NewFirebaseVerifier(firebase), auth.NewSessionService(time.Hour), repo),

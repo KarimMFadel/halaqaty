@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
 import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -1053,19 +1053,11 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// a server error.
   static bool _isTerminal(Object error) => switch (error) {
         SignedOutException() => true,
-        FirebaseAuthException(:final code) => _endedSignIn.contains(code),
+        IdentityFailure(:final kind) => kind.isSignInOver,
         DioException(:final response) =>
           const {401, 403, 404}.contains(response?.statusCode),
         _ => false,
       };
-
-  /// What Firebase answers when this sign-in will never work again.
-  static const _endedSignIn = {
-    'user-disabled',
-    'user-not-found',
-    'user-token-expired',
-    'invalid-user-token',
-  };
 
   /// The waits before each automatic return to the room (OQ-052); the last one
   /// repeats until the person is back, leaves, or is refused for good. Up to
@@ -1610,9 +1602,8 @@ final sessionRoomControllerProvider = StateNotifierProvider.family<
     SessionRoomController, SessionRoomState, String>((ref, liveSessionId) {
   final auth = ref.watch(authControllerProvider);
   return SessionRoomController(ref.watch(sessionApiClientProvider), () async {
-    final user = ref.read(firebaseAuthProvider).currentUser;
     final sessionId = auth.sessionId;
-    final token = await user?.getIdToken();
+    final token = await ref.read(identityProvider).token();
     if (token == null ||
         token.isEmpty ||
         sessionId == null ||

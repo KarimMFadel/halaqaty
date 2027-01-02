@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/features/home/application/home_provider.dart';
 import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
@@ -401,22 +402,20 @@ void main() {
             final home = find.byType(HomeScreen);
             if (home.evaluate().isEmpty) continue;
             final container = ProviderScope.containerOf(tester.element(home));
-            final state = container.read(circleDiscoveryControllerProvider);
-            if (!state.isLoading && state.myCircles.length == 2) break;
+            if (container.read(homeProvider).home != null) break;
           }
           expect(find.byType(HomeScreen), findsOneWidget);
           final homeContext = tester.element(find.byType(HomeScreen));
           final container = ProviderScope.containerOf(homeContext);
-          expect(
-              container
-                  .read(circleDiscoveryControllerProvider)
-                  .myCircles
-                  .length,
-              2);
+          expect(container.read(homeProvider).home, isNotNull);
+          // The device may remember the language of an earlier run.
+          container
+              .read(appLocaleControllerProvider.notifier)
+              .selectLanguage(rtl ? 'ar' : 'en');
           await tester.pump();
           expect(
-            find.text(rtl ? 'أهلاً، كريم' : 'Hello, كريم'),
-            findsOneWidget,
+            tester.widget<Text>(find.byKey(const Key('homeGreeting'))).data,
+            rtl ? 'أهلاً، كريم' : 'Hello, كريم',
           );
           final media = MediaQuery.of(homeContext);
           final view = View.of(homeContext);

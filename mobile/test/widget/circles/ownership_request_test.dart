@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
@@ -15,6 +16,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 
 import '../../helpers/account_closure_fakes.dart';
+import '../../helpers/fake_identity.dart';
 import '../../helpers/ownership_transfer_fakes.dart';
 import '../../helpers/small_phone.dart';
 
@@ -56,8 +58,7 @@ void main() {
               ),
             );
         }),
-        firebaseAuthProvider
-            .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+        identityProvider.overrideWithValue(FakeIdentity()),
         circleApiClientProvider.overrideWithValue(api),
       ],
       child: MaterialApp.router(

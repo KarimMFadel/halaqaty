@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
@@ -43,7 +43,7 @@ class EditCircleController extends StateNotifier<EditCircleState> {
         state = EditCircleState(failed: true, fieldErrors: _fieldErrors(error));
       }
       return false;
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       if (mounted) state = const EditCircleState(failed: true);
       return false;
     } on StateError {

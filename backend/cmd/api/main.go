@@ -225,10 +225,9 @@ func main() {
 	rateLimitMW := middleware.NewRateLimitMiddleware(cfg.RateLimitPerIPPerMin, cfg.RateLimitPerUserPerMin)
 	rateLimitMW.SetTrustedProxyCount(cfg.TrustedProxyCount)
 
-	realtimeHub := realtime.NewHub(ticketService, sessionTopicAuthorizer)
-	realtimeHub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
 	realtimeSessions := realtimeSessionValidator(sessionRepo, sessionService)
-	realtimeHub.SetSessionCheck(realtimeSessions)
+	realtimeHub := newRealtimeHub(ticketService, sessionTopicAuthorizer, realtimeSessions)
+	realtimeHub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
 	queueProjector := queue.NewRealtimeOutboxProjector(queueRepo, realtimeHub)
 	queueMetrics := new(metrics.QueueMetrics)
 	queueConvergence := queue.NewConvergence(queueRepo, queueMetrics, logger)

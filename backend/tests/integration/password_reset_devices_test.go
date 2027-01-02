@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,7 +70,10 @@ func (c *resetFirebase) VerifyIDTokenAndCheckRevoked(ctx context.Context, token 
 	return c.VerifyIDToken(ctx, token)
 }
 
-func (c *resetFirebase) GetUser(context.Context, string) (*firebaseauth.UserRecord, error) {
+func (c *resetFirebase) GetUser(_ context.Context, uid string) (*firebaseauth.UserRecord, error) {
+	if uid != resetUID {
+		return nil, fmt.Errorf("firebase has no user %q", uid)
+	}
 	c.reads++
 	if c.onRead != nil {
 		c.onRead(c.reads)
@@ -82,7 +86,10 @@ func (c *resetFirebase) GetUser(context.Context, string) (*firebaseauth.UserReco
 }
 
 // RevokeRefreshTokens ends the sign-ins. Like Firebase, it stores whole seconds.
-func (c *resetFirebase) RevokeRefreshTokens(context.Context, string) error {
+func (c *resetFirebase) RevokeRefreshTokens(_ context.Context, uid string) error {
+	if uid != resetUID {
+		return fmt.Errorf("firebase has no user %q", uid)
+	}
 	if c.endErr == nil {
 		c.validAfter = time.Now().Truncate(time.Second)
 	}

@@ -43,7 +43,7 @@ func (s *logoutStubStore) Revoke(_ context.Context, _ string, _ time.Time) error
 	return nil
 }
 
-func (*logoutStubStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*logoutStubStore) EndAllDevices(context.Context, string) error { return nil }
 
 func buildLogoutRoute(store *logoutStubStore, repo *stubSessionRepo) http.Handler {
 	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 30*24*time.Hour)

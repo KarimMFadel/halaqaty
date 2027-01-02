@@ -468,7 +468,11 @@ func writeSignInRefusal(w http.ResponseWriter, err error) bool {
 			Error:      phttp.ErrorBody{Code: httpconst.ErrorCodeAccountPendingDeletion, Message: httpconst.ErrorMessageAccountPendingDeletion},
 			EraseAfter: pending.EraseAfter.UTC(),
 		})
-	case errors.Is(err, ErrAccountDeleted), errors.Is(err, ErrRevokedToken):
+	case errors.Is(err, ErrRevokedToken):
+		// The cause may also hold a failed revocation of the new session.
+		phttp.RecordError(w, err)
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	case errors.Is(err, ErrAccountDeleted):
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 	case errors.Is(err, ErrRevocationCheckUnavailable):
 		phttp.RecordError(w, err)

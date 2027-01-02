@@ -289,4 +289,4 @@ func profileStrPtr(value string) *string {
 	return &value
 }
 
-func (*profileFlowStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*profileFlowStore) EndAllDevices(context.Context, string) error { return nil }

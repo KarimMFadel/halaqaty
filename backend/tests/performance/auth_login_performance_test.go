@@ -53,7 +53,7 @@ func (s *perfStore) ClosedAccountAnswer(context.Context, string, time.Time) erro
 
 func (s *perfStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
-func (*perfStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*perfStore) EndAllDevices(context.Context, string) error { return nil }
 
 // perfVerifier returns a valid decoded token immediately.
 type perfVerifier struct{}

@@ -67,17 +67,21 @@ func (stubServiceStore) StartSession(context.Context, SignIn) (string, bool, err
 func (s stubServiceStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
 	return ErrAccountDeleted
 }
-func (stubServiceStore) Revoke(context.Context, string, time.Time) error     { return nil }
-func (stubServiceStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (stubServiceStore) Revoke(context.Context, string, time.Time) error { return nil }
+func (stubServiceStore) EndAllDevices(context.Context, string) error     { return nil }
 
 // stubSignIns stands in for the sign-in provider.
 type stubSignIns struct {
 	validAfter      time.Time
 	readErr, endErr error
 	endCalls        int
+	onRead          func()
 }
 
 func (s *stubSignIns) ValidAfter(context.Context, string) (time.Time, error) {
+	if s.onRead != nil {
+		s.onRead()
+	}
 	return s.validAfter, s.readErr
 }
 
@@ -104,7 +108,7 @@ func TestService_SignIn_ChecksAgainAfterTheSessionIsStored(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &stubAuthStore{revokeErr: tc.revokeErr}
 			session, err := NewService(store, &tc.signIns, nil, time.Hour).SignIn(context.Background(), AuthPrincipal{FirebaseUID: "uid", AuthTime: signedIn}, nil, false)
-			if !errors.Is(err, tc.want) {
+			if !errors.Is(err, tc.want) || (tc.revokeErr != nil && !errors.Is(err, tc.revokeErr)) {
 				t.Fatalf("SignIn = %v, want %v", err, tc.want)
 			}
 			if (session.SessionID != "") != (tc.want == nil) {
@@ -169,5 +173,15 @@ type signOutRecorder struct{ userIDs []string }
 func (r *signOutRecorder) SignedOutEverywhere(ctx context.Context, userID string) {
 	if ctx.Err() == nil {
 		r.userIDs = append(r.userIDs, userID)
+	}
+}
+
+// The app disconnects during the second check: the session still ends.
+func TestService_SignIn_RevokesAfterTheAppDisconnected(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	store := &stubAuthStore{}
+	_, err := NewService(store, &stubSignIns{readErr: context.Canceled, onRead: cancel}, nil, time.Hour).SignIn(ctx, AuthPrincipal{FirebaseUID: "uid", AuthTime: time.Now()}, nil, false)
+	if !errors.Is(err, ErrRevocationCheckUnavailable) || len(store.revokedIDs) != 1 {
+		t.Fatalf("SignIn = %v, revoked %v; want the session revoked", err, store.revokedIDs)
 	}
 }

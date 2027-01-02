@@ -293,7 +293,7 @@ func (s *openStore) UpsertUserByFirebaseUID(context.Context, string, string) (au
 
 func (s *openStore) Revoke(context.Context, string, time.Time) error { s.revoked++; return nil }
 
-func (s *openStore) EndAllDevices(context.Context, string, string) error { return s.endErr }
+func (s *openStore) EndAllDevices(context.Context, string) error { return s.endErr }
 
 func TestLogoutAllContract(t *testing.T) {
 	down := errors.New("db-host down")

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
+	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
 )
 
 // realtimeSessionValidator applies to an open connection the same rules REST
@@ -27,4 +28,12 @@ func realtimeSessionValidator(repo *auth.SessionRepository, sessions *auth.Sessi
 		}
 		return !sessions.IsExpired(session), nil
 	}
+}
+
+// newRealtimeHub builds the hub with the check that a connection's device is
+// still signed in (FR-034), which the hub alone does not require.
+func newRealtimeHub(tickets *realtime.TicketService, topics realtime.SessionTopicAuthorizer, sessionOpen func(context.Context, string, string) (bool, error)) *realtime.Hub {
+	hub := realtime.NewHub(tickets, topics)
+	hub.SetSessionCheck(sessionOpen)
+	return hub
 }

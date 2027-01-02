@@ -261,4 +261,4 @@ func (s *flowStore) GetLocalUserIDByFirebaseUID(_ context.Context, firebaseUID s
 	return userID, nil
 }
 
-func (*flowStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*flowStore) EndAllDevices(context.Context, string) error { return nil }

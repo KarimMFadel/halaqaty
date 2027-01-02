@@ -46,7 +46,7 @@ func (s *createSessionStubStore) ClosedAccountAnswer(context.Context, string, ti
 }
 func (s *createSessionStubStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
-func (*createSessionStubStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*createSessionStubStore) EndAllDevices(context.Context, string) error { return nil }
 
 // revocationCheckedStub confirms that the token was not revoked, as sign-in requires.
 type revocationCheckedStub struct{ *stubVerifier }

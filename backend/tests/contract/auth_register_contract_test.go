@@ -58,7 +58,7 @@ func (s *registerStubStore) ClosedAccountAnswer(context.Context, string, time.Ti
 }
 func (s *registerStubStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
-func (*registerStubStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*registerStubStore) EndAllDevices(context.Context, string) error { return nil }
 
 // alwaysOKVerifier accepts any non-empty bearer value and returns testDecodedToken.
 type alwaysOKVerifier struct{}

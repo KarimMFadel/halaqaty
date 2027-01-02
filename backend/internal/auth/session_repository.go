@@ -317,17 +317,14 @@ func (r *SessionRepository) Revoke(ctx context.Context, sessionID string, revoke
 }
 
 // EndAllDevices revokes every session of the account and deletes its push
-// tokens. It takes the locks of a sign-in, in the same order, so a sign-in is
-// stored either before it, and ends, or after it.
-func (r *SessionRepository) EndAllDevices(ctx context.Context, userID, firebaseUID string) error {
+// tokens. It takes the account lock of a sign-in, so a sign-in is stored either
+// before it, and ends, or after it.
+func (r *SessionRepository) EndAllDevices(ctx context.Context, userID string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("end all devices: begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, lockFirebaseUIDQuery, firebaseUID); err != nil {
-		return fmt.Errorf("end all devices: lock identity: %w", err)
-	}
 	for _, query := range []string{lockAccountQuery, revokeAllSessionsQuery, deleteAllDeviceTokensQuery} {
 		if _, err := tx.Exec(ctx, query, userID); err != nil {
 			return fmt.Errorf("end all devices: %w", err)

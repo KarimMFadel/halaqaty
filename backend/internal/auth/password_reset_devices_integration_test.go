@@ -319,3 +319,41 @@ func (f *closureFixture) waiterOn(t *testing.T, blocker int) int {
 	t.Fatalf("nothing waits for backend %d", blocker)
 	return 0
 }
+
+// A sign-in that is being stored while the person signs out of every device
+// must not survive it.
+func TestEndAllDevices_WaitsForASignInAndEndsIt(t *testing.T) {
+	ctx := context.Background()
+	f := newClosureFixture(t)
+	reset := time.Now().Add(-30 * time.Minute)
+	old := f.deviceAt(t, reset.Add(-time.Hour))
+	gate, err := f.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(context.Background()) }()
+	var gatePID int
+	if err := gate.QueryRow(ctx, `SELECT pg_backend_pid() FROM user_sessions WHERE session_id = $1::uuid FOR UPDATE`, old).Scan(&gatePID); err != nil {
+		t.Fatal(err)
+	}
+	uid, signedIn, ended := f.uid(t), make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, _, err := f.repo.StartSession(ctx, auth.SignIn{
+			FirebaseUID: uid, AuthTime: time.Now(), TokensValidAfter: reset,
+			Session: auth.Session{ID: uuid.NewString(), LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)},
+		})
+		signedIn <- err
+	}()
+	signInPID := f.waiterOn(t, gatePID)
+	go func() { ended <- f.repo.EndAllDevices(ctx, f.student) }()
+	f.waiterOn(t, signInPID)
+	if err := gate.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(<-signedIn, <-ended); err != nil {
+		t.Fatal(err)
+	}
+	if f.holds(t, `EXISTS (SELECT 1 FROM user_sessions WHERE user_id = users.id AND revoked_at IS NULL)`, f.student) {
+		t.Error("the sign-in that was being stored is still open")
+	}
+}

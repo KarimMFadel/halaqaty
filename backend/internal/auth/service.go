@@ -30,7 +30,7 @@ type Store interface {
 	StartSession(ctx context.Context, in SignIn) (userID string, restored bool, err error)
 	ClosedAccountAnswer(ctx context.Context, firebaseUID string, authTime time.Time) error
 	Revoke(ctx context.Context, sessionID string, revokedAt time.Time) error
-	EndAllDevices(ctx context.Context, userID, firebaseUID string) error
+	EndAllDevices(ctx context.Context, userID string) error
 }
 
 // SignIns is what the service needs from the sign-in provider. FirebaseSignIns
@@ -178,7 +178,7 @@ func (s *Service) LogoutAll(ctx context.Context, principal AuthPrincipal) error 
 	}
 	var err error
 	for range endDevicesAttempts {
-		if err = s.endDevices(ctx, principal); err == nil {
+		if err = s.endDevices(ctx, principal.UserID); err == nil {
 			s.audit.Log(ctx, logging.LogoutAllEvent(principal.UserID, ""))
 			if s.signOuts != nil {
 				s.signOuts.SignedOutEverywhere(ctx, principal.UserID)
@@ -196,10 +196,10 @@ func (s *Service) endSignIns(ctx context.Context, firebaseUID string) error {
 	return s.signIns.End(ctx, firebaseUID)
 }
 
-func (s *Service) endDevices(ctx context.Context, principal AuthPrincipal) error {
+func (s *Service) endDevices(ctx context.Context, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, endDevicesTimeout)
 	defer cancel()
-	return s.store.EndAllDevices(ctx, principal.UserID, principal.FirebaseUID)
+	return s.store.EndAllDevices(ctx, userID)
 }
 
 func (s *Service) startSession(ctx context.Context, in SignIn) (BackendSessionResponse, error) {

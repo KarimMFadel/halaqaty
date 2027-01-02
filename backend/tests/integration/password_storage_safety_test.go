@@ -59,7 +59,7 @@ func (s *passwordSafetyStore) ClosedAccountAnswer(context.Context, string, time.
 
 func (s *passwordSafetyStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
-func (*passwordSafetyStore) EndAllDevices(context.Context, string, string) error { return nil }
+func (*passwordSafetyStore) EndAllDevices(context.Context, string) error { return nil }
 
 // containsPassword returns true if the string contains a "password" key in any
 // case variant, indicating a potential plaintext credential leak.

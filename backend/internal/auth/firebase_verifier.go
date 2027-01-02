@@ -36,7 +36,7 @@ type DecodedToken struct {
 	TokensValidAfter time.Time
 	// WayDisconnected is true when the account no longer has the way the person
 	// signed in by, for example a password that Google replaced. Only
-	// VerifyAndCheckRevoked reads it, and GoogleEmailChanged.
+	// VerifyAndCheckRevoked sets it, and GoogleEmailChanged.
 	WayDisconnected bool
 	// GoogleEmailChanged is true for a sign-in by a Google account whose email
 	// is no longer the email of the identity.

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,15 +65,15 @@ func (s *stubAuthStore) ClosedAccountAnswer(context.Context, string, time.Time) 
 	return ErrAccountDeleted
 }
 
-func (s *stubAuthStore) Revoke(_ context.Context, sessionID string, _ time.Time) error {
-	if s.revokeErr != nil {
-		return s.revokeErr
+func (s *stubAuthStore) Revoke(ctx context.Context, sessionID string, _ time.Time) error {
+	if err := cmp.Or(s.revokeErr, ctx.Err()); err != nil {
+		return err
 	}
 	s.revokedIDs = append(s.revokedIDs, sessionID)
 	return nil
 }
 
-func (s *stubAuthStore) EndAllDevices(ctx context.Context, _, _ string) error {
+func (s *stubAuthStore) EndAllDevices(ctx context.Context, _ string) error {
 	s.endCalls++
 	if len(s.endErrs) >= s.endCalls {
 		return s.endErrs[s.endCalls-1]

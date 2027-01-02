@@ -129,35 +129,50 @@ func TestHub_LimitLeavesOtherUsersConnectionsOpen(t *testing.T) {
 }
 
 // TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall asserts that a
-// client on a stalled downlink keeps its slot while its own frames arrive.
+// client on a stalled downlink keeps a working connection while its own frames
+// arrive, whether a reply or the probe's ping is the write that stalls.
 func TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall(t *testing.T) {
 	t.Parallel()
-	tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
-	hub := NewHub(tickets, hubSessionAuthorizer{})
-	hub.probeTimeout = 500 * time.Millisecond
-	server, listener := startPipeHub(t, hub)
-	ticket, _ := tickets.Issue(context.Background(), "user-1")
-	conn := dialHubPipe(t, listener, ticket.Token)
-	defer stopPipeHub(server, conn)()
+	for name, replyPending := range map[string]bool{"reply stalls": true, "ping stalls": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
+			hub := NewHub(tickets, hubSessionAuthorizer{})
+			hub.probeTimeout = 500 * time.Millisecond
+			server, listener := startPipeHub(t, hub)
+			ticket, _ := tickets.Issue(context.Background(), "user-1")
+			conn := dialHubPipe(t, listener, ticket.Token)
+			defer stopPipeHub(server, conn)()
 
-	// Nothing reads the reply, so the write pump stalls and blocks the ping.
-	writeHub(t, conn, map[string]any{"type": "ping"})
-	probed := make(chan struct{})
-	go func() {
-		defer close(probed)
-		hub.dropSilentConnections(context.Background(), "user-1")
-	}()
-	for probing := true; probing; {
-		select {
-		case <-probed:
-			probing = false
-		case <-time.After(50 * time.Millisecond):
-			_ = conn.WriteJSON(map[string]any{"type": "ping"})
-		}
-	}
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	if hub.userCounts["user-1"] != 1 {
-		t.Fatal("a connection that was still sending was removed")
+			// Nothing reads until the probe ends, so the first write stalls.
+			if replyPending {
+				writeHub(t, conn, map[string]any{"type": "ping"})
+			}
+			probed := make(chan struct{})
+			go func() {
+				defer close(probed)
+				hub.dropSilentConnections(context.Background(), "user-1")
+			}()
+			for probing := true; probing; {
+				select {
+				case <-probed:
+					probing = false
+				case <-time.After(50 * time.Millisecond):
+					_ = conn.WriteJSON(map[string]any{"type": "ping"})
+				}
+			}
+
+			// The downlink recovers: the waiting reply must still arrive.
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			var reply map[string]any
+			if err := conn.ReadJSON(&reply); err != nil || reply["type"] != realtimeTypePong {
+				t.Fatalf("a connection that was still sending was broken: reply = %v, err = %v", reply, err)
+			}
+			hub.mu.Lock()
+			defer hub.mu.Unlock()
+			if hub.userCounts["user-1"] != 1 {
+				t.Fatal("a connection that was still sending was removed")
+			}
+		})
 	}
 }

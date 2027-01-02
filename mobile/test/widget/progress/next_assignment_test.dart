@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
 
 import '../../helpers/small_phone.dart';
+import '../../helpers/floating_menu.dart';
 import 'progress_test_app.dart';
 
 final _card = find.byKey(const Key('nextAssignmentCard'));
@@ -315,6 +318,124 @@ void main() {
       await _openStudent(tester, FakeProgressServer()..assignments = {});
       expect(_editor, findsNothing);
       expect(find.byKey(const Key('progressRefresh')), findsNothing);
+    });
+  });
+
+  group('the picker of a part opens', () {
+    /// Recited on 17 December, and nothing open.
+    FakeProgressServer recited(List<Json> recitations) => FakeProgressServer()
+      ..sessions = [sessionJson('s1', recitations: recitations)];
+
+    Future<void> use(WidgetTester tester) async {
+      await _tap(tester, find.byKey(const Key('assignmentUseRange')));
+      await _tap(tester, _save);
+    }
+
+    testWidgets('where the student stopped, separately for each part',
+        (tester) async {
+      final server = recited([
+        recitationJson('new', type: 'new_memorization', to: 10),
+        recitationJson('near', surah: 1, to: 25, toSurah: 2),
+      ]);
+      await _openStudent(tester, server);
+      expect(visibleText('الملك 11–30'), findsNothing,
+          reason: 'nothing is set before the teacher asks');
+
+      await _tap(tester, _action('assignmentOpen', 'newMemorization'));
+      expect(visibleText('النطاق: الملك 11–30'), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('assignmentUseRange')));
+      await _tap(tester, _action('assignmentOpen', 'nearRevision'));
+      expect(visibleText('النطاق: البقرة 26–43'), findsOneWidget,
+          reason: "a Rub' leads to the next one");
+      await _tap(tester, find.byKey(const Key('assignmentUseRange')));
+      await _tap(tester, _action('assignmentOpen', 'farRevision'));
+      expect(visibleText('النطاق: الفاتحة 1–7'), findsOneWidget,
+          reason: 'no far revision is known');
+      await use(tester);
+      expect(_sent(server), [
+        {
+          'new_memorization': rangeJson(67, 11, 30),
+          'revision': rangeJson(2, 26, 43),
+          'old_revision': rangeJson(1, 1, 7),
+        },
+      ]);
+    });
+
+    testWidgets('and looking at it changes nothing', (tester) async {
+      final server = recited([recitationJson('near', to: 10)]);
+      await _openStudent(tester, server, rtl: false);
+      await _tap(tester, _action('assignmentOpen', 'nearRevision'));
+      expect(visibleText('Range: Al-Mulk 11–30'), findsOneWidget);
+      await _tap(tester, find.text('Close'));
+      expect(tester.widget<FilledButton>(_save).enabled, isFalse);
+      expect(_sent(server), isEmpty);
+    });
+
+    testWidgets('at an open assignment, and at its rest when there is one',
+        (tester) async {
+      final server = recited([
+        recitationJson('new', type: 'new_memorization', surah: 78, to: 5),
+        recitationJson('near', surah: 78, to: 5),
+      ])
+        ..assignments = {
+          'ahmad': [
+            _mulk,
+            partJson('revision', rangeJson(71, 1, 28),
+                rest: rangeJson(71, 20, 28)),
+          ]
+        };
+      await _openStudent(tester, server);
+      await _tap(tester, _action('assignmentOpen', 'newMemorization'));
+      expect(visibleText('النطاق: الملك 1–15'), findsOneWidget);
+      await _tap(tester, find.text('إغلاق'));
+      await _tap(tester, _action('assignmentOpen', 'nearRevision'));
+      expect(visibleText('النطاق: نوح 20–28'), findsOneWidget);
+    });
+
+    testWidgets('after the last recitation once the assignment is cleared',
+        (tester) async {
+      final server =
+          recited([recitationJson('new', type: 'new_memorization', to: 10)])
+            ..assignments = {
+              'ahmad': [partJson('new_memorization', rangeJson(71, 1, 28))]
+            };
+      await _openStudent(tester, server);
+      await _tap(tester, _action('assignmentClear', 'newMemorization'));
+      await _tap(tester, _action('assignmentOpen', 'newMemorization'));
+      expect(visibleText('النطاق: الملك 11–30'), findsOneWidget);
+    });
+
+    testWidgets('at the start when the sessions did not load', (tester) async {
+      final server = recited([recitationJson('near', to: 10)])
+        ..onRequest =
+            (request) => request.path.endsWith('/ahmad/sessions') ? 500 : null;
+      await _openStudent(tester, server);
+      await _tap(tester, _action('assignmentOpen', 'nearRevision'));
+      expect(visibleText('النطاق: الفاتحة 1–7'), findsOneWidget);
+    });
+
+    testWidgets('and follows a late answer only until it is touched',
+        (tester) async {
+      for (final isTouched in [false, true]) {
+        final divisions = Completer<Object>();
+        final server =
+            recited([recitationJson('near', surah: 2, from: 26, to: 43)])
+              ..onRequest = (request) =>
+                  request.path == '/quran/divisions' ? divisions.future : null;
+        await _openStudent(tester, server);
+        await _tap(tester, _action('assignmentOpen', 'nearRevision'));
+        expect(visibleText('النطاق: البقرة 44–286'), findsOneWidget);
+        if (isTouched) await chooseInMenu(tester, 'إلى آية', '50');
+
+        divisions.complete(quranDivisionsJson());
+        await tester.pumpAndSettle();
+        final shown = isTouched ? 50 : 59;
+        expect(visibleText('النطاق: البقرة 44–$shown'), findsOneWidget);
+        await use(tester);
+        expect(_sent(server), [
+          {'revision': rangeJson(2, 44, shown)},
+        ]);
+      }
     });
   });
 

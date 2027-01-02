@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 /// Branded welcome screen shown while unauthenticated.
 ///
 /// Replaces the former `AuthWelcomeScreen` dev bridge; keeps the
 /// `openLogin`/`openRegister` keys used by widget tests.
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasSignInEnded = ref.watch(authControllerProvider
+        .select((auth) => auth.errorMessage == sessionMissingErrorKey));
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final scheme = Theme.of(context).colorScheme;
 
@@ -43,6 +48,18 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                 ),
                 const SizedBox(height: 48),
+                if (hasSignInEnded) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      errorText(sessionMissingErrorKey, rtl: isRtl),
+                      key: const Key('signInEnded'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(

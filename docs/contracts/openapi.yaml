@@ -5078,7 +5078,7 @@ components:
 
     HomeGoodNews:
       type: object
-      description: Students who completed the recitation of a Surah in the last 7 days
+      description: Students who in the last 7 days completed a Surah in which no Ayah has a weak last grade
       required: [student_count, students]
       properties:
         student_count: { type: integer, minimum: 1 }

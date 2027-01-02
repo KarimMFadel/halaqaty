@@ -139,7 +139,7 @@ func listNeedsYou(quiet []progress.QuietStudent, names circleSet, f facts) []Nee
 func findGoodNews(complete []progress.CompleteSurah) *GoodNews {
 	news, seen := GoodNews{}, map[string]bool{}
 	for _, surah := range complete {
-		if !surah.IsNew || seen[surah.ID] {
+		if !surah.IsGoodNews || seen[surah.ID] {
 			continue
 		}
 		seen[surah.ID] = true

@@ -1,19 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+
+import '../helpers/stub_auth_notifier.dart';
+
+Widget _signedOut(Widget app, {String? errorMessage}) => ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier()
+          ..state = AuthState(
+              status: AuthStatus.unauthenticated, errorMessage: errorMessage)),
+      ],
+      child: app,
+    );
 
 void main() {
   for (final rtl in [false, true]) {
     testWidgets('welcome exposes its wordmark once ($rtl)', (tester) async {
       final semantics = tester.ensureSemantics();
 
-      await tester.pumpWidget(MaterialApp(
+      await tester.pumpWidget(_signedOut(MaterialApp(
           home: Directionality(
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         child: const WelcomeScreen(),
-      )));
+      ))));
+      expect(find.byKey(const Key('signInEnded')), findsNothing);
       expect(find.bySemanticsLabel('Halaqaty'),
           rtl ? findsNothing : findsOneWidget);
       if (rtl) expect(find.bySemanticsLabel('حلقاتي'), findsOneWidget);
@@ -33,12 +48,16 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(
-        home: MediaQuery(
-      data: const MediaQueryData(
-          size: Size(320, 640), textScaler: TextScaler.linear(2)),
-      child: const WelcomeScreen(),
-    )));
+    await tester.pumpWidget(_signedOut(
+        errorMessage: sessionMissingErrorKey,
+        MaterialApp(
+            home: MediaQuery(
+          data: const MediaQueryData(
+              size: Size(320, 640), textScaler: TextScaler.linear(2)),
+          child: const WelcomeScreen(),
+        ))));
+    expect(find.text('You have been signed out. Please sign in again.'),
+        findsOneWidget);
     for (final key in ['openLogin', 'openRegister']) {
       final size = tester.getSize(find.byKey(Key(key)));
       expect(size.width, greaterThanOrEqualTo(48));

@@ -3,9 +3,6 @@ import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 
-/// Offered for a part that has no range yet.
-const _firstRange = (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7);
-
 /// What staff have changed in one student's assignment, before it is saved.
 class NextAssignmentDraft {
   const NextAssignmentDraft({
@@ -24,6 +21,8 @@ class NextAssignmentDraft {
   /// The part whose range is being chosen. It is no change until it is
   /// confirmed.
   final AssignmentPart? opened;
+
+  /// Null until the teacher changes the range the picker opened at.
   final RecitationRange? openedRange;
   final bool isSending;
 
@@ -50,28 +49,18 @@ class NextAssignmentController extends StateNotifier<NextAssignmentDraft> {
 
   final Future<void> Function(Map<AssignmentPart, RecitationRange?>) _send;
 
-  /// Opens [part] starting from [current], or closes it unchanged. While
-  /// another part is open nothing happens, so its range is not lost.
-  void toggle(AssignmentPart part, RecitationRange? current) {
+  /// Opens [part], or closes it unchanged. While another part is open nothing
+  /// happens, so its range is not lost.
+  void toggle(AssignmentPart part) {
     final opened = state.opened;
     if (opened != null && opened != part) return;
     state = opened == part
         ? NextAssignmentDraft(changes: state.changes)
-        : NextAssignmentDraft(
-            changes: state.changes,
-            opened: part,
-            openedRange: current ?? _firstRange,
-          );
+        : NextAssignmentDraft(changes: state.changes, opened: part);
   }
 
   void chooseRange(RecitationRange? range) => state = NextAssignmentDraft(
       changes: state.changes, opened: state.opened, openedRange: range);
-
-  void confirmRange() {
-    final NextAssignmentDraft(:opened, :openedRange) = state;
-    if (opened == null || openedRange == null) return;
-    set(opened, openedRange);
-  }
 
   void set(AssignmentPart part, RecitationRange range) =>
       _change(part, {...state.changes, part: range});

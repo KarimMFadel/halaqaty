@@ -170,7 +170,9 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
       : super(const AuthState(
             status: AuthStatus.authenticated, sessionId: 'session-1'));
 
-  void signOut() => state = const AuthState(status: AuthStatus.unauthenticated);
+  @override
+  Future<void> signOut() async =>
+      state = const AuthState(status: AuthStatus.unauthenticated);
 
   int savedProfiles = 0;
   int logouts = 0;

@@ -165,7 +165,7 @@ const Legend = ({ isFilled, children }: { isFilled?: boolean; children: string }
   <span className="flex items-center gap-1.5 whitespace-nowrap"><i aria-hidden className={cx('size-2.5 rounded-[3px] border', isFilled ? 'border-primary bg-primary' : 'border-outline')} />{children}</span>
 )
 
-/** Students who completed the recitation of a Surah in the last seven days. */
+/** Students who finished a Surah in the last seven days, with no weak grade left in it. */
 export function GoodNewsCard({ news, tone, isTile }: { news: Schema<'HomeGoodNews'>; tone: Tone; isTile?: boolean }) {
   const { t, count, names, facts, person, surahOf } = useHomeTexts()
   const { student_count: students } = news

@@ -221,7 +221,7 @@ class LeaveAccountButtons extends ConsumerWidget {
           key: const Key('termsSignOutButton'),
           style: style,
           onPressed: isEnabled
-              ? () => ref.read(authControllerProvider.notifier).logout()
+              ? () => ref.read(authControllerProvider.notifier).signOut()
               : null,
           child: Text(text.signOut),
         ),

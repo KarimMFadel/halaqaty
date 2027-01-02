@@ -515,7 +515,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 // LogoutButton
 // ---------------------------------------------------------------------------
 
-/// A button widget that triggers [AuthController.logout] when tapped.
+/// A button widget that triggers [AuthController.signOut] when tapped.
 ///
 /// Shown as a subordinate outlined action in the account section — clearly
 /// separated from the routine profile-save primary action. Shows a loading
@@ -542,7 +542,7 @@ class LogoutButton extends ConsumerWidget {
       onPressed: isLoading
           ? null
           : () async {
-              await ref.read(authControllerProvider.notifier).logout();
+              await ref.read(authControllerProvider.notifier).signOut();
               if (!context.mounted) return;
               final auth = ref.read(authControllerProvider);
               if (auth.isAuthenticated ||

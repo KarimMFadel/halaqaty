@@ -66,7 +66,7 @@ Derived from OQ-079, the approved scope and Firebase's documented behaviour, wit
 - The email uses the app's language, Arabic or English.
 - An account that is deactivated or waiting for erasure resets its password like any other. Signing in then follows US5 and US6.
 - Q: Must a reset sign the other devices out? → A: Yes, at the person's next sign-in with the new password; the other devices then sign in again (Karim, 2026-12-24). See FR-063 to FR-065 and "Limits" below them.
-- Tried on 2026-12-24: Karim reset a password on a Galaxy J7 through a real email and signed in with the new one. With a synthetic account on the live test project, the old password was refused, and an account waiting for deletion got `403 ERR_ACCOUNT_PENDING_DELETION` after a reset and was then restored through the API. Not tried: the restore screen on a phone after a reset, and the language and spam placement of the email (T163).
+- Tried on 2026-12-24: Karim reset a password on a Galaxy J7 through a real email and signed in with the new one. With a synthetic account on the live test project, the old password was refused, and an account waiting for deletion got `403 ERR_ACCOUNT_PENDING_DELETION` after a reset and was then restored through the API. On 2027-01-01 the restore screen opened on an A52 after a reset, and the email was in Arabic but arrived in spam (T163).
 
 ### Session 2026-12-24 — full terms and privacy policy
 

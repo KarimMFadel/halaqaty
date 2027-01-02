@@ -84,7 +84,7 @@ description: "Task list for the session summary and follow-up report"
 - [X] T024 [P] Documents: `JOURNEY.md` (T-07, T-17, T-18), `ROLES.md`, `FEATURES.md`, `TASK_TRACKER.md`, `PRD.md` if it names the feature, and their copies under `docs/management/arabic/` (depends on T022)
 - [X] T025 All gates in `AGENTS.md`, unfiltered; walk through `quickstart.md` on one emulator beside the approved picture; record what was skipped
 - [X] T026 [P] Store review with the store-compliance role: add the point to `docs/engineering/compliance/STORE_POLICY_REVIEW.md`, with the Data safety answer for the release form
-- [ ] T027 On a real Android phone: share to WhatsApp in both languages and read the picture. The iPhone check waits with the other iPhone checks
+- [X] T027 On a real Android phone: share to WhatsApp in both languages and read the picture. The iPhone check waits with the other iPhone checks. Done 2027-01-01 by Karim on an A52 (Android 14): shared in Arabic and English, both received pictures read and "very clear" (`docs/engineering/development/phone-tests-2027-01-01/README.md`)
 - [X] T028 Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/011-follow-up-message/evidence/`. Karim reviews access (T007) himself, or names the review that replaces his
 
 ---

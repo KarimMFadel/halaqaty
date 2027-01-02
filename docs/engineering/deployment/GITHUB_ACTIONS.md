@@ -80,3 +80,5 @@ flutter drive --driver=test_driver/account_deletion_screenshot_driver.dart --tar
 ```
 
 The driver writes PNGs to `specs/001-auth-roles-profile/evidence/screenshots/`.
+Stop the local API first, or add `--dart-define=API_BASE_URL=http://10.0.2.2:9/api/v1`: a running API answers
+the invented person with 401, the app signs out, and the first test fails. Wake the emulator's screen too.

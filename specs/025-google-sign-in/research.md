@@ -121,7 +121,8 @@ Error names, so that moving changes nothing (FR-042):
 
 Two rare messages on the phone change with this table, and both are better. `invalid-login-credentials`
 now reads as a wrong password everywhere, also when closing an account. A token refused with
-`user-not-found` gets the general message, since no password was typed.
+`user-not-found` gets the general message, since no password was typed. On the web, a failure of the
+browser's storage during a request now reads as a lost connection and is tried again, instead of the general message.
 
 ## 7. Sign-in identities without an account
 
@@ -188,7 +189,7 @@ The emulator differs from the real service in several places, so the next part d
 
 **Decisions from it**
 
-- `provider-already-linked` at sign-in gets its own message: this address needs "Forgot password" first, then Google works. The approved sample does not have it yet: «هذا البريد مربوط بحساب جوجل آخر. اضغط «نسيت كلمة المرور؟» أولًا، ثم ادخل بجوجل.» / "This email is connected to another Google account. Use "Forgot password?" first, then sign in with Google." Our apps never connect Google to an unconfirmed address, so only someone calling Firebase directly causes it.
+- `provider-already-linked` at sign-in gets its own message: this address needs "Forgot password" first, then Google works. Karim approved it on 2027-01-02, and the sample has it: «هذا البريد مربوط بحساب Google آخر. اضغط «نسيت كلمة المرور؟» أولًا، ثم ادخل بحساب Google.» / "This email is connected to another Google account. Use "Forgot password?" first, then sign in with Google." Our apps never connect Google to an unconfirmed address, so only someone calling Firebase directly causes it.
 - A wrong choice while closing leaves an identity without an account, like an unfinished registration (part 7). It opens nothing. The claim of part 3 that it creates nothing was wrong; the app does not delete it.
 
 **Not tried:** entering with the new password itself after the last reset (it was mistyped in the test; the record shows the password connected); an address outside Gmail; an older confirmation link; Safari and phone browsers; the chooser on Android. They are checked with the work they belong to (T016, T017, T035).

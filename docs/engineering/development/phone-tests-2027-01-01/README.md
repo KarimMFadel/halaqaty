@@ -105,7 +105,7 @@ A script pressed in every test; the screen was read afterwards.
 | Sign-in without internet (PR 159) | A52, Wi-Fi off, mobile data off | Passed: "Could not connect. Check your internet, then try again." |
 | Stored sign-in, library version 11 (PR 150) | J7 | Passed: one new sign-in after the update, then kept over two forced stops; choosing and sending a PDF |
 | Next assignment, smaller paths (F-021) | J7 teacher, microphone closed | Passed. Arabic: "Not now" leaves the assignment as it was; a round without grades asks to confirm the assigned 1 to 10 of a 1 to 20 round and gives no grade. English: grade, the rest (21 to 40) offered, saved. A student removed from the circle and added again (through the API) has an empty assignment. Left: large text, dark mode, and the map and statistics before and after |
-| The logo on a push (PR 165) | Both | In part: both phones list the logo and the app's green for it. Karim's look at it, and the live session's notice, are left |
+| The logo on a push (PR 165) | Both | Passed: both phones list the logo and the app's green for it, and Karim looked at it and accepted it. The live session's notice is left |
 | The update page (PR 145), Arabic and English | J7 | Passed: it appears in the open app, stays after a restart and "Try again", its button leaves the app, and the app returns when the server accepts it again. The store address was an example |
 
 | Fault | State |

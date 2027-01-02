@@ -58,6 +58,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   late final ChatDiscoveryController _discovery;
   final _messagesScrollController = ScrollController();
   void Function()? _removePresenceListener;
+  late final StreamSubscription<void> _pinsOutdated;
 
   @override
   void initState() {
@@ -68,6 +69,8 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
         ref.read(chatDiscoveryControllerProvider(widget.circleId).notifier);
     _removePresenceListener =
         _controller.presence?.addListener(_onPresenceChanged);
+    _pinsOutdated = _controller.pinsOutdated
+        .listen((_) => unawaited(_discovery.refreshPins(widget.circleId)));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_discovery.loadPinned(widget.circleId));
@@ -87,6 +90,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   @override
   void dispose() {
     _removePresenceListener?.call();
+    unawaited(_pinsOutdated.cancel());
     _messagesScrollController.dispose();
     if (widget.ownsChat) unawaited(_controller.close());
     super.dispose();
@@ -131,24 +135,6 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
     }
   }
 
-  /// Reads the pinned list again when the history shows that someone else
-  /// pinned or unpinned a message, or that a pinned one was deleted.
-  void _followPins(List<ChatMessage>? before, List<ChatMessage> after) {
-    final known = {
-      for (final message in before ?? const <ChatMessage>[]) message.id: message
-    };
-    final pins = ref.read(chatDiscoveryControllerProvider(widget.circleId));
-    final isStale = after.any((message) {
-      final old = known[message.id];
-      if (old == null) return false;
-      return (old.pinnedAt == null) != (message.pinnedAt == null) ||
-          (old.deletedAt == null &&
-              message.deletedAt != null &&
-              pins.isPinned(message));
-    });
-    if (isStale) unawaited(_discovery.refreshPins(widget.circleId));
-  }
-
   /// Opens the edit sheet for one terminally failed draft (FR-008): the
   /// controller rotates the idempotency key, so the edited text is a fresh
   /// logical send rather than a key-conflicting replay.
@@ -191,10 +177,6 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(groupChatControllerProvider(widget.circleId));
-    ref.listen(
-        groupChatControllerProvider(widget.circleId)
-            .select((state) => state.messages),
-        _followPins);
     final discovery =
         ref.watch(chatDiscoveryControllerProvider(widget.circleId));
     final currentUserId = ref.watch(authControllerProvider).user?.id;

@@ -193,9 +193,12 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     await controller.unpin(circleId, 'm1');
+    api
+      ..pinnedRequest = null
+      ..pinned = [_message('m2')];
     old.complete([_message('m1')]);
     await reading;
-    expect(controller.state.pinnedMessages, isEmpty);
+    expect(controller.state.pinnedMessages.single.id, 'm2');
   });
 
   test('search remains available when the circle is archived', () async {

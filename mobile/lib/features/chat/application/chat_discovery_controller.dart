@@ -170,7 +170,7 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
   final ChatDiscoveryCredentials _credentials;
   int _searchGeneration = 0;
 
-  /// Counts pins and unpins, so a list read before one does not undo it.
+  /// Counts pins and unpins: a list asked for before one is read again.
   int _pinChanges = 0;
 
   void setReadOnly(bool value) {
@@ -306,7 +306,8 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
       sessionId: credentials.sessionId,
       circleId: circleId,
     );
-    if (!mounted || changes != _pinChanges) return;
+    if (!mounted) return;
+    if (changes != _pinChanges) return _readPins(circleId);
     // The API's newest-first order is authoritative; don't sort locally.
     state = state.copyWith(
       pinnedMessages: List.unmodifiable(messages),

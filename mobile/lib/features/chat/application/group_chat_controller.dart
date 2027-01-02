@@ -111,6 +111,13 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   bool _visible = true;
   String? _userId;
 
+  final _pinsOutdated = StreamController<void>.broadcast();
+
+  /// Tells that the circle's pins may have changed: the history was read again
+  /// after a gap, or a message was deleted. Pins have no live event of their
+  /// own.
+  Stream<void> get pinsOutdated => _pinsOutdated.stream;
+
   /// Messages loaded while the chat was hidden, read once it shows.
   final List<ChatMessage> _unread = [];
 
@@ -678,6 +685,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         // Projected by the presence controller, which says who read a message.
         break;
       case final ChatMessageDeletedEvent deleted:
+        _pinsOutdated.add(null);
         state = state.copyWith(
           messages: state.messages.map((message) {
             if (message.id != deleted.messageId) return message;
@@ -780,6 +788,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         hasUnseen: state.hasUnseen || (!_visible && _hasMissed(page.messages)),
         terminalFailures: state.terminalFailures,
       );
+      _pinsOutdated.add(null);
       return true;
     } catch (error) {
       if (_isAccessRevoked(error) &&
@@ -846,6 +855,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     _circleId = null;
     _lifecycleEpoch++;
     _subscription?.cancel();
+    unawaited(_pinsOutdated.close());
     super.dispose();
   }
 }

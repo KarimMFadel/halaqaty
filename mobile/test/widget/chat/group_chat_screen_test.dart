@@ -268,25 +268,31 @@ void main() {
     expect(find.byTooltip('Pin message'), findsOneWidget);
   });
 
-  testWidgets('a pin by someone else shows after the history is read again',
-      (tester) async {
-    final chat = _SeededChat(
-        _FakeChatApi(),
-        GroupChatControllerState(
-            status: GroupChatStatus.ready, messages: [_message('m1')]));
-    final pins = _PinsApi([]);
+  testWidgets('pins changed by others show after a reconnect', (tester) async {
+    final realtime = _FakeChatRealtimeClient();
+    final api = _FakeChatApi()
+      ..pages.addAll([
+        _page([_message('m1')]),
+        _page([_message('m2'), _message('m1')]),
+      ]);
+    final pins = _PinsApi(['m1']);
     await _pumpChat(tester,
         direction: TextDirection.ltr,
-        api: _FakeChatApi(),
-        controller: chat,
+        api: api,
+        realtime: realtime,
         myRole: CircleRole.teacher,
         discovery: _discovery(pins));
-    expect(find.byTooltip('Pin message'), findsOneWidget);
-
-    pins.pinned = ['m1'];
-    chat.show([_message('m1', pinnedAt: DateTime.utc(2026, 9, 3, 13))]);
-    await tester.pumpAndSettle();
     expect(find.byTooltip('Unpin message'), findsOneWidget);
+
+    pins.pinned = ['m2'];
+    realtime.emit(const ChatReconnectedEvent(eventId: 'e1'));
+    await tester.pumpAndSettle();
+    Finder inBubble(String id, String tooltip) => find.descendant(
+        of: find.byWidgetPredicate(
+            (widget) => widget is ChatMessageBubble && widget.message.id == id),
+        matching: find.byTooltip(tooltip));
+    expect(inBubble('m1', 'Pin message'), findsOneWidget);
+    expect(inBubble('m2', 'Unpin message'), findsOneWidget);
   });
 
   testWidgets('a deleted message leaves the pinned bar and has no pin button',
@@ -305,7 +311,8 @@ void main() {
     expect(find.byType(ChatPinnedBar), findsOneWidget);
 
     pins.pinned = [];
-    chat.show([_message('m1').copyWith(deletedAt: DateTime.utc(2026, 9, 4))]);
+    chat.handleRealtimeEvent(ChatMessageDeletedEvent(
+        eventId: 'e1', messageId: 'm1', deletedAt: DateTime.utc(2026, 9, 4)));
     await tester.pumpAndSettle();
     expect(find.byType(ChatPinnedBar), findsNothing);
     expect(find.byTooltip('Pin message'), findsNothing);
@@ -1396,9 +1403,6 @@ class _SeededChat extends GroupChatController {
         ) {
     state = initialState;
   }
-
-  void show(List<ChatMessage> messages) => state = GroupChatControllerState(
-      status: GroupChatStatus.ready, messages: messages);
 
   void loseAccess() => state =
       const GroupChatControllerState(status: GroupChatStatus.accessLost);

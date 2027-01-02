@@ -8,7 +8,7 @@ Default setting: "Link accounts that use the same email" ([users](https://fireba
 
 | Before | Then Google | Documented | Consequence |
 |---|---|---|---|
-| Password, not confirmed, Gmail | trusted over untrusted | Google **overwrites** the password | Safe only because the server never gave that identity an account (FR-010). Same ID or a new one: try |
+| Password, not confirmed, Gmail | trusted over untrusted | Google **overwrites** the password | The server never gave that identity an account (FR-010). The ID may stay the same, so the first maker's old sign-in must die: try, and see below |
 | Password, confirmed, Gmail | both trusted | Links | Password still works: try |
 | Password, other domain | Google is trusted for `@gmail.com` only; the web page says Google-hosted addresses never raise the error | `account-exists-with-different-credential`, or a link | Handle both: sign in with the password, then link. Try, also with a Workspace address if one is available |
 | Google, then register with a password | | `email-already-in-use` expected | Point to Google or the reset. Try whether the reset adds a password |
@@ -18,10 +18,16 @@ password is right, the app opens the account with the password and says that Goo
 connected.
 
 **Decision**: confirm the email before our server creates or opens an account. It is the one rule
-that makes every row safe, and it does not depend on undocumented behaviour.
+that removes the most danger, but not all of it. Two more checks use what the server already reads
+from Firebase at registration and session start (`GetUser` in `VerifyAndCheckRevoked`):
+
+- The way in the token (`sign_in_provider`) is still connected. An old password sign-in that refreshed its token after Google replaced the password is refused.
+- For a Google token, the email of the connected Google account equals the email of the identity. Someone who registered a stranger's email and connected their own Google to it is refused.
+
+Both answer `401`. A person whose Google address really changed uses the password or writes to us.
 
 **Left over**: someone registers a stranger's email, and the stranger opens the confirmation link
-without having asked. The maker of the account then knows its password. The message says to ignore
+without having asked. The maker then knows its password. The message says to ignore
 it, and a password reset by the owner ends the access. Every email sign-up has this limit.
 
 ## 2. Google on the phone
@@ -30,18 +36,24 @@ it, and a password reset by the owner ends the access. Every email sign-up has t
 Flutter. It is one new library.
 
 - It needs the SHA fingerprints of every key that signs a build people install: debug, our release key, and Play's own key later. The release build still uses the debug key (`mobile/android/app/build.gradle.kts`).
-- A wrong fingerprint may be reported as "cancelled". FR-007 hides cancellations, so a build set up wrongly would look silent. In debug and profile builds the app logs the code, and T033 tries a build signed with the release key.
-- `authenticate()` shows the chooser. Sign-out calls the library's `signOut()`. Whether the chooser always shows after that: try.
+- A wrong fingerprint may be reported as "cancelled". FR-007 hides cancellations, so a build set up wrongly would look silent. In debug and profile builds the app logs the code, and T035 tries a build signed with the release key.
+- `initialize` runs once for the life of the app and finishes before any other call, also before a `signOut` after a restart: one cached future in the boundary.
+- `authenticate()` shows the chooser. Sign-out calls the library's `signOut()`, which may throw without Google services. It is best effort, with a short time limit, and never part of the "cleanup pending" state of `auth_controller.dart`, which would block the next sign-in. Whether the chooser always shows after that: try.
+- A phone without a Google account may answer `unknownError`. The table of errors below sends it to "unavailable".
 - Without Google services: expected to fail. The message leads to email and password.
 
 ## 3. Google on the web
 
-**Decision**: Firebase's pop-up, with `prompt: 'select_account'`, and the resolver passed at the
-press, so that other pages load no Google script (today's rule in `frontend/src/lib/firebase.ts`).
+**Decision**: Firebase's pop-up, with `prompt: 'select_account'`, in a second Firebase instance that
+is made only when the sign-in or closing page opens. It has the pop-up resolver and keeps nothing
+after the page. The Google credential it returns then signs in the main instance.
+
+- Browsers block a pop-up that opens too long after the press. Firebase prepares it early on Safari and phones only when the resolver was given at the start ([source](https://github.com/firebase/firebase-js-sdk/blob/main/packages/auth/src/platform_browser/popup_redirect.ts)). Giving it to the main instance would load Google's frame on every page and make the start wait for it, which `frontend/src/lib/firebase.ts` avoids on purpose.
+- Google refuses browsers inside other apps, where shared links often open. The page says to open it in the browser, or use the email.
 
 - Redirect rejected: needs Firebase's pages on our own domain for browsers that block third-party storage.
-- The content policy in `frontend/README.md` must allow `https://apis.google.com` in `script-src` and the sign-in domain in `frame-src`; `Cross-Origin-Opener-Policy` must not cut the pop-up off. The exact list comes from a run under the real policy (T032).
-- Loading the resolver at the press may make some browsers block the pop-up. If T003 shows this, load it when the sign-in page opens, never elsewhere.
+- The content policy in `frontend/README.md` must allow `https://apis.google.com` in `script-src` and the sign-in domain in `frame-src`; `Cross-Origin-Opener-Policy` must not cut the pop-up off. The exact list comes from a run under the real policy (T033).
+- T003 tries it on real Chrome, Safari on a Mac or iPhone if one can be borrowed, and Chrome on Android. The emulator alone is not proof. Without a Safari to try, this stays written as untested.
 
 ## 4. Where to enforce a confirmed email
 
@@ -59,32 +71,67 @@ sign-in and could open a new session. So Firebase ends its sign-ins first
 step fails the answer is an error; the next sign-in ends the older sessions anyway through the
 existing rule (F-001 FR-063).
 
+A sign-in that Firebase checked just before, and that is stored just after, would survive. So after
+storing any new session the server reads the revocation time again; if the sign-in is older, or
+Firebase cannot answer, the new session is revoked and the request refused. This adds one call to Firebase
+at sign-in. Reading inside the transaction was rejected: F-001 keeps network calls out of it.
+
+The route uses the plain session check (`Require`), not the one that asks Firebase, so that the
+same request can be repeated after Firebase ended the sign-ins. The app repeats it with the token it has, without
+asking for a new one. The database step does not stop when the app disconnects.
+
+Open WebSocket: deliveries check the session, but commands (`handleCommand` in `hub.go`) do not. The
+same check goes before commands. This also closes the gap after a password reset.
+
 Keeping the current device signed in was rejected: Firebase ends all sign-ins of the account at once.
 
 ## 6. The boundary
 
 | Place | Today | After |
 |---|---|---|
-| Phone | `FirebaseAuth` or its provider in about 30 files of `lib/`, 26 test files | `core/identity/identity_provider.dart` (neutral) and `core/identity/firebase_identity.dart` |
-| Web | `firebase/auth` in 5 files | `src/auth/identity.ts` |
+| Phone | `FirebaseAuth` or its provider in about 30 files of `lib/`, 27 test files; provider error codes also in `excuse_controllers.dart`, `moderation_failure.dart` and `progress_load_controller.dart` | `core/identity/identity_provider.dart` (neutral) and `core/identity/firebase_identity.dart` |
+| Web | `firebase/auth` in 5 files; error codes also in `api/errors.ts` and `signInChecks.ts` | `src/auth/identity.ts` |
 | Server | Interfaces exist; `firebase_verifier.go`, `account_erasure_worker.go` and `main.go` use the library | The same files; `DecodedToken` gains `EmailVerified`, and callers stop passing raw claims |
 
 The column `firebase_uid` keeps its name. Renaming it touches the whole server and helps no one
 until a move happens.
 
+Error names, so that moving changes nothing (FR-042):
+
+| Neutral | Today's codes |
+|---|---|
+| cancelled | Google's `canceled`, `popup-closed-by-user`, `cancelled-popup-request` |
+| popupBlocked | `popup-blocked` |
+| offline | `network-request-failed` |
+| wrongCredentials | `invalid-credential`, `wrong-password`, `user-not-found` where sign-in treats them alike today |
+| invalidEmail, weakPassword, emailInUse, tooManyRequests | the codes of the same name |
+| disabled | `user-disabled`; the reset counts it as sent, sign-in has its own text |
+| ended | `user-token-expired`, `invalid-user-token`, and `user-not-found` for a stored sign-in |
+| needsPassword | `account-exists-with-different-credential` |
+| otherAccount | `user-mismatch` |
+| unavailable | Google's other errors, no Google services or account |
+| unknown | the rest; the raw code goes to the debug log only |
+
 ## 7. Sign-in identities without an account
 
-A person may register and never return, which leaves an email in Firebase only. FR-006 covers
-people who leave through the app. The rest exist today too. A cleaning job needs listing all
-identities of the project, and a mistake there deletes real people, so it is not in this feature.
-The privacy policy says it, and the person can write to us.
+A person may register and never finish, which leaves an email in Firebase only. This exists today
+too. Deleting it from the app was rejected: if the answer to "Create account" was lost, or another
+device created the account, the app would delete a real person's sign-in, and that email could
+never register again. A safe deletion needs a server path with a lock, and a cleaning job needs
+listing all identities. Neither is worth its risk now. The privacy policy says it, and staff remove
+one on request, after looking that no account exists. Someone who mistyped an email just registers the right one.
+
+The opposite also exists: a row in `users` whose identity was removed by hand. The same email then
+gets a new ID, and registration answers `409` without a session. The apps show "this email belongs to an
+account that this sign-in cannot open" with the support address. Nothing is joined by email.
 
 ## 8. Price
 
 Plain Firebase sign-in has no listed price or user limit; the 50,000 limit belongs to the upgraded
 Identity Platform ([pricing](https://firebase.google.com/pricing), [docs](https://firebase.google.com/docs/auth)).
 On the free plan: 1,000 confirmation and 150 reset messages a day, as the review of 2027-01-02 read it.
-Enough for the trial.
+Enough for the trial. The limit is for the whole project, so someone who registers by script could use it up for
+everyone. The app then says to use Google or come back tomorrow, and a move to the paid plan is the answer if it happens.
 
 ## 9. Supabase, compared 2027-01-02
 

@@ -6,7 +6,9 @@ Goes into `docs/contracts/openapi.yaml` first (T005). No WebSocket change.
 
 | Status | Code | When |
 |---|---|---|
-| `403` | `ERR_EMAIL_NOT_VERIFIED` (new) | The token is valid and its email is missing or not confirmed. Checked before any account is looked up, so nothing about the account is said |
+| `403` | `ERR_EMAIL_NOT_VERIFIED` (new) | The token is valid and its email is missing or not confirmed. Checked after the shape of the request and before any account is looked up, so nothing about the account is said |
+| `401` | `ERR_UNAUTHORIZED` | Also: the way used is no longer connected, a Google email that differs from the identity's, or older sign-ins ended while this one was being stored |
+| `503` | `ERR_SERVICE_UNAVAILABLE` | Firebase did not answer the second check. The new session was revoked |
 
 `POST /auth/sessions` also:
 
@@ -14,13 +16,16 @@ Goes into `docs/contracts/openapi.yaml` first (T005). No WebSocket change.
 |---|---|---|
 | `404` | `ERR_ACCOUNT_NOT_REGISTERED` (new) | Valid token, confirmed email, and no account for this identity. An email closed by staff keeps `ERR_ACCOUNT_CLOSED_BY_STAFF`; an erased account whose identity still exists keeps `401` |
 
-An older app shows its general error for both. All apps are released together, and there are no users yet.
+`POST /auth/reactivation` keeps `401` for an unknown identity. `POST /auth/register` keeps `409` with a session for a repeat, and `409`
+`ERR_CONFLICT` without one when the email belongs to another account.
+
+An older app shows its general error for the new codes. There are no users yet.
 
 `POST /auth/closed-account/deletion` is unchanged.
 
 ## New: `POST /auth/logout-all`
 
-Operation `logoutAllDevices`. Needs the bearer and `X-Halaqaty-Session-ID`. Limited per user like its neighbours.
+Operation `logoutAllDevices`. Needs the bearer and `X-Halaqaty-Session-ID`. Limited per user. Uses the plain session check, so that it can be repeated.
 
 Request: `{"confirm": true}`
 
@@ -29,6 +34,6 @@ Request: `{"confirm": true}`
 | `204` | Older sign-ins, all sessions and all push tokens of the person are gone, the caller's too |
 | `400` | `confirm` is missing or false |
 | `401` | As everywhere |
-| `503` | Firebase did not confirm, or our part failed. Safe to send again while the session lives |
+| `503` | Firebase did not confirm, or our part failed. Older sign-ins may already have ended. Safe to send again with the same token |
 
-The audit log gets one event with the user ID, without an email or a device.
+The audit log gets one event for success and one for a partial failure, with the user ID and the kind of failure only.

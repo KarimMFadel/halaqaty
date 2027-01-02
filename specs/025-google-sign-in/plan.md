@@ -6,8 +6,8 @@
 ## Summary
 
 First, every use of Firebase sign-in moves behind one boundary in each app, with no change in
-behaviour. Then the server refuses unconfirmed emails and can sign a person out everywhere. Then
-both apps get Google, the confirmation screen, and closing without a password. Last, leaving
+behaviour. Then the server can sign a person out everywhere and answers the new cases. Then
+both apps get Google, the confirmation screen, and closing without a password. Then the server starts to refuse unconfirmed emails. Last, leaving
 Firebase is rehearsed once with invented accounts. Choices are in [research.md](research.md).
 
 ## Technical Context
@@ -17,9 +17,9 @@ Firebase is rehearsed once with invented accounts. Choices are in [research.md](
 **Storage**: PostgreSQL 18; no migration ([data-model.md](data-model.md))
 **Testing**: Go unit, contract, integration; Flutter unit, widget, `integration_test/`, visual; Vitest; the Firebase Auth emulator
 **Target Platform**: Android and the web. iPhone keeps email and password until its own release
-**Performance Goals**: none new; the server adds no call to Firebase at sign-in
+**Performance Goals**: the server adds one call to Firebase when a session is stored; nothing on other requests
 **Constraints**: plain Firebase, not Identity Platform; no SMS
-**Scale/Scope**: about 30 phone files and 5 web files move behind the boundary; two new screens in each app
+**Scale/Scope**: about 30 phone files and 5 web files move behind the boundary; three new screens in each app
 
 ## Constitution Check
 
@@ -39,13 +39,17 @@ Firebase is rehearsed once with invented accounts. Choices are in [research.md](
 
 One small neutral interface for each app. The phone's, in `mobile/lib/core/identity/identity_provider.dart`:
 
+- `ready`, `changes`: the first answer after start, and sign-in changes, as both apps listen today
 - `current`: ID, email, confirmed or not, connected ways; or nobody
 - `token({fresh})`: the bearer for our API
-- `signInWithPassword`, `registerWithPassword`, `signInWithGoogle`, `connectGoogle`
-- `sendConfirmation`, `reload`, `sendPasswordReset`
+- `signInWithPassword`, `registerWithPassword`, `signInWithGoogle`, `connectGoogle`, `forgetPendingGoogle`
+- `sendConfirmation(language)`, `reload`, `sendPasswordReset(email, language)`
 - `confirmWithPassword`, `confirmWithGoogle`: a fresh sign-in of the same identity
-- `deleteUnused`, `signOut`
-- `IdentityFailure` with a neutral kind: cancelled, offline, wrong credentials, email in use, needs password to connect, other account, too many requests, ended, unavailable, unknown
+- `signOut`: ends the sign-in here; clearing Google's choice is a separate best effort inside it
+- `IdentityFailure` with a neutral kind, by the table in [research 6](research.md#6-the-boundary)
+
+A Google credential that waits for a password stays inside the boundary, with the email it is for.
+It is used only for that email, and dropped on leaving, on any other sign-in, and after one use.
 
 `firebase_identity.dart` is the only file that imports `firebase_auth` and `google_sign_in`. Features
 read `identityProvider`; the many places that only need a token use one shared helper instead of
@@ -54,60 +58,72 @@ stays in `main.dart`, and `firebase_messaging` stays with notifications.
 
 The web has the same names in `frontend/src/auth/identity.ts`, which takes over `lib/firebase.ts`.
 
-The checks of FR-041: an ESLint `no-restricted-imports` rule, a Dart test that reads the imports of
-`lib/`, and a Go test beside the existing boundary tests in `backend/tests/contract/`.
+The checks of FR-041 cover imports and provider error codes. ESLint: one combined `no-restricted-imports` list, since a second
+block would silently replace the LiveKit rule of ADR-015, and a rule for dynamic `import()`. A Dart test reads `lib/`, where
+`FirebaseException` stays allowed for push messaging and `main.dart` only. And a Go test beside the existing boundary tests in `backend/tests/contract/`.
 
 ## Design: server
 
 - `DecodedToken` and `AuthPrincipal` gain `EmailVerified`, read in `firebase_verifier.go`. Missing means false. `Claims` goes, since nothing uses it.
-- `Register`, `CreateSession` and `Reactivate` refuse with `ERR_EMAIL_NOT_VERIFIED` before any lookup, in one shared helper.
-- `StartSession` already separates "no row" from "gone" in `lockAccountForSignIn` and `mayStart`. "No row" gets its own error, after the check of closed emails, and becomes `404 ERR_ACCOUNT_NOT_REGISTERED`. Everything else keeps its answer. Registration uses the same path, and never sees it because it made the row.
-- `LogoutAll`: a one-method interface `RevokeRefreshTokens(ctx, uid)` on the existing Firebase client, then one transaction that locks the account, revokes all sessions and deletes all push tokens. It answers `204` only after both.
-- Tests first, with the revocation failing, the transaction failing, and a sign-in racing with it.
+- `VerifyAndCheckRevoked` already reads the Firebase user. It also refuses a way that is no longer connected, and a Google account whose email differs from the identity's (FR-022).
+- `Register`, `CreateSession` and `Reactivate` refuse with `ERR_EMAIL_NOT_VERIFIED` after the request is read and before any lookup, in one shared helper.
+- "No row" in `lockAccountForSignIn` gets its own error that **wraps** `ErrAccountDeleted`, so that the closed-account deletion and reactivation, which share it, keep their `401`. Only `CreateSession` turns it into `404 ERR_ACCOUNT_NOT_REGISTERED`, after the check of closed emails.
+- After a session is stored, a second read of the revocation time. If the sign-in is older, the session is revoked: `401`. If Firebase cannot answer, it is revoked too: `503`.
+- `LogoutAll`, behind `Require`: a one-method interface `RevokeRefreshTokens(ctx, uid)` on the existing Firebase client, then one transaction that locks the identity and the account, revokes all sessions and deletes all push tokens. It runs with `context.WithoutCancel` and a time limit, and tries the transaction again a few times. `204` only after both.
+- `hub.go` checks the session before a command, as it does before a delivery (FR-034).
+- Registration and session start are limited by address only, as today: no user is known yet.
+- Tests first, with each step failing, and a sign-in racing with it.
 
 ## Design: both apps
 
 | Screen | Content |
 |---|---|
-| Sign-in (welcome, sign-in and register lead here) | "المتابعة بحساب Google" as the large button with Google's own mark; under it "الدخول بالبريد وكلمة المرور", which opens today's form with the reset |
-| Confirm your email | The email, "أكدتُ بريدي", "إعادة الإرسال" with a one-minute wait, "استخدام بريد آخر", the spam hint |
-| Create account | The email, the name (from Google or empty), language, the legal links, "إنشاء الحساب", "استخدام حساب آخر" |
-| Close account, last step | Password or "التأكيد بحساب Google", by the connected ways |
-| Profile | "تسجيل الخروج من كل الأجهزة", with a confirmation that says this device is included |
+| Welcome and sign-in | "المتابعة بحساب Google" as the large button, by Google's rules for its look; under it "الدخول بالبريد وكلمة المرور", which opens today's form with the reset; the notice about the email and the legal links |
+| Confirm your email | The email, "أكدتُ بريدي", "إعادة الإرسال" with a one-minute wait, "استخدام بريد آخر", the spam hint, "only the newest message works" |
+| Password to connect | The email, the password, "نسيت كلمة المرور؟", "استخدام حساب آخر" |
+| Create account | The email, "هذا الحساب لمن سيقرأ بنفسه", the name (from Google or empty), language, both notices, the legal links, "إنشاء الحساب", "استخدام حساب آخر" |
+| Close account, last step | The heading "تأكيد هويتك", then the password or "المتابعة بحساب Google", by the connected ways |
+| Profile | "تسجيل الخروج من كل الأجهزة", with a confirmation that says this device is included, and what to do about a lost phone |
 
-- The name leaves the registration form, because both ways now meet in "Create account". So an interrupted registration needs no stored state: signing in again leads to the step that is missing.
-- The state machine is the one in [data-model.md](data-model.md): two new held states beside the existing restore and staff-closed ones, in `AuthController` and `store.ts`. The router treats them like those, and keeps the waiting invitation.
+- The name leaves the registration form, because both ways now meet in "Create account".
+- Three new states: not confirmed, password needed, no account. They are separate from the existing held ones, with their own routes: the router sends those away from the legal pages, and these must allow them. The states, and the ID each one holds, are in [data-model.md](data-model.md).
+- **Restart**: while registration is unfinished, the ID of the identity is kept on the device. On start, the same ID without a session asks the server again and opens the right step. Without that note, a sign-in with no session is ended as today.
 - The confirmation screen reloads the identity on return to the app, then asks for a fresh token, since the old one still says "not confirmed".
-- `deleteUnused` runs only when the identity was made in this visit, or the server just answered `ERR_ACCOUNT_NOT_REGISTERED`. Never after `ERR_EMAIL_NOT_VERIFIED` alone, and never on a doubt.
-- After "Use another account" or a sign-out on the phone, Google's remembered choice is cleared.
+- The app never deletes an identity ([research 7](research.md#7-sign-in-identities-without-an-account)). "Use another account" signs out here and clears Google's choice.
+- **Invitation**: the web carries `from` through the new states and back; `guards.tsx` drops it today.
 - On the web, the message about the browser's Google account appears after signing out, for people with Google connected.
-- Look: a sample page for the five screens, Arabic and English, phone and web, is approved by Karim before they are built (T004).
+- Look and words: a sample page with every screen and every state of FR-008, Arabic and English, phone and web, is approved by Karim before the screens are built (T004).
 
 ## Security
 
 This is sign-in code. The constitution asks for Karim's own deep review, or an independent review
-that he names in its place (T034). The review must answer: can an unconfirmed email open anything,
-can any order of steps give one person another's account, can a lost phone come back after signing
+that he names in its place (Q3), for pull requests 1 to 4. The review must answer: can an unconfirmed email open anything,
+can any order of steps give one person another's account, can a lost phone or a sign-in at the same moment come back after signing
 out everywhere, does any message reveal an account, and is any token or email logged.
 
 ## Test accounts
 
-`accounts:signUp` makes unconfirmed accounts, which the server will refuse. The helpers
-`mobile/integration_test/helpers/disposable_accounts.dart`, `frontend/tool/seed.mjs`,
-`backend/tests/load/` and the four schedule and attendance tests must confirm them: through the
-emulator's own interface locally, and through the Admin SDK on the real project, only for accounts
-the run itself made. The store reviewers' account is email and password, confirmed beforehand.
+Registration makes unconfirmed accounts, which the server will refuse. Confirm them in
+`frontend/tool/seed.mjs` and the emulator runs through the emulator's own interface. On the real project,
+`mobile/integration_test/helpers/disposable_accounts.dart` and `account_deletion_live_test.dart` run **on the phone**, where
+no service key may ever be: a step on the computer confirms them, only for the IDs that the run made.
+`backend/tests/load/` writes to the database and needs nothing. The store reviewers' account is email and password, confirmed beforehand.
 
 ## Rollout
 
-Four pull requests:
+The specification and the decisions (T001 to T005) are the first pull request, without code. Then five:
 
 1. **Boundary** (T006 to T011), after the secure storage change ([PR 150](https://github.com/KarimMFadel/halaqaty/pull/150)) is merged, since both touch `auth_controller.dart`. Nobody sees a difference.
-2. **Server and test accounts** (T012 to T017). The apps on `main` cannot register new people until the third one, so the two are merged together.
-3. **Both apps** (T018 to T035).
-4. **Exit rehearsal** (T036, T037). It blocks nothing but the public launch.
+2. **Server additions** (T012 to T015): signing out everywhere, the `404`, the safer checks. The present apps keep working.
+3. **Both apps** (T016 to T028). Each part works with and without the refusal.
+4. **Refusal of unconfirmed emails**, with the test accounts (T029, T030). Small, and the last switch. Nothing is released to people before it.
+5. **Release parts** (T031 to T036, T038).
 
-Going back: release the earlier apps and server together. No data changes, and confirmed accounts keep working.
+The exit rehearsal (T037) has its own, and must be done before the public launch.
+
+Going back: the server alone can go back to before step 4. Going back to apps without Google means that people
+with only Google cannot enter or close their account until they set a password with "Forgot password", if T003
+proves that it works. After the trial starts, repair forward instead.
 
 ## Complexity Tracking
 

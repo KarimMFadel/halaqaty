@@ -307,7 +307,7 @@ class _CalendarItemCard extends StatelessWidget {
     final labels = ProgressLabels(rtl: rtl, timezone: timezone);
     // Word joiners keep the two times on one line.
     final date = labels.facts([
-      _dateLabel(start),
+      localizedFullDate(start, rtl),
       '${_time(start)}\u2060–\u2060${_time(end)}',
     ]);
     // A completed session does not say here whether the student attended, so
@@ -369,10 +369,6 @@ class _CalendarItemCard extends StatelessWidget {
 
   String _time(DateTime value) =>
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
-
-  String _dateLabel(DateTime value) => rtl
-      ? '${value.day}/${value.month}/${value.year}'
-      : '${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')}/${value.year}';
 
   String _stateLabel() => switch (item.state) {
         'active' => rtl ? 'مباشرة' : 'Live',

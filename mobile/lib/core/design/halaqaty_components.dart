@@ -27,6 +27,8 @@ void showHalaqatyError(BuildContext context, String message) {
         backgroundColor: scheme.errorContainer,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 4),
+        // One with a button stays until it is pressed unless told otherwise.
+        persist: MediaQuery.accessibleNavigationOf(context),
         action: SnackBarAction(
           textColor: scheme.onErrorContainer,
           label: isRtl ? 'إغلاق' : 'Dismiss',
@@ -54,6 +56,8 @@ void showHalaqatyUnderImplementationNotice(BuildContext context) {
         ),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 4),
+        // One with a button stays until it is pressed unless told otherwise.
+        persist: MediaQuery.accessibleNavigationOf(context),
         action: SnackBarAction(
           label: isRtl ? 'إغلاق' : 'Dismiss',
           onPressed: ScaffoldMessenger.of(context).removeCurrentSnackBar,

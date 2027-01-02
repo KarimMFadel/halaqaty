@@ -3,6 +3,20 @@
 **Date:** 2026-04-21  
 **Scope:** Existing software/competitors for Quran memorization (hifz), their strengths/weaknesses, and implementation methodology for Halaqaty.
 
+All market studies are listed in the [business index](README.md#market-and-similar-app-studies).
+
+## Update 2027-01-02: more circle applications
+
+Sixteen more applications were read from public pages only. Facts, sources and confidence grades are in sections 3.22 and 3.23 of the [detailed study](../arabic/SIMILAR_APPS_STUDY_AR.md) (Arabic).
+
+- None of the five products named حلقتي, حلقاتي or Halakaty describes live audio. They record attendance and recitation.
+- Ruwaq Al-Huffaz, new in December 2026, is the closest in lesson tools: live lessons with a shared Mushaf, mistakes marked on the words, and a check of sound and connection before the lesson. It sells to academies and does not describe recitation turns in a group circle.
+- Ertaq, new in November 2026, is the closest to recitation turns: its privacy policy describes a class room inside the application and a turn for each student. So turns in a live class are rare but no longer only ours. It can record the class and check it with automatic tools; Halaqaty does not record.
+- Haffathum (حفّتهم) picks the next reciter by a fair draw, and records each mistake by word and type. It describes no live audio.
+- Ruwaq Al-Huffaz states that it runs its own media server and does not name the software. No cost was published.
+- Halakaty states that it runs on Firebase. Taj Al-Waqar names Supabase in Frankfurt, and Haffathum states servers in Saudi Arabia. For most of the others the technology and hosting are unknown.
+- The Jeddah association's حلقاتي was last updated in 2016, and a 2025 review says it closes suddenly.
+
 ## Update 2026-12-23: what users and teachers say
 
 The text after this section is from April 2026. Its AI-first roadmap no longer applies ([FEATURES.md](../product/FEATURES.md)).

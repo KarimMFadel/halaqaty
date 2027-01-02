@@ -22,6 +22,7 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
       {this.submitError,
       this.hangSubmit = false,
       this.authenticatedError = false,
+      this.accountReturn,
       this.logoutError})
       : super(const AuthState(status: AuthStatus.unauthenticated));
 
@@ -31,6 +32,9 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
   /// When true, register/signIn hold `isLoading` forever (loading state).
   final bool hangSubmit;
   final bool authenticatedError;
+
+  /// When set, register/signIn reach an account waiting for erasure.
+  final AccountReturn? accountReturn;
   final String? logoutError;
 
   bool registerCalled = false;
@@ -80,6 +84,10 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
         sessionId: authenticatedError ? 'existing-session' : null,
         errorMessage: error,
       );
+      return;
+    }
+    if (accountReturn != null) {
+      state = state.copyWith(accountReturn: accountReturn);
       return;
     }
     state = const AuthState(
@@ -206,6 +214,14 @@ Widget _buildRoutedAuthScreens(
 // ---------------------------------------------------------------------------
 // Tests: RegisterScreen form validation
 // ---------------------------------------------------------------------------
+
+/// What the app told the phone when the form was finished: true offers to save
+/// the typed password, false drops it.
+List<bool> _saveOffers(WidgetTester tester) => [
+      for (final call in tester.testTextInput.log)
+        if (call.method == 'TextInput.finishAutofillContext')
+          call.arguments as bool,
+    ];
 
 void main() {
   for (final isRegistration in [false, true]) {
@@ -384,6 +400,29 @@ void main() {
             matching: find.byType(AutofillGroup)),
         findsOneWidget,
       );
+    });
+
+    testWidgets('leaving without an account does not offer the password',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_buildRegisterScreen(_StubAuthNotifier()));
+      await tester.enterText(find.byKey(const Key('passwordField')), 'secret1');
+      await tester.pumpWidget(const SizedBox());
+
+      expect(_saveOffers(tester), [false]);
+    });
+
+    testWidgets('a new account offers its password before the form closes',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_buildRegisterScreen(_StubAuthNotifier()));
+      await tester.enterText(
+          find.byKey(const Key('displayNameField')), 'طالب تجربة');
+      await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+      await tester.enterText(
+          find.byKey(const Key('passwordField')), 'secret12');
+      await tester.ensureVisible(find.byKey(const Key('submitButton')));
+      await tester.tap(find.byKey(const Key('submitButton')));
+
+      expect(_saveOffers(tester), [true]);
     });
 
     testWidgets('localized sign-in link opens login',
@@ -614,6 +653,41 @@ void main() {
             matching: find.byType(AutofillGroup)),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a refused password is not offered for saving on leaving',
+        (WidgetTester tester) async {
+      final stub = _StubAuthNotifier(submitError: 'wrong-password');
+      await tester.pumpWidget(_buildLoginScreen(stub));
+      await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+      await tester.enterText(find.byKey(const Key('passwordField')), 'wrong12');
+      await tester.tap(find.byKey(const Key('submitButton')));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+
+      expect(_saveOffers(tester), [false]);
+    });
+
+    testWidgets('an accepted password is offered before the form closes',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_buildLoginScreen(_StubAuthNotifier()));
+      await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+      await tester.enterText(find.byKey(const Key('passwordField')), 'secret1');
+      await tester.tap(find.byKey(const Key('submitButton')));
+
+      // Before the next frame, when the router may already close the page.
+      expect(_saveOffers(tester), [true]);
+    });
+
+    testWidgets('the password of an account waiting for erasure is offered',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_buildLoginScreen(_StubAuthNotifier(
+          accountReturn: AccountReturn(eraseAfter: DateTime(2027, 2)))));
+      await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+      await tester.enterText(find.byKey(const Key('passwordField')), 'secret1');
+      await tester.tap(find.byKey(const Key('submitButton')));
+
+      expect(_saveOffers(tester), [true]);
     });
 
     testWidgets('localized create-account link opens registration',

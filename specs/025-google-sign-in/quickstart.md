@@ -9,7 +9,7 @@ Claude does not change the Firebase project or make keys.
 3. Sign-in method: enable Google, with the support email, and disable Phone, which we do not use.
 4. Templates: the confirmation and reset messages in Arabic and English, with the app's name.
 5. Authorized domains: the web app's domain, when it exists. User actions: email enumeration protection is on.
-6. Google Cloud, consent screen: name, privacy link, publishing status "In production". We ask for the email and basic profile only, which need no review. Until Google verifies our name, people see our web address in place of "Halaqaty". That needs our own domain, a published home page and privacy policy (T038).
+6. Google Cloud, consent screen: name, and publishing status "In production". The privacy link is added with T038, before the public launch. We ask for the email and basic profile only, which need no review. Until Google verifies our name, people see our web address in place of "Halaqaty". That needs our own domain, a published home page and privacy policy (T038).
 7. Make the release key with the command in the guide of T032, keep it and its password outside the repository with a second copy. Losing it may stop updates.
 8. Project settings, Android app: add the SHA-1 and SHA-256 of the debug key, the release key, and later Play's key. Download the new `google-services.json`.
 
@@ -18,7 +18,7 @@ Claude does not change the Firebase project or make keys.
 Against the emulator (`frontend/tool/backend.sh up`), with invented accounts:
 
 1. Google, new: email shown, name filled, nothing in `users` before "Create account".
-2. "Use another account": nothing on our server, and the chooser shows again. Close the app on each step and open it: the same step.
+2. "Use another account": nothing on our server, and the chooser shows again. Close the app on "Confirm your email" and on "Create account" and open it: the same step. On "Password to connect": the sign-in screen.
 3. Password, new: the server refuses register, sessions and reactivation with `ERR_EMAIL_NOT_VERIFIED`. Open the link, return: it goes on.
 4. The four orders in [research 1](research.md#1-what-firebase-does-with-the-same-email): one row in `users` each time.
 5. Close, restore and delete a Google-only account on both apps; choose another Google account in the confirmation.

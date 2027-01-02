@@ -193,7 +193,7 @@ The project can leave Firebase sign-in without searching the whole code.
 
 - **FR-020**: The same confirmed email MUST lead to the same Halaqaty account by either way.
 - **FR-021**: Connecting Google to a password account whose address Google does not vouch for MUST need the password once.
-- **FR-022**: An unconfirmed registration MUST NOT give its maker access to what the owner of the email later creates: not by the old password, and not by a sign-in obtained before. A Google sign-in whose own email differs from the email of the identity MUST be refused, and so MUST one by a way that is no longer connected. The person is told that the Google address no longer matches, with "Forgot password" and the support address.
+- **FR-022**: An unconfirmed registration MUST NOT give its maker access to what the owner of the email later creates: not by the old password, and not by a sign-in obtained before. A Google sign-in whose own email differs from the email of the identity MUST be refused, and so MUST one by a way that is no longer connected. In the first case the person is told that the Google address no longer matches, with "Forgot password" and the support address.
 - **FR-023**: Messages MUST NOT reveal to a visitor which way an email signs in. The password reset keeps its single answer (F-001 FR-061).
 
 **Closing and leaving**

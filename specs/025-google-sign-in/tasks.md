@@ -24,9 +24,9 @@
 
 ## Phase 3: Server additions (US3, US5)
 
-- [ ] T012 [P] Contract tests: `404` for an unknown identity at session start only; reactivation and closed-account deletion keep `401`; `401` for an erased one; staff-closed email still `403`; `409` without a session for an email of another account; `logout-all` with `204`, `400`, `401`, `503`
+- [ ] T012 [P] Contract tests: `404` for an unknown identity at session start only; reactivation and closed-account deletion keep `401`; `401` for an erased one; staff-closed email still `403`; `409` without a session for an email of another account; `403 ERR_GOOGLE_EMAIL_CHANGED`, and `401` for a way no longer connected, on register, sessions and reactivation, and never on closed-account deletion; `logout-all` with `204`, `400`, `401`, `503`
 - [ ] T013 [P] Unit and integration tests: a way no longer connected; a Google email that differs, and one that differs in letter case only; both still able to delete a closed account; a restore whose second check fails, then a normal session; `logout-all` with two devices, an old sign-in tried again, Firebase failing, the transaction failing, the app disconnecting, a repeat with the same token, another person untouched; a sign-in checked before and stored after it; the second check failing; a command on an open connection after its session ended
-- [ ] T014 The checks in `firebase_verifier.go`; the unknown identity in `account_return.go`; the second read in `service.go`; the session check in `hub.go`; remove the unused claims
+- [ ] T014 The two facts in `firebase_verifier.go`, carried by `auth_middleware.go` and `principal.go`, and their refusal in the shared helper of `handler.go`; the unknown identity in `account_return.go`; the second read in `service.go`; the session check in `hub.go`; remove the unused claims
 - [ ] T015 `LogoutAll` in service, repository, handler, routes, audit and `main.go`. Guards, server gates with `make coverage`, attack review. Pull request 2
 
 ## Phase 4: Enter with Google, confirmed email, one account (US1, US2, US3)

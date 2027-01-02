@@ -64,14 +64,15 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-018](#f-018-provider-adapter-boundaries) | Provider Adapter Boundaries | P1 | 🟢 Done | Platform | Full Stack |
 | [F-019](#f-019-mobile-app-shell-and-uiux-modernization) | Mobile App Shell and UI/UX Modernization | P0 | 🟢 Done | Mobile UX | Mobile |
 | [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟠 In Progress | 3 | Full Stack |
-| [F-021](#f-021-next-assignment) | Next Assignment | P1 | 🟠 In Progress | 3 | Full Stack |
-| [F-022](#f-022-report-review-and-account-moderation) | Report Review and Account Moderation | P0 | 🟠 In Progress | 3 | Full Stack |
+| [F-021](#f-021-next-assignment) | Next Assignment | P1 | 🟢 Done† | 3 | Full Stack |
+| [F-022](#f-022-report-review-and-account-moderation) | Report Review and Account Moderation | P0 | 🟢 Done | 3 | Full Stack |
 | [F-023](#f-023-web-app) | Web App | P1 | 🟠 In Progress | 3 | Web |
 | [F-024](#f-024-home-dashboard) | Home Dashboard | P1 | 🟠 In Progress | 3 | Full Stack |
 
 † Closed by Karim with some checks not run. He directed the closure of F-001,
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
-F-007 on 2026-12-23. An accepted check did not pass; it was not run.
+F-007 on 2026-12-23. He directed the closure of F-021 on 2027-01-02, after its main
+path passed on two phones. An accepted check did not pass; it was not run.
 
 ### What comes next
 
@@ -995,7 +996,10 @@ steps are open (T067).
 
 ### F-021: Next Assignment
 
-**Priority:** P1 | **Status:** 🟠 In Progress (approved by Karim, 2026-12-23) | **Phase:** 3
+**Priority:** P1 | **Status:** 🟢 Done† (closed by Karim, 2027-01-02) | **Phase:** 3
+
+**Status — 🟢 Done:** No open tasks. The main path passed on two phones in Arabic. Not run, and kept in
+[Real tests left](TASK_TRACKER.md#real-tests-left): the smaller paths, English and large text on a phone.
 
 #### Description
 
@@ -1029,11 +1033,11 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 ### F-022: Report Review and Account Moderation
 
-**Priority:** P0 | **Status:** 🟠 In Progress (approved by Karim, 2026-12-24) | **Phase:** 3
+**Priority:** P0 | **Status:** 🟢 Done (closed by Karim, 2027-01-02) | **Phase:** 3
 
 App staff review reports inside the application and decide: dismiss, warn the person, or close the account. Every decision is stored with its reason and can be reversed. A closed account stays closed. The rules are in OQ-080 of the [decision register](MVP_DECISION_REGISTER.md); the behaviour is in the [specification](../../../specs/022-account-moderation/spec.md).
 
-**Status — 🟠 In Progress:** Built on 2026-12-24; Karim approved the merge the same day. Tried on two phones in Arabic on 2027-01-01 ([results](../../engineering/development/phone-tests-2027-01-01/README.md)). It still needs its server key, the first app staff account and a support email address.
+**Status — 🟢 Done:** No open tasks. Built on 2026-12-24; Karim approved the merge the same day. Tried on two phones in Arabic on 2027-01-01 ([results](../../engineering/development/phone-tests-2027-01-01/README.md)). Not tried in English on a phone. Before release it still needs its server key, the first app staff account and a support email address.
 
 ---
 

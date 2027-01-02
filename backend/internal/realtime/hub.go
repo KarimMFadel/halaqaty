@@ -138,7 +138,10 @@ type hubClient struct {
 	topics    map[string]struct{}
 	send      chan []byte
 	// ping asks the write pump for one ping frame without joining the queue.
-	ping   chan struct{}
+	ping chan struct{}
+	// pong holds the payload of the newest client ping still to be answered.
+	// Only the read loop sends on it.
+	pong   chan string
 	closed bool
 	// closeReason names why the server closed the connection, for the log.
 	closeReason string
@@ -221,7 +224,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phttp.SetRequestUser(r.Context(), ticket.UserID)
-	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), ping: make(chan struct{}, 1), window: time.Now(), opened: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
+	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), ping: make(chan struct{}, 1), pong: make(chan string, 1), window: time.Now(), opened: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
 	h.mu.Lock()
 	full := h.userCounts[client.userID] >= h.maxConnections
 	h.mu.Unlock()
@@ -256,6 +259,13 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetPongHandler(func(string) error {
 		client.markAnswered()
 		return conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	})
+	// A client ping does not extend the read deadline: the heartbeat contract
+	// is the client's ping message every 30 seconds.
+	conn.SetPingHandler(func(payload string) error {
+		client.markAnswered()
+		client.queuePong(payload)
+		return nil
 	})
 	for {
 		_, raw, err := conn.ReadMessage()
@@ -451,6 +461,19 @@ func (c *hubClient) enqueue(frame []byte) {
 	}
 }
 
+// queuePong asks the write pump to answer a client ping. It replaces a pong
+// still waiting to be written, because RFC 6455 lets an endpoint answer only
+// the newest ping, so it never blocks the read loop. The library's default
+// handler writes the pong itself under a one-second deadline, and a write that
+// hits its deadline breaks the connection for good.
+func (c *hubClient) queuePong(payload string) {
+	select {
+	case <-c.pong:
+	default:
+	}
+	c.pong <- payload
+}
+
 // closeOutbound releases the connection's write pump: it stops new enqueues,
 // closes the queue so the pump drains and exits, and closes the transport.
 // It is safe to call more than once.
@@ -480,6 +503,8 @@ func (c *hubClient) writePump() {
 		select {
 		case <-c.ping:
 			messageType = websocket.PingMessage
+		case payload := <-c.pong:
+			messageType, frame = websocket.PongMessage, []byte(payload)
 		case queued, open := <-c.send:
 			if !open {
 				return
@@ -489,7 +514,9 @@ func (c *hubClient) writePump() {
 		_ = c.conn.SetWriteDeadline(time.Now().Add(c.writeTimeout))
 		if err := c.conn.WriteMessage(messageType, frame); err != nil {
 			c.mu.Lock()
-			if c.closeReason == "" {
+			// After a close reply the write is refused, not failed; the read
+			// loop names the reason.
+			if c.closeReason == "" && !errors.Is(err, websocket.ErrCloseSent) {
 				c.closeReason = closeReasonWriteFailed
 			}
 			c.mu.Unlock()

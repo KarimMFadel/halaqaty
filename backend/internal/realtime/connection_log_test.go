@@ -178,3 +178,36 @@ func TestHubLog_ChatCommandFailureNamesItsCause(t *testing.T) {
 	writeHub(t, conn, map[string]any{"type": CommandChatTyping, "request_id": hubCircleID, "payload": map[string]any{"circle_id": hubCircleID, "is_typing": true}})
 	logs.waitFor(t, `"user_id":"user-1","error":"check circle: context deadline exceeded"`)
 }
+
+// TestHubClient_WriteAfterCloseReplyKeepsTheReason asserts that a frame still
+// waiting when the library answers the client's close does not log a write
+// failure; the read loop names the real reason.
+func TestHubClient_WriteAfterCloseReplyKeepsTheReason(t *testing.T) {
+	t.Parallel()
+	reasons := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("upgrade: %v", err)
+			reasons <- ""
+			return
+		}
+		if err := conn.WriteControl(websocket.CloseMessage, nil, time.Now().Add(time.Second)); err != nil {
+			t.Errorf("send close: %v", err)
+		}
+		client := &hubClient{conn: conn, pong: make(chan string, 1), writeTimeout: time.Second}
+		client.queuePong("late")
+		client.writePump()
+		reasons <- client.closeReason
+	}))
+	defer server.Close()
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+server.URL[len("http"):], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if reason := <-reasons; reason != "" {
+		t.Fatalf("close reason = %q, want it left to the read loop", reason)
+	}
+}

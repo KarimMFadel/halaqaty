@@ -59,3 +59,10 @@ func TestRemoveParticipant_ProviderFailure_SurfacesError(t *testing.T) {
 		t.Fatalf("RemoveParticipant error = %v, want wrapped provider error", err)
 	}
 }
+
+func TestRemoveParticipant_WhoAlreadyLeftCountsAsSuccess(t *testing.T) {
+	adapter, _ := newTestAdapter(&fakeRoomClient{removeErr: twirp.NotFoundError("participant left")})
+	if err := adapter.RemoveParticipant(context.Background(), "room-ref-gone", "student-9"); err != nil {
+		t.Fatalf("RemoveParticipant = %v, want success for someone who left", err)
+	}
+}

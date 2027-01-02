@@ -80,7 +80,8 @@ func TestSignedOutEverywhere_LeavesTheSessionAndDisconnects(t *testing.T) {
 		err  error
 		want []string
 	}{
-		{"in a session", nil, []string{us1Student}},
+		// The fake room refuses every time.
+		{"in a session, tried again after a failure", nil, []string{us1Student, us1Student, us1Student}},
 		{"lookup fails", errors.New("database unavailable"), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

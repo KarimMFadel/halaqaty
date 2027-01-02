@@ -82,32 +82,50 @@ func (s *Service) LeaveSession(ctx context.Context, actorID, sessionID string, a
 	if err != nil {
 		return Departure{}, err
 	}
-	departure, err := store.DepartSession(ctx, sessionID, actorID, askIfLastManager)
+	departure, err := s.recordLeaving(ctx, store, sessionID, actorID, askIfLastManager)
+	if err != nil || !departure.Left {
+		return departure, err
+	}
+	s.disconnectDeparted(ctx, store, sessionID, actorID)
+	return departure, nil
+}
+
+// recordLeaving records a departure and tells the others.
+func (s *Service) recordLeaving(ctx context.Context, store presenceStore, sessionID, userID string, askIfLastManager bool) (Departure, error) {
+	departure, err := store.DepartSession(ctx, sessionID, userID, askIfLastManager)
 	if err != nil || !departure.Left {
 		return departure, err
 	}
 	noticeCtx, cancel := noticeContext(ctx)
-	s.announceLeft(noticeCtx, sessionID, actorID)
-	cancel()
-	s.disconnectDeparted(ctx, store, sessionID, actorID)
+	defer cancel()
+	s.announceLeft(noticeCtx, sessionID, userID)
 	return departure, nil
 }
 
 // disconnectDeparted drops the media connection of someone who left. Their app
 // is disconnecting too, but until it has, a sync would count them as present
 // again. Best effort: the next sync settles whatever this misses, and someone
-// disconnected while coming back can retry.
-func (s *Service) disconnectDeparted(ctx context.Context, store presenceStore, sessionID, userID string) {
+// disconnected while coming back can retry. It reports whether the provider
+// needs another try.
+func (s *Service) disconnectDeparted(ctx context.Context, store presenceStore, sessionID, userID string) (done bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), departureDisconnectTimeout)
 	defer cancel()
 	sess, err := s.store.GetSession(ctx, sessionID)
-	if err != nil || sess.Status != SessionStatusActive || sess.MediaRoomRef == "" {
-		return
+	if err != nil {
+		return false
+	}
+	if sess.Status != SessionStatusActive || sess.MediaRoomRef == "" {
+		return true
 	}
 	if _, returned, err := store.FindRoomPresence(ctx, sess.MediaRoomRef, userID); err != nil || returned {
-		return
+		return err == nil
 	}
-	_ = s.gateway.RemoveParticipant(ctx, sess.MediaRoomRef, userID)
+	if err := s.gateway.RemoveParticipant(ctx, sess.MediaRoomRef, userID); err != nil {
+		// IDs only: a provider error can name the media room.
+		slog.WarnContext(ctx, "departed participant not disconnected", "session_id", sessionID, "user_id", userID)
+		return false
+	}
+	return true
 }
 
 // ApplyMediaEvent handles a verified provider event. The event is only a hint:

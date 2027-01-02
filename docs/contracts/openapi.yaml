@@ -186,8 +186,9 @@ paths:
         Before any account is looked up, it answers 401 if this sign-in has ended or
         its way of signing in is no longer connected, and 403
         (ERR_GOOGLE_EMAIL_CHANGED) if the Google account has another email. Refusing
-        an email that is not confirmed is approved and not built yet (F-025). After a 503
-        the account may already be open: call POST /auth/sessions once.
+        an email that is not confirmed is approved and not built yet (F-025). After a 503, or a 401
+        because the sign-in ended meanwhile, the account may already be open: after
+        the 503, call POST /auth/sessions once.
       security:
         - BearerAuth: []
       requestBody:
@@ -298,7 +299,8 @@ paths:
       summary: Sign out of every device
       description: |
         Ends the Firebase sign-ins of the person, then all backend sessions and push
-        tokens, the caller's too (ADR-049).
+        tokens, the caller's too (ADR-049). Shortly after, the person leaves any live
+        room.
         Success is answered only after both. Uses the plain session check, so the
         same request with the same token may be repeated after a 503.
       requestBody:

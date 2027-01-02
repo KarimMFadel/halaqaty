@@ -501,7 +501,7 @@ Applies to every user. Owners settle their circles first (T-22). Approved 2026-1
 
 **Decision from MVP Register:** OQ-056.
 
-**Sign out of all devices** (F-025, OQ-081, not built yet): Profile → "Sign out of all devices" → confirm. Every device signs out, this one included, and notifications stop. The screen also says how to stop someone who still holds the lost phone's Google account or the password.
+**Sign out of all devices** (F-025, OQ-081, not built yet): Profile → "Sign out of all devices" → confirm. Every device signs out, this one included, leaves any live room, and notifications stop. The screen also says how to stop someone who still holds the lost phone's Google account or the password.
 
 ---
 

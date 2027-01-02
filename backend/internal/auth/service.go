@@ -161,7 +161,8 @@ func (s *Service) Logout(ctx context.Context, userID, sessionID string) error {
 }
 
 // SetSignOutObserver sets who is told after a person signed out of every
-// device. It is best effort: a failure there never undoes the sign-out.
+// device. It runs after the answer and must limit its own time: a failure
+// there never undoes the sign-out.
 func (s *Service) SetSignOutObserver(observer SignOutObserver) {
 	s.signOuts = observer
 }
@@ -181,7 +182,7 @@ func (s *Service) LogoutAll(ctx context.Context, principal AuthPrincipal) error 
 		if err = s.endDevices(ctx, principal.UserID); err == nil {
 			s.audit.Log(ctx, logging.LogoutAllEvent(principal.UserID, ""))
 			if s.signOuts != nil {
-				s.signOuts.SignedOutEverywhere(ctx, principal.UserID)
+				go s.signOuts.SignedOutEverywhere(ctx, principal.UserID)
 			}
 			return nil
 		}

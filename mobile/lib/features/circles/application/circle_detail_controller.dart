@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
@@ -16,8 +17,7 @@ final circleCredentialsProvider =
     if (!isAuthenticated || sessionId == null || sessionId.isEmpty) {
       throw StateError('User not authenticated');
     }
-    final token =
-        await ref.read(firebaseAuthProvider).currentUser?.getIdToken();
+    final token = await ref.read(identityProvider).token();
     if (token == null || token.isEmpty) {
       throw StateError('No auth token available');
     }

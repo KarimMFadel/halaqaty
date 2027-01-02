@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
@@ -168,12 +169,11 @@ final attendanceControllerProvider = StateNotifierProvider.autoDispose.family<
   return AttendanceController(
     ref.watch(attendanceApiClientProvider),
     () async {
-      final user = ref.read(firebaseAuthProvider).currentUser;
       final sessionId = ref.read(authControllerProvider).sessionId;
-      if (user == null || sessionId == null) {
+      if (sessionId == null) {
         throw StateError('Attendance session is unavailable.');
       }
-      final token = await user.getIdToken();
+      final token = await ref.read(identityProvider).token();
       if (token == null || token.isEmpty) {
         throw StateError('Attendance session is unavailable.');
       }

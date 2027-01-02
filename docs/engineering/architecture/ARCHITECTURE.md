@@ -1665,6 +1665,9 @@ that bearer token plus `X-Halaqaty-Session-ID`, an opaque backend-issued current
 session identifier. A revoked or inactive session is rejected even while its Firebase ID
 token remains valid.
 
+In each app one file holds the provider's sign-in library and its error codes
+([ADR-049](adr/ADR-049-google-sign-in-and-identity-boundary.md)).
+
 ---
 
 ### `/auth`

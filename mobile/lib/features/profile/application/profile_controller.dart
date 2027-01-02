@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
@@ -57,19 +57,19 @@ typedef Logout = Future<void> Function();
 class ProfileController extends StateNotifier<ProfileState> {
   ProfileController({
     required ProfileApiClient apiClient,
-    required FirebaseAuth firebaseAuth,
+    required Identity identity,
     required ReadAuthState readAuthState,
     required Logout logout,
     void Function(ProfileUser)? onProfileSaved,
   })  : _apiClient = apiClient,
-        _firebaseAuth = firebaseAuth,
+        _identity = identity,
         _readAuthState = readAuthState,
         _logout = logout,
         _onProfileSaved = onProfileSaved,
         super(const ProfileState());
 
   final ProfileApiClient _apiClient;
-  final FirebaseAuth _firebaseAuth;
+  final Identity _identity;
   final ReadAuthState _readAuthState;
   final Logout _logout;
   final void Function(ProfileUser)? _onProfileSaved;
@@ -114,9 +114,9 @@ class ProfileController extends StateNotifier<ProfileState> {
         isLoading: false,
         errorMessage: requestErrorKey(e),
       );
-    } on FirebaseAuthException catch (e) {
+    } on IdentityFailure catch (e) {
       if (!mounted) return;
-      state = state.copyWith(isLoading: false, errorMessage: e.code);
+      state = state.copyWith(isLoading: false, errorMessage: e.kind.name);
     } catch (e) {
       if (!mounted) return;
       state = state.copyWith(isLoading: false, errorMessage: unknownErrorKey);
@@ -185,9 +185,9 @@ class ProfileController extends StateNotifier<ProfileState> {
         fieldErrors: fieldErrors,
       );
       return false;
-    } on FirebaseAuthException catch (e) {
+    } on IdentityFailure catch (e) {
       if (!mounted) return false;
-      state = state.copyWith(isSaving: false, errorMessage: e.code);
+      state = state.copyWith(isSaving: false, errorMessage: e.kind.name);
       return false;
     } catch (e) {
       if (!mounted) return false;
@@ -200,12 +200,9 @@ class ProfileController extends StateNotifier<ProfileState> {
   bool _isStillIn(String? sessionId) => _readAuthState().sessionId == sessionId;
 
   Future<_ProfileCredentials?> _loadCredentials() async {
-    final firebaseUser = _firebaseAuth.currentUser;
     final sessionId = _readAuthState().sessionId;
-    if (firebaseUser == null || sessionId == null) {
-      return null;
-    }
-    final token = await firebaseUser.getIdToken();
+    if (sessionId == null) return null;
+    final token = await _identity.token();
     if (token == null || token.isEmpty) {
       return null;
     }
@@ -265,7 +262,7 @@ final profileControllerProvider =
   final container = ref.container;
   return ProfileController(
     apiClient: ref.watch(profileApiClientProvider),
-    firebaseAuth: ref.watch(firebaseAuthProvider),
+    identity: ref.watch(identityProvider),
     readAuthState: () => container.read(authControllerProvider),
     logout: () => container.read(authControllerProvider.notifier).logout(),
     onProfileSaved: (profile) {

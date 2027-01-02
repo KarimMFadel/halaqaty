@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
@@ -395,9 +396,8 @@ final scheduleControllerProvider = StateNotifierProvider.family<
       // Read lazily per call: watching auth eagerly would build the real
       // Firebase-backed providers for any consumer of this screen.
       final auth = ref.read(authControllerProvider);
-      final user = ref.read(firebaseAuthProvider).currentUser;
       final sessionId = auth.sessionId;
-      final token = await user?.getIdToken();
+      final token = await ref.read(identityProvider).token();
       if (token == null ||
           token.isEmpty ||
           sessionId == null ||

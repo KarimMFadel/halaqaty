@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -14,6 +15,7 @@ import 'package:halaqaty_mobile/features/profile/presentation/account_closure_co
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 
 import '../../helpers/account_closure_fakes.dart';
+import '../../helpers/fake_identity.dart';
 
 const _deactivate = Key('closureChoice_deactivation');
 const _delete = Key('closureChoice_deletion');
@@ -70,9 +72,8 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         authControllerProvider.overrideWith((_) => auth),
-        firebaseAuthProvider.overrideWithValue(FakeFirebaseAuth(
-            FakePasswordUser(
-                reauthenticationTime: const Duration(milliseconds: 100)))),
+        identityProvider.overrideWithValue(FakeIdentity()
+          ..confirmationTime = const Duration(milliseconds: 100)),
         profileApiClientProvider.overrideWithValue(api),
       ],
       child: MaterialApp.router(

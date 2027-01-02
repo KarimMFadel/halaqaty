@@ -1,13 +1,7 @@
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut as firebaseSignOut,
-} from 'firebase/auth'
 import { useSyncExternalStore } from 'react'
 import { api, connectSession, unwrap, type Schema } from '@/api/client'
 import { ApiError, errorKey } from '@/api/errors'
-import { firebaseAuth } from '@/lib/firebase'
+import { hasIdentity, identityReady, onIdentityChange, registerWithPassword, signInWithPassword, signOutIdentity } from './identity'
 
 /** The terms this site shows. It must equal the server's `CurrentTermsVersion` (OQ-078, ADR-043). */
 export const currentTermsVersion = '2026-12-26'
@@ -110,7 +104,7 @@ export async function closeLocally(error: string | null = null, hasSignedOut = f
   // Without a session there is nothing to forget, and clearing would stop what a visitor's page is loading.
   if (state.sessionId) endListeners.forEach((listener) => listener())
   set({ ...anonymous, error, hasSignedOut })
-  await firebaseSignOut(firebaseAuth).catch(() => {})
+  await signOutIdentity().catch(() => {})
 }
 
 connectSession({
@@ -125,19 +119,18 @@ async function loadAccount(sessionId: string) {
     if (state.sessionId === sessionId) set({ status: 'open', user })
   } catch (error) {
     if (state.sessionId !== sessionId) return
-    const ended = ['auth/user-disabled', 'auth/user-not-found', 'auth/user-token-expired', 'auth/invalid-user-token']
-    if (ended.includes(errorKey(error))) await closeLocally('session-missing')
+    if (['disabled', 'ended'].includes(errorKey(error))) await closeLocally('session-missing')
     else set({ status: 'unreachable' })
   }
 }
 
 /** Opens the stored session, once, when the site starts. */
 export async function startAuth() {
-  await firebaseAuth.authStateReady()
+  await identityReady()
   const sessionId = localStorage.getItem(sessionKey)
-  if (sessionId && firebaseAuth.currentUser) await loadAccount(sessionId)
+  if (sessionId && hasIdentity()) await loadAccount(sessionId)
   else if (sessionId) await closeLocally()
-  // Not a Firebase sign-out: another tab may be restoring a closed account, which has no session.
+  // Not a sign-out from the provider: another tab may be restoring a closed account, which has no session.
   else set({ status: 'anonymous' })
 
   // Signing out, or in as someone else, in another tab applies here too.
@@ -150,8 +143,8 @@ export async function startAuth() {
     endListeners.forEach((listener) => listener())
     window.location.replace(import.meta.env.BASE_URL)
   })
-  onAuthStateChanged(firebaseAuth, (user) => {
-    if (!user && state.status === 'open') void closeLocally('session-missing')
+  onIdentityChange((isSignedIn) => {
+    if (!isSignedIn && state.status === 'open') void closeLocally('session-missing')
   })
 }
 
@@ -181,26 +174,26 @@ async function enter(request: () => Promise<Session>) {
   } catch (error) {
     if (hold(error)) return
     // The server does not know this sign-in: the form must not say which part was wrong.
-    if (error instanceof ApiError && error.status === 401) await closeLocally('auth/invalid-credential')
+    if (error instanceof ApiError && error.status === 401) await closeLocally('wrongCredentials')
     else set({ busy: false, error: errorKey(error) })
   }
 }
 
 export const signIn = (email: string, password: string) =>
   enter(async () => {
-    await signInWithEmailAndPassword(firebaseAuth, email, password)
+    await signInWithPassword(email, password)
     return unwrap(api.POST('/auth/sessions', { body: { device_name: 'Web' } }))
   })
 
 export const register = (form: { email: string; password: string; displayName: string; language: 'ar' | 'en' }) =>
   enter(async () => {
     try {
-      await createUserWithEmailAndPassword(firebaseAuth, form.email, form.password)
+      await registerWithPassword(form.email, form.password)
     } catch (error) {
-      // An earlier attempt may have made the Firebase account and then lost
+      // An earlier attempt may have made the sign-in and then lost
       // the connection. The same email and password finish it.
-      if (errorKey(error) !== 'auth/email-already-in-use') throw error
-      await signInWithEmailAndPassword(firebaseAuth, form.email, form.password).catch(() => {
+      if (errorKey(error) !== 'emailInUse') throw error
+      await signInWithPassword(form.email, form.password).catch(() => {
         throw error
       })
     }

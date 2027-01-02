@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
@@ -428,6 +428,5 @@ class _ChatSocketConnection {
 final chatRealtimeClientProvider =
     Provider<ChatRealtimeClient>((ref) => WebSocketChatRealtimeClient(
           ref.watch(dioProvider),
-          loadToken: () async =>
-              ref.read(firebaseAuthProvider).currentUser?.getIdToken(),
+          loadToken: () async => ref.read(identityProvider).token(),
         ));

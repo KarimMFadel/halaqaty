@@ -1,33 +1,35 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+
+import '../../../helpers/fake_identity.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   late _Api api;
-  late _User user;
+  late FakeIdentity identity;
   late _Auth auth;
 
   ProviderContainer container() {
     api = _Api();
-    user = _User();
+    identity = FakeIdentity();
     auth = _Auth();
     final container = ProviderContainer(overrides: [
       platformLocaleProvider.overrideWithValue(const Locale('ar')),
       profileApiClientProvider.overrideWithValue(api),
-      firebaseAuthProvider.overrideWithValue(_FirebaseAuth(user)),
+      identityProvider.overrideWithValue(identity),
       authControllerProvider.overrideWith((_) => auth),
     ]);
     addTearDown(container.dispose);
@@ -98,7 +100,7 @@ void main() {
 
   test('offline with an expired token asks to check the internet', () async {
     final app = container();
-    user.isOffline = true;
+    identity.tokenFailure = IdentityFailureKind.offline;
     app.listen(profileControllerProvider, (_, __) {});
     final profile = app.read(profileControllerProvider.notifier);
     String shown() =>
@@ -138,28 +140,6 @@ class _Api implements ProfileApiClient {
       createdAt: DateTime.utc(2026),
     );
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _User implements firebase.User {
-  bool isOffline = false;
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async => isOffline
-      ? throw firebase.FirebaseAuthException(code: 'network-request-failed')
-      : 'token';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FirebaseAuth implements firebase.FirebaseAuth {
-  _FirebaseAuth(this.currentUser);
-
-  @override
-  final firebase.User? currentUser;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

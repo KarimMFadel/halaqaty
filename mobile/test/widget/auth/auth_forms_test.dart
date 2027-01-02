@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 
@@ -546,7 +547,8 @@ void main() {
     testWidgets(
         'auth failure shows the branded error snackbar and keeps '
         'entered input', (WidgetTester tester) async {
-      final stub = _StubAuthNotifier(submitError: 'email-already-in-use');
+      final stub =
+          _StubAuthNotifier(submitError: IdentityFailureKind.emailInUse.name);
       await tester.pumpWidget(_buildRegisterScreen(stub));
 
       await tester.enterText(
@@ -657,7 +659,8 @@ void main() {
 
     testWidgets('a refused password is not offered for saving on leaving',
         (WidgetTester tester) async {
-      final stub = _StubAuthNotifier(submitError: 'wrong-password');
+      final stub = _StubAuthNotifier(
+          submitError: IdentityFailureKind.wrongCredentials.name);
       await tester.pumpWidget(_buildLoginScreen(stub));
       await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
       await tester.enterText(find.byKey(const Key('passwordField')), 'wrong12');
@@ -827,7 +830,8 @@ void main() {
     testWidgets(
         'auth failure shows the branded error snackbar and keeps '
         'the entered email', (WidgetTester tester) async {
-      final stub = _StubAuthNotifier(submitError: 'invalid-credential');
+      final stub = _StubAuthNotifier(
+          submitError: IdentityFailureKind.wrongCredentials.name);
       await tester.pumpWidget(_buildLoginScreen(stub));
 
       await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');

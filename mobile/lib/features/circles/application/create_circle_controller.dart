@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/core/retry_key.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
@@ -78,8 +78,8 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
       _retryKey.answered();
       state = state.copyWith(circle: circle, isSaving: false, clearError: true);
       return true;
-    } on FirebaseAuthException catch (e) {
-      state = state.copyWith(isSaving: false, errorMessage: e.code);
+    } on IdentityFailure catch (e) {
+      state = state.copyWith(isSaving: false, errorMessage: e.kind.name);
       return false;
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -126,8 +126,8 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
         sessionId: sessionId,
         query: query,
       );
-    } on FirebaseAuthException catch (e) {
-      state = state.copyWith(errorMessage: e.code);
+    } on IdentityFailure catch (e) {
+      state = state.copyWith(errorMessage: e.kind.name);
       return const [];
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) await _logout();
@@ -141,9 +141,7 @@ final createCircleControllerProvider =
     StateNotifierProvider<CreateCircleController, CreateCircleState>((ref) {
   return CreateCircleController(
     apiClient: ref.watch(circleApiClientProvider),
-    loadFirebaseIdToken: () =>
-        ref.read(firebaseAuthProvider).currentUser?.getIdToken() ??
-        Future<String?>.value(),
+    loadFirebaseIdToken: () => ref.read(identityProvider).token(),
     readAuthState: () => ref.read(authControllerProvider),
     logout: ref.read(authControllerProvider.notifier).logout,
   );

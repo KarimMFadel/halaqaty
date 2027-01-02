@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/chats_screen.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
@@ -51,7 +51,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_
 
 import 'helpers/account_closure_fakes.dart';
 import 'helpers/birth_date.dart';
-import 'helpers/fake_password_reset_auth.dart';
+import 'helpers/fake_identity.dart';
 import 'helpers/fake_session_media.dart';
 import 'helpers/fake_session_room.dart';
 import 'helpers/floating_menu.dart';
@@ -100,16 +100,6 @@ class _TestNotificationPreferences
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _SignedInFirebaseAuth extends Fake implements firebase.FirebaseAuth {
-  @override
-  final firebase.User currentUser = _SignedInUser();
-}
-
-class _SignedInUser extends Fake implements firebase.User {
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
 }
 
 /// An account without a zone; records each zone it is given.
@@ -1010,7 +1000,7 @@ void main() {
     final auth = _TestAuthController(
         const AuthState(status: AuthStatus.unauthenticated));
     await _pumpApp(tester, auth, overrides: [
-      firebaseAuthProvider.overrideWithValue(FakePasswordResetAuth()),
+      identityProvider.overrideWithValue(FakeIdentity()),
     ]);
     await tester.tap(find.byKey(const Key('openLogin')));
     await tester.pumpAndSettle();
@@ -1062,7 +1052,7 @@ void main() {
       )),
       overrides: [
         phoneTimeZoneProvider.overrideWith((_) async => 'Africa/Cairo'),
-        firebaseAuthProvider.overrideWithValue(_SignedInFirebaseAuth()),
+        identityProvider.overrideWithValue(FakeIdentity()),
         profileApiClientProvider
             .overrideWithValue(_RecordingProfileApi(wanted)),
       ],
@@ -1214,8 +1204,7 @@ void main() {
           createdAt: DateTime.utc(2026),
         ),
         overrides: [
-          firebaseAuthProvider
-              .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+          identityProvider.overrideWithValue(FakeIdentity()),
           profileApiClientProvider.overrideWithValue(api),
         ],
       );

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_media_picker.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -365,9 +366,8 @@ MediaAttachmentController _mediaAttachmentController(
   final auth = ref.watch(authControllerProvider);
 
   Future<({String token, String sessionId})> credentials() async {
-    final user = ref.read(firebaseAuthProvider).currentUser;
     final sessionId = auth.sessionId;
-    final token = await user?.getIdToken();
+    final token = await ref.read(identityProvider).token();
     if (token == null || token.isEmpty || sessionId == null) {
       throw StateError('User not authenticated');
     }

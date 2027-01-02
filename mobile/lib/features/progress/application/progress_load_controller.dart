@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/progress/data/progress_api_client.dart';
 
 /// Why a progress request failed, in terms of what the reader can do next.
@@ -109,7 +109,7 @@ ProgressFailure progressFailureOf(Object error) => switch (error) {
         ProgressFailure.conflict,
       DioException(response: Response(statusCode: 429)) =>
         ProgressFailure.rateLimited,
-      FirebaseException(code: 'network-request-failed') =>
+      IdentityFailure(kind: IdentityFailureKind.offline) =>
         ProgressFailure.network,
       _ => ProgressFailure.unknown,
     };

@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 
 import '../../chat/data/pending_message_store.dart';
 import '../data/auth_api_client.dart';
@@ -25,14 +26,6 @@ const authFcmCleanupError =
 /// How long signing in or out waits for each Firebase answer that it can go on
 /// without.
 const _firebaseWait = Duration(seconds: 10);
-
-/// Firebase's answers for a sign-in that is no longer valid.
-const _endedFirebaseSignIn = {
-  'user-disabled',
-  'user-not-found',
-  'user-token-expired',
-  'invalid-user-token',
-};
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
@@ -178,11 +171,11 @@ enum TermsAcceptance {
 class AuthController extends StateNotifier<AuthState> {
   AuthController({
     required AuthApiClient apiClient,
-    required FirebaseAuth firebaseAuth,
+    required Identity identity,
     required FirebaseMessaging firebaseMessaging,
     required FlutterSecureStorage secureStorage,
   })  : _apiClient = apiClient,
-        _firebaseAuth = firebaseAuth,
+        _identity = identity,
         _firebaseMessaging = firebaseMessaging,
         _secureStorage = secureStorage,
         super(const AuthState()) {
@@ -192,19 +185,19 @@ class AuthController extends StateNotifier<AuthState> {
       (_) => unawaited(registerCurrentFcmToken()),
     );
     unawaited(_serializeAuth(_initialize));
-    _signInSubscription = _firebaseAuth.authStateChanges().listen((user) {
-      if (user == null) unawaited(_serializeAuth(_followFirebaseSignOut));
+    _signInSubscription = _identity.changes.listen((person) {
+      if (person == null) unawaited(_serializeAuth(_followFirebaseSignOut));
     }, onError: (Object _) {
       // Not an ended sign-in; a refused request still signs out.
     });
   }
 
   final AuthApiClient _apiClient;
-  final FirebaseAuth _firebaseAuth;
+  final Identity _identity;
   final FirebaseMessaging _firebaseMessaging;
   final FlutterSecureStorage _secureStorage;
   late final StreamSubscription<String> _tokenRefreshSubscription;
-  late final StreamSubscription<User?> _signInSubscription;
+  late final StreamSubscription<SignedInPerson?> _signInSubscription;
   int _authGeneration = 0;
   Completer<void>? _localCleanup;
   bool _localCleanupPending = false;
@@ -238,7 +231,7 @@ class AuthController extends StateNotifier<AuthState> {
       return;
     }
     final storedSessionId = await _secureStorage.read(key: _sessionIdKey);
-    final firebaseUser = _firebaseAuth.currentUser;
+    final person = _identity.current;
     if (storedSessionId != null) {
       _cleanupUserId = await _secureStorage.read(key: _sessionOwnerKey);
     }
@@ -247,12 +240,12 @@ class AuthController extends StateNotifier<AuthState> {
       BackendUser? user;
       // Firebase forgets the person by itself once it learns that the sign-in
       // has ended. The session, drafts and push token are still here.
-      var unauthorized = firebaseUser == null;
+      var unauthorized = person == null;
       try {
         if (!unauthorized) user = await _readUser(storedSessionId);
       } on DioException catch (error) {
         unauthorized = error.response?.statusCode == 401;
-      } on FirebaseAuthException catch (error) {
+      } on IdentityFailure catch (error) {
         // The password was reset elsewhere, or the account was disabled or
         // deleted: this sign-in is over, like a 401. After any other failure,
         // such as being offline, the session stays.
@@ -272,13 +265,13 @@ class AuthController extends StateNotifier<AuthState> {
       await registerCurrentFcmToken();
       return;
     }
-    if (firebaseUser != null) _restorationUncertain = true;
+    if (person != null) _restorationUncertain = true;
     state = state.copyWith(status: AuthStatus.unauthenticated);
   }
 
   /// Null when Firebase has no token to ask with.
   Future<BackendUser?> _readUser(String sessionId) async {
-    final token = await _requireFirebaseIDToken();
+    final token = await _identity.token();
     if (token == null || token.isEmpty) return null;
     return _apiClient.getMe(firebaseIdToken: token, sessionId: sessionId);
   }
@@ -328,8 +321,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   bool _isSignInEnded(Object error) => switch (error) {
         DioException(:final response) => response?.statusCode == 401,
-        FirebaseAuthException(:final code) =>
-          _endedFirebaseSignIn.contains(code),
+        IdentityFailure(:final kind) => kind.isSignInOver,
         _ => false,
       };
 
@@ -376,12 +368,12 @@ class AuthController extends StateNotifier<AuthState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       if (!await _prepareFcmForNewSession()) return;
-      await _firebaseAuth.createUserWithEmailAndPassword(
+      await _identity.registerWithPassword(
         email: email,
         password: password,
       );
 
-      final token = await _requireFirebaseIDToken();
+      final token = await _identity.token();
       if (token == null) {
         await _clearLocalSession();
         state = state.copyWith(
@@ -408,10 +400,10 @@ class AuthController extends StateNotifier<AuthState> {
         isLoading: false,
       );
       await registerCurrentFcmToken(token);
-    } on FirebaseAuthException catch (e) {
+    } on IdentityFailure catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.code,
+        errorMessage: e.kind.name,
       );
     } on DioException catch (e) {
       final replaySession = _sessionFromConflictReplay(e);
@@ -454,12 +446,12 @@ class AuthController extends StateNotifier<AuthState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       if (!await _prepareFcmForNewSession()) return;
-      await _firebaseAuth.signInWithEmailAndPassword(
+      await _identity.signInWithPassword(
         email: email,
         password: password,
       );
 
-      final token = await _requireFirebaseIDToken();
+      final token = await _identity.token();
       if (token == null) {
         await _clearLocalSession();
         state = state.copyWith(
@@ -479,10 +471,10 @@ class AuthController extends StateNotifier<AuthState> {
         isLoading: false,
       );
       await registerCurrentFcmToken(token);
-    } on FirebaseAuthException catch (e) {
+    } on IdentityFailure catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.code,
+        errorMessage: e.kind.name,
       );
     } on DioException catch (e) {
       final eraseAfter = _pendingDeletionDate(e);
@@ -510,7 +502,7 @@ class AuthController extends StateNotifier<AuthState> {
             AccountReturn(eraseAfter: waiting.eraseAfter, isRestoring: true));
     AccountReturnProblem? problem;
     try {
-      final token = await _requireFirebaseIDToken();
+      final token = await _identity.token();
       if (token == null) {
         problem = AccountReturnProblem.refused;
       } else {
@@ -572,7 +564,7 @@ class AuthController extends StateNotifier<AuthState> {
     DateTime? eraseAfter;
     AccountReturnProblem? problem;
     try {
-      final token = await _requireFirebaseIDToken();
+      final token = await _identity.token();
       if (token == null) {
         problem = AccountReturnProblem.refused;
       } else {
@@ -672,7 +664,7 @@ class AuthController extends StateNotifier<AuthState> {
   Future<void> _followFirebaseSignOut() async {
     if (!mounted ||
         state.sessionId == null ||
-        _firebaseAuth.currentUser != null ||
+        _identity.current != null ||
         _hasSignInEnded) {
       return;
     }
@@ -742,7 +734,7 @@ class AuthController extends StateNotifier<AuthState> {
       final markerPersisted = await _markFcmCleanupPending();
       String? token;
       try {
-        token = await _requireFirebaseIDToken().timeout(_firebaseWait);
+        token = await _identity.token().timeout(_firebaseWait);
       } catch (_) {
         // Local token deletion can still secure the device.
       }
@@ -846,7 +838,7 @@ class AuthController extends StateNotifier<AuthState> {
     final user = state.user;
     if (sessionId == null || user == null) return TermsAcceptance.failed;
     try {
-      final token = await _requireFirebaseIDToken();
+      final token = await _identity.token();
       if (token == null) return TermsAcceptance.failed;
       await _apiClient.acceptTerms(
           firebaseIdToken: token,
@@ -887,14 +879,6 @@ class AuthController extends StateNotifier<AuthState> {
     return e.response?.statusCode == 422 &&
         error is Map<String, dynamic> &&
         error['code'] == 'ERR_TERMS_VERSION_UNKNOWN';
-  }
-
-  Future<String?> _requireFirebaseIDToken() async {
-    final firebaseUser = _firebaseAuth.currentUser;
-    if (firebaseUser == null) {
-      return null;
-    }
-    return firebaseUser.getIdToken();
   }
 
   Future<bool> _markFcmCleanupPending() async {
@@ -983,8 +967,8 @@ class AuthController extends StateNotifier<AuthState> {
     try {
       await _tokenRemoval?.future;
       if (!mounted || !state.isAuthenticated || state.isLoading) return;
-      final idToken = firebaseIdToken ??
-          await _requireFirebaseIDToken().timeout(_firebaseWait);
+      final idToken =
+          firebaseIdToken ?? await _identity.token().timeout(_firebaseWait);
       if (idToken == null || idToken.isEmpty) return;
       final fcmToken =
           // ignore: deprecated_member_use
@@ -1065,7 +1049,7 @@ class AuthController extends StateNotifier<AuthState> {
         failed = true;
       }
       try {
-        await _firebaseAuth.signOut();
+        await _identity.signOut();
       } catch (_) {
         failed = true;
       }
@@ -1100,7 +1084,8 @@ class AuthController extends StateNotifier<AuthState> {
       if (mounted && state.errorMessage == null) {
         // The server does not know this sign-in. Like the web app, the form
         // must not say which part was wrong.
-        state = state.copyWith(errorMessage: 'invalid-credential');
+        state = state.copyWith(
+            errorMessage: IdentityFailureKind.wrongCredentials.name);
       }
       return;
     }
@@ -1139,10 +1124,6 @@ class AuthController extends StateNotifier<AuthState> {
   }
 }
 
-final firebaseAuthProvider = Provider<FirebaseAuth>((ref) {
-  return FirebaseAuth.instance;
-});
-
 final firebaseMessagingProvider = Provider<FirebaseMessaging>((ref) {
   return FirebaseMessaging.instance;
 });
@@ -1158,7 +1139,7 @@ final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(
   (ref) {
     return AuthController(
       apiClient: ref.watch(authApiClientProvider),
-      firebaseAuth: ref.watch(firebaseAuthProvider),
+      identity: ref.watch(identityProvider),
       firebaseMessaging: ref.watch(firebaseMessagingProvider),
       secureStorage: ref.watch(flutterSecureStorageProvider),
     );

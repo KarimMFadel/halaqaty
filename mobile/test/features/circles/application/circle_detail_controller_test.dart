@@ -1,11 +1,13 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_leave_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+
+import '../../../helpers/fake_identity.dart';
 
 class _UnauthorizedCircleApiClient extends CircleApiClient {
   _UnauthorizedCircleApiClient() : super(Dio());
@@ -22,22 +24,6 @@ class _UnauthorizedCircleApiClient extends CircleApiClient {
       response: Response<void>(requestOptions: request, statusCode: 401),
     );
   }
-}
-
-/// Hands out [token], as Firebase does: the caller must ask again to get the
-/// one that replaced an expired token.
-class _FirebaseUser extends Fake implements User {
-  String token = 'token-of-hour-1';
-
-  @override
-  Future<String> getIdToken([bool forceRefresh = false]) async => token;
-}
-
-class _FirebaseAuth extends Fake implements FirebaseAuth {
-  _FirebaseAuth(this.currentUser);
-
-  @override
-  final User currentUser;
 }
 
 class _SignedInAuth extends StateNotifier<AuthState> implements AuthController {
@@ -89,10 +75,10 @@ class _ExpiringCircleApiClient extends CircleApiClient {
 void main() {
   test('a request after the first hour carries the new token', () async {
     var logouts = 0;
-    final user = _FirebaseUser();
+    final identity = FakeIdentity()..bearer = 'token-of-hour-1';
     final api = _ExpiringCircleApiClient();
     final container = ProviderContainer(overrides: [
-      firebaseAuthProvider.overrideWithValue(_FirebaseAuth(user)),
+      identityProvider.overrideWithValue(identity),
       authControllerProvider.overrideWith((_) => _SignedInAuth()),
       circleApiClientProvider.overrideWithValue(api),
       circleSessionLogoutProvider.overrideWithValue(() async => logouts++),
@@ -100,7 +86,7 @@ void main() {
     addTearDown(container.dispose);
     await container.read(circleMembersProvider('first-hour').future);
 
-    user.token = api.validToken = 'token-of-hour-2';
+    identity.bearer = api.validToken = 'token-of-hour-2';
     await container.read(circleMembersProvider('second-hour').future);
     final left = await container
         .read(circleLeaveControllerProvider)

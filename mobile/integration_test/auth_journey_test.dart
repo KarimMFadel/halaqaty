@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
@@ -8,7 +9,7 @@ import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
-import '../test/helpers/fake_password_reset_auth.dart';
+import '../test/helpers/fake_identity.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
@@ -196,7 +197,7 @@ void main() {
 
   testWidgets('a forgotten password is reset from sign-in, then back to it',
       (WidgetTester tester) async {
-    final firebaseAuth = FakePasswordResetAuth();
+    final firebaseAuth = FakeIdentity();
     final router = buildHalaqatyRouter(AuthStatus.unauthenticated);
     addTearDown(router.dispose);
 
@@ -215,7 +216,7 @@ void main() {
         overrides: [
           authControllerProvider
               .overrideWith((_) => _IntegrationAuthNotifier()),
-          firebaseAuthProvider.overrideWithValue(firebaseAuth),
+          identityProvider.overrideWithValue(firebaseAuth),
           platformLocaleProvider.overrideWithValue(const Locale('ar')),
         ],
         child: HalaqatyTestApp.router(

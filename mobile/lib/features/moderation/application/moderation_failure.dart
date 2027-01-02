@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 
 /// Why a moderation request did not succeed.
 enum ModerationFailure {
@@ -52,7 +52,7 @@ ModerationFailure moderationFailureOf(Object error) => switch (error) {
       DioException(response: null) => ModerationFailure.network,
       DioException(response: final response?) =>
         _refusal(response.statusCode, _errorCode(response.data)),
-      FirebaseException(code: 'network-request-failed') =>
+      IdentityFailure(kind: IdentityFailureKind.offline) =>
         ModerationFailure.network,
       _ => ModerationFailure.unknown,
     };

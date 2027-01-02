@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -16,6 +17,7 @@ import 'package:halaqaty_mobile/features/profile/presentation/account_closure_sc
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 
 import '../test/helpers/account_closure_fakes.dart';
+import '../test/helpers/fake_identity.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/helpers/ownership_transfer_fakes.dart';
 
@@ -57,8 +59,7 @@ void main() {
         overrides: [
           platformLocaleProvider.overrideWithValue(const Locale('ar')),
           authControllerProvider.overrideWith((_) => ClosureAuthNotifier()),
-          firebaseAuthProvider
-              .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+          identityProvider.overrideWithValue(FakeIdentity()),
           profileApiClientProvider.overrideWithValue(
             FakeClosureApi()
               ..status = const AccountClosureStatus(
@@ -121,8 +122,7 @@ void main() {
         overrides: [
           platformLocaleProvider.overrideWithValue(Locale(isRtl ? 'ar' : 'en')),
           authControllerProvider.overrideWith((_) => ClosureAuthNotifier()),
-          firebaseAuthProvider
-              .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+          identityProvider.overrideWithValue(FakeIdentity()),
           profileApiClientProvider
               .overrideWithValue(closure ?? FakeClosureApi()),
           circleApiClientProvider.overrideWithValue(circles),

@@ -1,10 +1,11 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -367,16 +368,15 @@ void main() {
     expect(await keyOf('Asr'), isNot(other), reason: '409 refuses the key');
   });
 
-  test('user search handles Firebase token refresh failure', () async {
+  test('user search handles a token that cannot be renewed', () async {
     final controller = _controller(
       _StubCircleApiClient(),
-      loadFirebaseIdToken: () async => throw FirebaseAuthException(
-        code: 'token-refresh-failed',
-        message: 'Token refresh failed',
+      loadFirebaseIdToken: () async => throw const IdentityFailure(
+        IdentityFailureKind.unknown,
       ),
     );
 
     expect(await controller.searchUsers('Ai'), isEmpty);
-    expect(controller.state.errorMessage, 'token-refresh-failed');
+    expect(controller.state.errorMessage, unknownErrorKey);
   });
 }

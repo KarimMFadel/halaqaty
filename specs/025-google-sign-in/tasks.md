@@ -15,10 +15,10 @@
 
 ## Phase 2: Boundary, no change in behaviour (US6)
 
-- [ ] T006 [M] `core/identity/` with the interface for what exists today, the Firebase implementation, and one fake for tests, with a test for each row of the error table
-- [ ] T007 [M] Move every use in `mobile/lib/` to it, one feature at a time, with the error codes in `excuse_controllers.dart`, `moderation_failure.dart` and `progress_load_controller.dart`; move the 27 test files; the existing tests keep their assertions
-- [ ] T008 [P] [W] `src/auth/identity.ts`; move `store.ts`, `api/client.ts`, `api/errors.ts`, `signInChecks.ts`, `PasswordResetPage.tsx` and `closeAccount.ts`
-- [ ] T009 The automatic checks of FR-041; break each on purpose once and see it fail, the LiveKit rule too
+- [X] T006 [M] `core/identity/` with the interface for what exists today, the Firebase implementation, and one fake for tests, with a test for each row of the error table
+- [X] T007 [M] Move every use in `mobile/lib/` to it, one feature at a time, with the error codes in `excuse_controllers.dart`, `moderation_failure.dart` and `progress_load_controller.dart`; move the 27 test files; the existing tests keep their assertions
+- [X] T008 [P] [W] `src/auth/identity.ts`; move `store.ts`, `api/client.ts`, `api/errors.ts`, `signInChecks.ts`, `PasswordResetPage.tsx` and `closeAccount.ts`
+- [X] T009 The automatic checks of FR-041; break each on purpose once and see it fail, the LiveKit rule too
 - [ ] T010 `$clean-code-guard`, `$test-guard`; all phone and web gates, with the integration and visual suites
 - [ ] T011 Attack review: nothing changed for people, offline and disabled accounts included. Karim's review or Q3. Pull request 1
 

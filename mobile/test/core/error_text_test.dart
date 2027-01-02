@@ -72,13 +72,6 @@ void main() {
     }
   });
 
-  test('a wrong password reads the same as an unknown email', () {
-    for (final rtl in [true, false]) {
-      expect(errorText('user-not-found', rtl: rtl),
-          errorText('wrong-password', rtl: rtl));
-    }
-  });
-
   test('a refused field never shows the server text', () {
     const refused = {'country': 'country must be a code', 'future': 'raw'};
     for (final field in refused.keys) {

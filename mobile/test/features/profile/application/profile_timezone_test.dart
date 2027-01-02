@@ -1,10 +1,11 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+
+import '../../../helpers/fake_identity.dart';
 
 void main() {
   group('ProfileUser timezone parsing', () {
@@ -105,7 +106,7 @@ void main() {
       ProfileUser? savedProfile;
       final controller = ProfileController(
         apiClient: api,
-        firebaseAuth: _FakeFirebaseAuth(_FakeFirebaseUser()),
+        identity: FakeIdentity(),
         readAuthState: () => const AuthState(
           status: AuthStatus.authenticated,
           sessionId: 'session-1',
@@ -188,24 +189,6 @@ class _RecordingProfileApi implements ProfileApiClient {
       _profileJson(timezone: request.timezone ?? 'UTC'),
     );
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeFirebaseUser implements firebase.User {
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeFirebaseAuth implements firebase.FirebaseAuth {
-  _FakeFirebaseAuth(this.currentUser);
-
-  @override
-  final firebase.User? currentUser;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

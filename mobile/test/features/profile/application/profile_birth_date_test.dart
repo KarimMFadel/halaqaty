@@ -1,10 +1,11 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/birth_date_field.dart';
+
+import '../../../helpers/fake_identity.dart';
 
 void main() {
   group('date of birth on the wire (T150)', () {
@@ -163,7 +164,7 @@ void main() {
 
 ProfileController _controller(ProfileApiClient api) => ProfileController(
       apiClient: api,
-      firebaseAuth: _FakeFirebaseAuth(_FakeFirebaseUser()),
+      identity: FakeIdentity(),
       readAuthState: () => const AuthState(
         status: AuthStatus.authenticated,
         sessionId: 'session-1',
@@ -210,24 +211,6 @@ class _RefusingProfileApi implements ProfileApiClient {
     return ProfileUser.fromJson(_profileJson(
         birthYear: int.tryParse(request.birthDate?.split('-').first ?? '')));
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeFirebaseUser implements firebase.User {
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeFirebaseAuth implements firebase.FirebaseAuth {
-  _FakeFirebaseAuth(this.currentUser);
-
-  @override
-  final firebase.User? currentUser;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

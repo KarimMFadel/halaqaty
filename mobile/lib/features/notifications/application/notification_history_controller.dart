@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
@@ -421,12 +422,11 @@ class NotificationAuthProviderCredentials
 
   @override
   Future<NotificationCredentials> load() async {
-    final firebaseUser = _ref.read(firebaseAuthProvider).currentUser;
     final sessionId = _ref.read(authControllerProvider).sessionId;
-    if (firebaseUser == null || sessionId == null) {
+    if (sessionId == null) {
       throw StateError('Notification session is unavailable.');
     }
-    final token = await firebaseUser.getIdToken();
+    final token = await _ref.read(identityProvider).token();
     if (token == null || token.isEmpty) {
       throw StateError('Notification session is unavailable.');
     }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/assessment_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
@@ -133,9 +134,8 @@ final _accountProvider = Provider.autoDispose<String?>(
 
 final progressCredentialsProvider =
     Provider<Future<ProgressCredentials> Function()>((ref) => () async {
-          final user = ref.read(firebaseAuthProvider).currentUser;
           final sessionId = ref.read(authControllerProvider).sessionId;
-          final token = await user?.getIdToken();
+          final token = await ref.read(identityProvider).token();
           if (sessionId == null || token == null || token.isEmpty) {
             throw StateError('Progress session is unavailable.');
           }

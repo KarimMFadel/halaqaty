@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 
+import '../../../helpers/fake_identity.dart';
 import '../../../helpers/stub_auth_notifier.dart';
 
 ChatMessage _message(String id, {String? circleId, String? dmPeerId}) =>
@@ -96,21 +97,6 @@ class _Realtime implements ChatRealtimeClient, ChatRealtimePresenceClient {
   Future<void> dispose() async {}
 }
 
-class _FirebaseUser extends Fake implements User {
-  _FirebaseUser(this.uid);
-
-  @override
-  final String uid;
-
-  @override
-  Future<String> getIdToken([bool forceRefresh = false]) async => 'token';
-}
-
-class _FirebaseAuth extends Fake implements FirebaseAuth {
-  @override
-  User? currentUser;
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -119,10 +105,10 @@ void main() {
       'a new account', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final api = _Api();
-    final firebase = _FirebaseAuth();
+    final identity = FakeIdentity();
     final auth = StubAuthNotifier();
     void signIn(String id) {
-      firebase.currentUser = _FirebaseUser('firebase-$id');
+      identity.current = SignedInPerson(id: 'firebase-$id');
       auth
         ..becomeAuthenticated('session-$id')
         ..learnUser(BackendUser(
@@ -136,7 +122,7 @@ void main() {
     signIn('first');
     final container = ProviderContainer(overrides: [
       authControllerProvider.overrideWith((_) => auth),
-      firebaseAuthProvider.overrideWithValue(firebase),
+      identityProvider.overrideWithValue(identity),
       chatApiClientProvider.overrideWithValue(api),
       chatRealtimeClientProvider.overrideWithValue(_Realtime()),
     ]);

@@ -1,6 +1,6 @@
 # ADR-049: Google Sign-In, Confirmed Email, and the Identity Boundary
 
-**Status:** Accepted; not built yet
+**Status:** Accepted; the boundary is built, the rest is not
 **Date:** 2027-01-02
 **Decider:** Karim (product owner)
 **Decision reference:** OQ-081, [F-025](../../../../specs/025-google-sign-in/spec.md)

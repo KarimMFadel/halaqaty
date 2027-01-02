@@ -1,59 +1,10 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
 import 'stub_auth_notifier.dart';
-
-class FakeFirebaseAuth implements FirebaseAuth {
-  FakeFirebaseAuth(this.currentUser);
-
-  @override
-  final User? currentUser;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// A password account whose password is always `secret`.
-class FakePasswordUser implements User {
-  FakePasswordUser({this.reauthenticationTime = Duration.zero});
-
-  final Duration reauthenticationTime;
-
-  /// Replaces the password check when set.
-  FutureOr<void> Function()? onReauthenticate;
-
-  @override
-  final String? email = 'person@example.com';
-
-  @override
-  Future<UserCredential> reauthenticateWithCredential(
-      AuthCredential credential) async {
-    // A real check is never finished within the same frame.
-    await Future<void>.delayed(reauthenticationTime);
-    if (onReauthenticate case final check?) {
-      await check();
-    } else if ((credential as EmailAuthCredential).password != 'secret') {
-      throw FirebaseAuthException(code: 'invalid-credential');
-    }
-    return _FakeUserCredential();
-  }
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async =>
-      forceRefresh ? 'fresh-token' : 'old-token';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeUserCredential implements UserCredential {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 typedef ClosureRequest = ({
   AccountClosureKind kind,

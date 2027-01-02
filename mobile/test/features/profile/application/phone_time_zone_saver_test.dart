@@ -1,28 +1,30 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/core/phone_time_zone.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/application/phone_time_zone_saver.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
+import '../../../helpers/fake_identity.dart';
+
 void main() {
   late _Api api;
-  late _User user;
+  late FakeIdentity identity;
   late _Auth auth;
 
   Future<void> start(AuthState initial, {String? phone = 'Africa/Cairo'}) {
     api = _Api();
-    user = _User();
+    identity = FakeIdentity();
     auth = _Auth(initial);
     final container = ProviderContainer(overrides: [
       phoneTimeZoneProvider.overrideWith((_) async => phone),
       profileApiClientProvider.overrideWithValue(api),
-      firebaseAuthProvider.overrideWithValue(_FirebaseAuth(user)),
+      identityProvider.overrideWithValue(identity),
       authControllerProvider.overrideWith((_) => auth),
     ]);
     addTearDown(container.dispose);
@@ -73,7 +75,7 @@ void main() {
   test('a zone chosen before the request leaves is not overwritten', () async {
     final token = Completer<String>();
     await start(const AuthState(status: AuthStatus.unauthenticated));
-    user.token = token.future;
+    identity.heldToken = token.future;
     auth.become(_signedIn());
     await pumpEventQueue();
     auth.become(_signedIn(zone: 'Asia/Dubai'));
@@ -174,26 +176,6 @@ class _Api implements ProfileApiClient {
         phone: null,
         createdAt: DateTime.utc(2026),
       );
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _User implements firebase.User {
-  Future<String> token = Future.value('token');
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) => token;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FirebaseAuth implements firebase.FirebaseAuth {
-  _FirebaseAuth(this.currentUser);
-
-  @override
-  final firebase.User? currentUser;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

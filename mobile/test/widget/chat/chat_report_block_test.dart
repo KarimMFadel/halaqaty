@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.da
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 
+import '../../helpers/fake_identity.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 const _circleId = 'circle-1';
@@ -237,19 +238,6 @@ Future<void> _pumpDirect(
   await tester.pumpAndSettle();
 }
 
-class _FirebaseAuth extends Fake implements firebase.FirebaseAuth {
-  @override
-  final firebase.User currentUser = _FirebaseUser();
-}
-
-class _FirebaseUser extends Fake implements firebase.User {
-  @override
-  String get uid => 'fb-me';
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
-}
-
 void main() {
   for (final (name, chat) in [
     ('group', const GroupChatScreen(circleId: _circleId)),
@@ -267,7 +255,8 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           authControllerProvider.overrideWith((_) => auth),
-          firebaseAuthProvider.overrideWithValue(_FirebaseAuth()),
+          identityProvider.overrideWithValue(
+              FakeIdentity(current: const SignedInPerson(id: 'fb-me'))),
           chatApiClientProvider.overrideWithValue(api),
           chatRealtimeClientProvider.overrideWithValue(_Realtime()),
           circleMembersProvider(_circleId).overrideWith((_) async => []),
@@ -301,7 +290,8 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         authControllerProvider.overrideWith((_) => auth),
-        firebaseAuthProvider.overrideWithValue(_FirebaseAuth()),
+        identityProvider.overrideWithValue(
+            FakeIdentity(current: const SignedInPerson(id: 'fb-me'))),
         chatApiClientProvider.overrideWithValue(api),
       ],
       child: MaterialApp(

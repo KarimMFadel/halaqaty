@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_reason.dart';
 
@@ -41,7 +41,7 @@ ExcuseFailure excuseFailureOf(Object error) => switch (error) {
           429 => ExcuseFailure.rateLimited,
           _ => ExcuseFailure.unknown,
         },
-      FirebaseException(code: 'network-request-failed') =>
+      IdentityFailure(kind: IdentityFailureKind.offline) =>
         ExcuseFailure.network,
       _ => ExcuseFailure.unknown,
     };

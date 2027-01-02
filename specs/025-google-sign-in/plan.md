@@ -40,7 +40,7 @@ Firebase is rehearsed once with invented accounts. Choices are in [research.md](
 One small neutral interface for each app. The phone's, in `mobile/lib/core/identity/identity_provider.dart`:
 
 - `ready`, `changes`: the first answer after start, and sign-in changes, as both apps listen today
-- `current`: ID, email, confirmed or not, connected ways; or nobody
+- `current`: the ID today; email, confirmed or not, and connected ways come with Google; or nobody
 - `token({fresh})`: the bearer for our API
 - `signInWithPassword`, `registerWithPassword`, `signInWithGoogle`, `connectGoogle`, `forgetPendingGoogle`
 - `sendConfirmation(language)`, `reload`, `sendPasswordReset(email, language)`

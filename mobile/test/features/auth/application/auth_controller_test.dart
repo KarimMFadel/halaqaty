@@ -1,93 +1,17 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/pending_message_store.dart';
 
-class _FakeUser implements User {
-  _FakeUser(this.log, {required this.idToken});
-
-  final List<String> log;
-  String idToken;
-  FirebaseAuthException? idTokenError;
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async {
-    log.add('getIdToken:$idToken');
-    if (idTokenError case final error?) throw error;
-    return idToken;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeUserCredential implements UserCredential {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeFirebaseAuth implements FirebaseAuth {
-  _FakeFirebaseAuth(this.log, this.currentUser, {this.signInUser});
-
-  final List<String> log;
-  final User? signInUser;
-  bool failSignOut = false;
-
-  @override
-  User? currentUser;
-
-  final _changes = StreamController<User?>.broadcast();
-
-  /// Starts with the present person, as Firebase does.
-  @override
-  Stream<User?> authStateChanges() async* {
-    yield currentUser;
-    yield* _changes.stream;
-  }
-
-  /// Firebase learned that the sign-in is over, and forgot the person.
-  void endSignIn() {
-    currentUser = null;
-    _changes.add(null);
-  }
-
-  void failStream() => _changes.addError(StateError('stream failed'));
-
-  @override
-  Future<UserCredential> createUserWithEmailAndPassword({
-    required String email,
-    required String password,
-  }) =>
-      signInWithEmailAndPassword(email: email, password: password);
-
-  @override
-  Future<UserCredential> signInWithEmailAndPassword({
-    required String email,
-    required String password,
-  }) async {
-    log.add('signIn:$email');
-    currentUser = signInUser ?? currentUser;
-    _changes.add(currentUser);
-    return _FakeUserCredential();
-  }
-
-  @override
-  Future<void> signOut() async {
-    log.add('signOut');
-    if (failSignOut) throw StateError('Firebase signout failed');
-    if (currentUser != null) endSignIn();
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import '../../../helpers/fake_identity.dart';
 
 class _FakeFirebaseMessaging implements FirebaseMessaging {
   _FakeFirebaseMessaging(this.log, {String? token}) : currentToken = token;
@@ -389,24 +313,23 @@ class _Harness {
     String idToken = 'id-token-1',
     bool restoresSession = false,
   }) {
-    user = _FakeUser(log, idToken: idToken);
     messaging = _FakeFirebaseMessaging(log, token: fcmToken);
     auth =
-        _FakeFirebaseAuth(log, restoresSession ? user : null, signInUser: user);
+        FakeIdentity(log: log, current: restoresSession ? signedInPerson : null)
+          ..bearer = idToken;
     storage = _FakeSecureStorage(log);
     if (restoresSession) storage.values['halaqaty_session_id'] = 'old-session';
     api = _FakeAuthApiClient(log);
     controller = AuthController(
       apiClient: api,
-      firebaseAuth: auth,
+      identity: auth,
       firebaseMessaging: messaging,
       secureStorage: storage,
     );
   }
 
   final List<String> log = [];
-  late final _FakeUser user;
-  late final _FakeFirebaseAuth auth;
+  late final FakeIdentity auth;
   late final _FakeFirebaseMessaging messaging;
   late final _FakeSecureStorage storage;
   late final _FakeAuthApiClient api;
@@ -484,7 +407,7 @@ void main() {
       expect(state.status, AuthStatus.unauthenticated);
       expect(state.isHeldAtSignIn, isTrue);
       expect(state.errorMessage, isNull);
-      expect(h.auth.currentUser, isNotNull);
+      expect(h.auth.current, isNotNull);
       expect(h.storage.values['halaqaty_session_id'], isNull);
     }
 
@@ -495,7 +418,8 @@ void main() {
 
       expect(h.controller.state.status, AuthStatus.unauthenticated);
       expect(h.controller.state.isLoading, isFalse);
-      expect(h.controller.state.errorMessage, 'invalid-credential');
+      expect(h.controller.state.errorMessage,
+          IdentityFailureKind.wrongCredentials.name);
 
       h.api.registerAccountError = _backendError();
       await h.controller.register(
@@ -504,7 +428,8 @@ void main() {
           displayName: 'A',
           preferredLanguage: 'ar');
 
-      expect(h.controller.state.errorMessage, 'invalid-credential');
+      expect(h.controller.state.errorMessage,
+          IdentityFailureKind.wrongCredentials.name);
     });
 
     test('a sign-in keeps the reason, explanation and date', () async {
@@ -689,7 +614,7 @@ void main() {
       expect(h.controller.state.status, AuthStatus.unauthenticated);
       expect(h.controller.state.accountReturn?.eraseAfter, eraseAfter);
       expect(h.controller.state.errorMessage, isNull);
-      expect(h.auth.currentUser, isNotNull);
+      expect(h.auth.current, isNotNull);
       expect(h.log, isNot(contains('signOut')));
       expect(h.storage.values['halaqaty_session_id'], isNull);
     });
@@ -820,7 +745,7 @@ void main() {
     final api = _FakeAuthApiClient(log)..getMeBarrier = Completer<void>();
     final controller = AuthController(
         apiClient: api,
-        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'token')),
+        identity: FakeIdentity(log: log)..bearer = 'token',
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -859,7 +784,7 @@ void main() {
     final api = _FakeAuthApiClient(log);
     final controller = AuthController(
         apiClient: api,
-        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'token')),
+        identity: FakeIdentity(log: log)..bearer = 'token',
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1122,7 +1047,7 @@ void main() {
     harness.controller.dispose();
     final restarted = AuthController(
         apiClient: harness.api,
-        firebaseAuth: harness.auth,
+        identity: harness.auth,
         firebaseMessaging: harness.messaging,
         secureStorage: harness.storage);
     addTearDown(() async {
@@ -1151,7 +1076,7 @@ void main() {
     harness.controller.dispose();
     final restarted = AuthController(
         apiClient: harness.api,
-        firebaseAuth: harness.auth,
+        identity: harness.auth,
         firebaseMessaging: harness.messaging,
         secureStorage: harness.storage);
     addTearDown(() async {
@@ -1184,7 +1109,7 @@ void main() {
               type: DioExceptionType.connectionError);
       final restarted = AuthController(
           apiClient: harness.api,
-          firebaseAuth: harness.auth,
+          identity: harness.auth,
           firebaseMessaging: harness.messaging,
           secureStorage: harness.storage);
       addTearDown(() async {
@@ -1210,7 +1135,7 @@ void main() {
     final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log)..getMeError = _backendError(),
-        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        identity: FakeIdentity(log: log)..bearer = 'id',
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1234,7 +1159,7 @@ void main() {
     final api = _FakeAuthApiClient(log)..getMeError = _backendError();
     final controller = AuthController(
         apiClient: api,
-        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        identity: FakeIdentity(log: log)..bearer = 'id',
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1254,12 +1179,13 @@ void main() {
     await drafts.save(const PendingMessageEnvelope(
         idempotencyKey: 'draft', circleId: 'circle', content: 'keep'));
     final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
-    final auth = _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id'))
+    final auth = FakeIdentity(log: log)
+      ..bearer = 'id'
       ..failSignOut = true;
     final api = _FakeAuthApiClient(log)..getMeError = _backendError();
     final controller = AuthController(
         apiClient: api,
-        firebaseAuth: auth,
+        identity: auth,
         firebaseMessaging: messaging,
         secureStorage: storage);
     await Future<void>.delayed(const Duration(milliseconds: 30));
@@ -1270,7 +1196,7 @@ void main() {
     auth.failSignOut = false;
     final restarted = AuthController(
         apiClient: api,
-        firebaseAuth: auth,
+        identity: auth,
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1296,7 +1222,7 @@ void main() {
     final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log)..getMeError = _backendError(),
-        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        identity: FakeIdentity(log: log)..bearer = 'id',
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1373,7 +1299,7 @@ void main() {
     harness.controller.dispose();
     final next = AuthController(
         apiClient: harness.api,
-        firebaseAuth: harness.auth,
+        identity: harness.auth,
         firebaseMessaging: harness.messaging,
         secureStorage: harness.storage);
     addTearDown(() async {
@@ -1397,8 +1323,7 @@ void main() {
       ..deleteFails = true;
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log),
-        firebaseAuth:
-            _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'old-id-token')),
+        identity: FakeIdentity(log: log)..bearer = 'old-id-token',
         firebaseMessaging: messaging,
         secureStorage: _FakeSecureStorage(log));
     addTearDown(() async {
@@ -1421,7 +1346,7 @@ void main() {
       ..deleteFails = true;
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log),
-        firebaseAuth: _FakeFirebaseAuth(log, null),
+        identity: FakeIdentity(log: log, current: null),
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1439,10 +1364,10 @@ void main() {
     final storage = _FakeSecureStorage(log)..failSessionRead = true;
     final messaging = _FakeFirebaseMessaging(log, token: 'old-token')
       ..deleteFails = true;
-    final auth = _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id-token'));
+    final auth = FakeIdentity(log: log)..bearer = 'id-token';
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log),
-        firebaseAuth: auth,
+        identity: auth,
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1497,7 +1422,7 @@ void main() {
     harness.controller.dispose();
     final restarted = AuthController(
         apiClient: harness.api,
-        firebaseAuth: harness.auth,
+        identity: harness.auth,
         firebaseMessaging: harness.messaging,
         secureStorage: harness.storage);
     addTearDown(() async {
@@ -1593,7 +1518,7 @@ void main() {
       await harness.controller.signOut();
       harness.api.registrations.clear();
 
-      harness.user.idToken = 'id-token-2';
+      harness.auth.bearer = 'id-token-2';
       await harness.signIn(email: 'second@example.com');
 
       expect(harness.api.registrations, hasLength(1));
@@ -1616,7 +1541,7 @@ void main() {
           type: DioExceptionType.connectionError);
     final controller = AuthController(
         apiClient: api,
-        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        identity: FakeIdentity(log: log)..bearer = 'id',
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {
@@ -1654,26 +1579,24 @@ void main() {
     expect(harness.controller.state.isAuthenticated, isTrue);
   });
 
-  // Without a code, Firebase had already forgotten the person by itself.
-  for (final code in [
-    'user-token-expired',
-    'user-disabled',
-    'user-not-found',
-    'invalid-user-token',
+  // Without a failure, the provider had already forgotten the person by itself.
+  for (final failure in [
+    IdentityFailureKind.ended,
+    IdentityFailureKind.disabled,
     null,
   ]) {
-    test('a start whose Firebase sign-in has ended ($code) signs out cleanly',
+    test('a start whose sign-in has ended (${failure?.name}) signs out cleanly',
         () async {
       final log = <String>[];
       final storage = _FakeSecureStorage(log)
         ..values['halaqaty_session_id'] = 'old-session'
         ..values['halaqaty_session_owner'] = 'user-1';
       final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
-      final user = _FakeUser(log, idToken: 'id')
-        ..idTokenError = FirebaseAuthException(code: code ?? 'unused');
       final controller = AuthController(
           apiClient: _FakeAuthApiClient(log),
-          firebaseAuth: _FakeFirebaseAuth(log, code == null ? null : user),
+          identity: FakeIdentity(
+              log: log, current: failure == null ? null : signedInPerson)
+            ..tokenFailure = failure,
           firebaseMessaging: messaging,
           secureStorage: storage);
       final statuses = <AuthStatus>[];
@@ -1692,18 +1615,20 @@ void main() {
     });
   }
 
-  for (final code in ['network-request-failed', 'too-many-requests']) {
-    test('a start that cannot renew the token ($code) keeps the session',
+  for (final failure in [
+    IdentityFailureKind.offline,
+    IdentityFailureKind.tooManyRequests,
+  ]) {
+    test(
+        'a start that cannot renew the token (${failure.name}) keeps the session',
         () async {
       final log = <String>[];
       final storage = _FakeSecureStorage(log)
         ..values['halaqaty_session_id'] = 'old-session';
       final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
-      final user = _FakeUser(log, idToken: 'id')
-        ..idTokenError = FirebaseAuthException(code: code);
       final controller = AuthController(
           apiClient: _FakeAuthApiClient(log),
-          firebaseAuth: _FakeFirebaseAuth(log, user),
+          identity: FakeIdentity(log: log)..tokenFailure = failure,
           firebaseMessaging: messaging,
           secureStorage: storage);
       final statuses = <AuthStatus>[];
@@ -1743,7 +1668,7 @@ void main() {
 
     test('signs out once, secures the device and says why', () async {
       final h = await signedIn();
-      h.auth.endSignIn();
+      h.auth.end();
       await wait();
 
       expectEnded(h);
@@ -1755,7 +1680,7 @@ void main() {
     test('leaves the signed-in screens before the device is secured', () async {
       final h = await signedIn();
       h.messaging.deleteTokenBarrier = Completer<void>();
-      h.auth.endSignIn();
+      h.auth.end();
       await wait();
       expect(h.controller.state.status, AuthStatus.unknown);
 
@@ -1767,8 +1692,8 @@ void main() {
     test('a change that is not an end, or a failing stream, does nothing',
         () async {
       final h = await signedIn();
-      h.auth._changes.add(h.user);
-      h.auth.failStream();
+      h.auth.announce(signedInPerson);
+      h.auth.failChanges();
       await wait();
 
       expect(h.controller.state.status, AuthStatus.authenticated);
@@ -1813,12 +1738,12 @@ void main() {
       await h.settle();
       h.api.createSessionError = _pendingDeletion(DateTime.utc(2027, 1, 19));
       await h.signIn();
-      h.auth._changes.add(h.user);
+      h.auth.announce(signedInPerson);
       await h.controller.restoreAccount();
       await wait();
       expect(h.controller.state.accountReturn?.restored, isTrue);
 
-      h.auth.endSignIn();
+      h.auth.end();
       await wait();
       expectEnded(h);
       expect(h.controller.state.accountReturn, isNull);
@@ -1833,7 +1758,7 @@ void main() {
       h.api.registrationBarrier = Completer<void>();
       final signingIn = h.signIn();
       await wait();
-      h.auth.endSignIn();
+      h.auth.end();
       h.api.registrationBarrier!.complete();
       await signingIn;
       await wait();
@@ -1866,7 +1791,7 @@ void main() {
         if (isChosen) {
           await h.controller.signOut();
         } else {
-          h.auth.endSignIn();
+          h.auth.end();
         }
         await wait();
         // Still signed in, so that the person can try again.
@@ -1890,7 +1815,7 @@ void main() {
 
       h.storage.failCleanupWrite = false;
       // The plugin forgets the person whenever Firebase does.
-      h.auth.endSignIn();
+      h.auth.end();
       await wait();
       expectEnded(h);
     });
@@ -1902,7 +1827,7 @@ void main() {
       await tester.pump();
       await h.signIn();
       h.messaging.deleteTokenBarrier = Completer<void>();
-      h.auth.endSignIn();
+      h.auth.end();
       await tester.pump(const Duration(seconds: 1));
       expect(h.controller.state.status, AuthStatus.unknown);
 
@@ -1955,7 +1880,7 @@ void main() {
       h.messaging.getTokenBarrier = Completer<void>();
       unawaited(h.signIn());
       await tester.pump();
-      h.auth.endSignIn();
+      h.auth.end();
       await tester.pump(const Duration(seconds: 11));
       await tester.pump();
       expectEnded(h);
@@ -1963,7 +1888,7 @@ void main() {
 
     test('the reason can be forgotten after an account closure', () async {
       final h = await signedIn();
-      h.auth.endSignIn();
+      h.auth.end();
       await wait();
       h.controller.forgetEndedSignIn();
       expect(h.controller.state.errorMessage, isNull);
@@ -2014,8 +1939,7 @@ void main() {
       final before = harness.controller.state;
 
       await harness.controller.loadMissingUser(canApply: () => true);
-      harness.user.idTokenError =
-          FirebaseAuthException(code: 'network-request-failed');
+      harness.auth.tokenFailure = IdentityFailureKind.offline;
       await harness.controller.loadMissingUser(canApply: () => true);
 
       expect(harness.controller.state, same(before));
@@ -2034,17 +1958,16 @@ void main() {
       expect(harness.storage.values, isEmpty);
     });
 
-    for (final (code, isSignedIn) in [
-      ('user-disabled', false),
-      ('user-token-expired', false),
-      ('user-not-found', false),
-      ('invalid-user-token', false),
-      ('too-many-requests', true),
+    for (final (failure, isSignedIn) in [
+      (IdentityFailureKind.disabled, false),
+      (IdentityFailureKind.ended, false),
+      (IdentityFailureKind.tooManyRequests, true),
     ]) {
-      test('Firebase answering $code ${isSignedIn ? 'waits' : 'signs out'}',
+      test(
+          'the provider answering ${failure.name} ${isSignedIn ? 'waits' : 'signs out'}',
           () async {
         final harness = await startOffline();
-        harness.user.idTokenError = FirebaseAuthException(code: code);
+        harness.auth.tokenFailure = failure;
 
         await harness.controller.loadMissingUser(canApply: () => true);
 
@@ -2175,7 +2098,7 @@ void main() {
     final messaging = _FakeFirebaseMessaging(log);
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log),
-        firebaseAuth: _FakeFirebaseAuth(log, null),
+        identity: FakeIdentity(log: log, current: null),
         firebaseMessaging: messaging,
         secureStorage: storage);
     addTearDown(() async {

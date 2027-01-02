@@ -1,10 +1,10 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
@@ -201,7 +201,7 @@ class _CircleJoinRequestsScreenState
         await ref.read(circleSessionLogoutProvider)();
       }
       return _failureText(error, rtl);
-    } on FirebaseAuthException {
+    } on IdentityFailure {
       return circleMutationErrorLabel(rtl);
     } on StateError {
       return circleMutationErrorLabel(rtl);

@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
@@ -88,7 +88,7 @@ void main() {
     final signIn = FakeSignIn();
     await startApp(tester, server, signIn: signIn);
     server.isOffline = true;
-    signIn.tokenError = FirebaseAuthException(code: 'network-request-failed');
+    signIn.tokenFailure = IdentityFailureKind.offline;
     await returnToApp(tester);
     expect(find.byType(HomeScreen), findsOneWidget);
   });

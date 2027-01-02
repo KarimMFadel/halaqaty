@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/router.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/home/application/home_clock.dart';
@@ -10,7 +11,7 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 
-import 'account_closure_fakes.dart';
+import 'fake_identity.dart';
 import 'halaqaty_test_app.dart';
 import 'home_server.dart';
 import 'stub_auth_notifier.dart';
@@ -61,8 +62,7 @@ class HomeTestApp {
         overrides: [
           authControllerProvider.overrideWith((_) => auth),
           dioProvider.overrideWithValue(server.dio),
-          firebaseAuthProvider
-              .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+          identityProvider.overrideWithValue(FakeIdentity()),
           progressCredentialsProvider.overrideWithValue(
               () async => (token: 'token', sessionId: 'session-1')),
           notificationHistoryControllerProvider

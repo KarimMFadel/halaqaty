@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
@@ -46,7 +46,7 @@ final unansweredClosureProvider =
 final accountClosureStatusProvider =
     FutureProvider.autoDispose<AccountClosureStatus>((ref) async {
   final sessionId = ref.read(authControllerProvider).sessionId;
-  final token = await ref.read(firebaseAuthProvider).currentUser?.getIdToken();
+  final token = await ref.read(identityProvider).token();
   if (sessionId == null || token == null) {
     throw StateError('closure status needs a signed-in account');
   }
@@ -104,8 +104,8 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
     if (password.isEmpty) return _stop(ClosureProblem.passwordMissing);
 
     final sessionId = _ref.read(authControllerProvider).sessionId;
-    final user = _ref.read(firebaseAuthProvider).currentUser;
-    if (sessionId == null || user == null) {
+    final identity = _ref.read(identityProvider);
+    if (sessionId == null || identity.current == null) {
       return _stop(ClosureProblem.notCompleted);
     }
     final unanswered = _ref.read(unansweredClosureProvider.notifier);
@@ -134,9 +134,8 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
 
     state = AccountClosureState(isSubmitting: true, keepName: keepName);
     try {
-      await user.reauthenticateWithCredential(EmailAuthProvider.credential(
-          email: user.email ?? '', password: password));
-      final token = await user.getIdToken(true);
+      await identity.confirmWithPassword(password);
+      final token = await identity.token(fresh: true);
       if (!mounted) return;
       if (token == null ||
           token.isEmpty ||
@@ -152,8 +151,8 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
         archiveCircleIds: archiveCircleIds,
       );
       await finish(ClosedAccount(kind, eraseAfter: eraseAfter));
-    } on FirebaseAuthException catch (error) {
-      stop(_problemFromFirebase(error.code));
+    } on IdentityFailure catch (error) {
+      stop(_problemFromIdentity(error.kind));
     } on DioException catch (error) {
       final status = error.response?.statusCode;
       if (status == 401 && mayBeClosed) {
@@ -185,11 +184,10 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
     }
   }
 
-  ClosureProblem _problemFromFirebase(String code) => switch (code) {
-        'wrong-password' ||
-        'invalid-credential' =>
-          ClosureProblem.wrongPassword,
-        'network-request-failed' => ClosureProblem.offline,
+  ClosureProblem _problemFromIdentity(IdentityFailureKind kind) =>
+      switch (kind) {
+        IdentityFailureKind.wrongCredentials => ClosureProblem.wrongPassword,
+        IdentityFailureKind.offline => ClosureProblem.offline,
         _ => ClosureProblem.notCompleted,
       };
 

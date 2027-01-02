@@ -177,6 +177,10 @@ Every feature or change that users see in `mobile/` is also built in `frontend/`
 
 `docs/engineering/architecture/adr/ADR-015-session-media-provider-boundary.md` governs F-005 and every live-session media integration — read it before touching sessions/queue media code. LiveKit is the sole MVP provider; provider SDK imports are confined to `backend/internal/sessions/livekit/` and `mobile/lib/features/sessions/data/livekit_media_session.dart`; contracts and persistence use neutral `MediaConnection`/`media_room_ref` names. Do not add provider registries, resolvers, rollout flags, or speculative video APIs.
 
+## Sign-in provider boundary
+
+[ADR-049](docs/engineering/architecture/adr/ADR-049-google-sign-in-and-identity-boundary.md): Firebase sign-in and its error codes stay in `mobile/lib/core/identity/firebase_identity.dart`, `frontend/src/auth/identity.ts`, and `backend/internal/auth/` (`firebase_verifier.go`, `account_erasure_worker.go`). Everything else uses the neutral names; app tests use `FakeIdentity` or mock `@/auth/identity`. Push messaging is outside this rule.
+
 ## Contracts & docs
 
 - Changing REST surface → update `docs/contracts/openapi.yaml` and re-run `make api-lint`. Spectral config in `.spectral.yaml` extends the official OAS ruleset (unique `operationId`, resolvable `$ref`, 2xx on each operation, etc.).

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
@@ -26,6 +27,30 @@ String _localizedAuthError(BuildContext context, String message) {
         : message,
     _ => errorText(message, rtl: rtl),
   };
+}
+
+/// Groups the sign-in fields, and lets the phone offer to save them only once
+/// they proved right: they opened an account, or reached one waiting for
+/// erasure. Closing the page after a refusal saves nothing.
+class _AccountAutofillGroup extends ConsumerWidget {
+  const _AccountAutofillGroup({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Heard at once, because the router closes the page on the next frame.
+    ref.listen(
+        authControllerProvider
+            .select((s) => s.isAuthenticated || s.accountReturn != null),
+        (_, accepted) {
+      if (accepted) TextInput.finishAutofillContext();
+    });
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: child,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +163,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
-            child: AutofillGroup(
+            child: _AccountAutofillGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -403,7 +428,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
-            child: AutofillGroup(
+            child: _AccountAutofillGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

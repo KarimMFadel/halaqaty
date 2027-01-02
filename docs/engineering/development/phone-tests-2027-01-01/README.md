@@ -79,15 +79,16 @@ around a phone's lock.
 
 - The J7 entering the session again after the unlock, and closing the microphone from the notification.
 - Lock-screen steps marked "not tried" above. Steps 7, 9 and 10 change phone settings, so they need Karim's yes first.
-- F-021: leaving the step with "Not now", a round without grades, the map and statistics before and after, removing and adding the student, and English, dark mode and large text.
-- F-006: a person timing a one-off session, and English with two circles or as a supervisor.
+- F-021: the map and statistics before and after, dark mode and large text. The rest passed on the second day.
+- F-006: a person timing a one-off session. English with two circles and as a supervisor passed on the second day.
 - F-022 in English.
 - Reminders (F-006 T066), and a 10 to 15 minute session with chat, a removed member and Wi-Fi switched to mobile data. These wait for the real server.
 
 ## Second day, 2027-01-02
 
 The same two phones and a new disposable backend (the laptop had restarted). App: profile builds
-of `174f9325`, then on the J7 `04d390a2` with PRs 164 and 165. Server: `174f9325`, then `04d390a2`.
+of `174f9325`, then on the J7 `04d390a2` with PRs 164 and 165, and from 17:05 on both phones one local
+build of `28bde2bc` with PRs 150, 164, 165 and 168. Server: `174f9325`, then `04d390a2`.
 A script pressed in every test; the screen was read afterwards.
 
 | Test | Phone | Result |
@@ -99,13 +100,22 @@ A script pressed in every test; the screen was read afterwards.
 | Start on a one-off session (PR 159) | A52 | Passed: absent at 16:25, there by itself at 16:29:26 for 16:29; absent on a one-off whose time was over; the student has none |
 | Schedule form (PR 153) | A52 | Passed: start, a duration list and "ends at 16:59"; no end field. Only the one-off's edit form was opened, and nothing was saved |
 | Pinning for staff only (PR 154) | J7 | Passed: the student is offered reply, reports and blocking; the teacher pins |
-| Pickers open where the student stopped (PR 155) | J7 | Passed in part: the open assignment is offered, and Al-Fatihah 1 to 7 without history. After a recitation, upward from An-Nas and a new round were not tried |
+| Pickers open where the student stopped (PR 155) | J7 | Passed: the open assignment; Al-Fatihah 1 to 7 without history; after An-Nas then Al-Falaq, Al-Ikhlas; after Al-Baqarah 1 to 5, from 6; after Al-Mulk graded "Repeat", the same again. The recitations were made through the API. A new round was not tried |
+| Schedules in English as a supervisor, with two circles (F-006 T067) | J7 | Passed: the supervisor saved a weekly schedule on two days; the calendar names each session's circle |
+| Sign-in without internet (PR 159) | A52, Wi-Fi off, mobile data off | Passed: "Could not connect. Check your internet, then try again." |
+| Stored sign-in, library version 11 (PR 150) | J7 | Passed: one new sign-in after the update, then kept over two forced stops; choosing and sending a PDF |
+| Next assignment, smaller paths (F-021) | J7 teacher, microphone closed | Passed. Arabic: "Not now" leaves the assignment as it was; a round without grades asks to confirm the assigned 1 to 10 of a 1 to 20 round and gives no grade. English: grade, the rest (21 to 40) offered, saved. A student removed from the circle and added again (through the API) has an empty assignment. Left: large text, dark mode, and the map and statistics before and after |
+| The logo on a push (PR 165) | Both | In part: both phones list the logo and the app's green for it. Karim's look at it, and the live session's notice, are left |
 | The update page (PR 145), Arabic and English | J7 | Passed: it appears in the open app, stays after a restart and "Try again", its button leaves the app, and the app returns when the server accepts it again. The store address was an example |
 
 | Fault | State |
 |---|---|
-| Leaving the sign-in page after a wrong password made Android offer to save it (A52) | PR 164; to be checked on the A52. The J7's Samsung Pass never asks |
-| A teacher who pinned a message could not unpin it in the open chat (J7) | PR 168; to be checked on a phone |
+| Leaving the sign-in page after a wrong password made Android offer to save it (A52) | Fixed in PR 164, seen on the A52: no offer after a refusal, an offer after a successful sign-in |
+| A teacher who pinned a message could not unpin it in the open chat (J7) | Fixed in PR 168, seen on the J7: pin and unpin twice in the open chat |
+| A red error message never left by itself, and stayed over the new Home after a sign-in that worked (A52) | Fix in the small-faults PR: it leaves after 4 seconds, and a new sign-in takes it away. With a screen reader it still waits for the button |
+| The one-time hint to turn on notifications after a first session could never appear (found while reading the code, not on a phone) | Fix in the same PR |
+| English Home said "0 of 1 student have an assignment" | Fix in the same PR |
+| The English calendar wrote 3 January as 01/03/2027, which can be read as 1 March | Fix in the same PR: the month in words, in both languages |
 
 ### Access on the new Home (F-024 T040)
 
@@ -117,4 +127,4 @@ A script pressed in every test; the screen was read afterwards.
 | Keyboard, web | Chrome at 1280 and 390 wide, teacher and student, Arabic and English | Passed: Tab reaches every control in reading order with a visible ring, Enter opens, Back returns |
 | Targets and contrast, web | The same pages, light and dark | Passed: none under 48 by 48; lowest contrast 4.74 |
 | One reading of the countdown | `home_screen_test.dart` and `home.test.tsx` | Automated only |
-| Heard with TalkBack | | **Left**: it changes a phone setting and needs Karim's yes. Order, names, and one reading of the countdown over two minutes |
+| Heard with TalkBack | A52, Samsung TalkBack for about four minutes, then both settings put back | In part: it starts on the greeting, and the countdown changed for over three minutes without any speech while the greeting was in focus. **Left**: moving through the page and staying on the session card, which need a person's finger, because presses from a script do not reach TalkBack |

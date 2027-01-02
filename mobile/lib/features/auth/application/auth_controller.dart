@@ -1148,9 +1148,10 @@ final firebaseMessagingProvider = Provider<FirebaseMessaging>((ref) {
 });
 
 final flutterSecureStorageProvider = Provider<FlutterSecureStorage>((ref) {
+  // Values that the phone can no longer decrypt are deleted (resetOnError), so
+  // the person signs in again instead of being locked out of the app.
   return const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-  );
+      aOptions: AndroidOptions(resetOnError: true));
 });
 
 final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(

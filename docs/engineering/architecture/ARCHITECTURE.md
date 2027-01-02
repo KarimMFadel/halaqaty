@@ -2037,7 +2037,8 @@ Today about 30 files of the Flutter app and 5 of the web app call Firebase sign-
 | `record` | `^7.1.1` | User-initiated chat voice-note capture and amplitude samples |
 | `just_audio` | `^0.10.6` | Foreground chat voice-note preview and playback |
 | `image_picker` | `^1.2.3` | Native JPEG/PNG selection |
-| `file_picker` | `^10.3.10` | Native PDF selection |
+| `file_picker` | `^13.6.3` | Native PDF selection; moves with `flutter_secure_storage`, both pin `win32` |
+| `flutter_secure_storage` | `^11.2.0` | Session id, pending cleanup marks, unsent messages and device choices |
 
 ### Go Backend
 

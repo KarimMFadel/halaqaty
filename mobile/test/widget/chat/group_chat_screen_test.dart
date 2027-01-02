@@ -1493,10 +1493,10 @@ class _MemorySecureStorage extends FlutterSecureStorage {
   @override
   Future<String?> read(
           {required String key,
-          IOSOptions? iOptions,
+          AppleOptions? iOptions,
           AndroidOptions? aOptions,
           WebOptions? webOptions,
-          MacOsOptions? mOptions,
+          AppleOptions? mOptions,
           LinuxOptions? lOptions,
           WindowsOptions? wOptions}) async =>
       values[key];
@@ -1505,10 +1505,10 @@ class _MemorySecureStorage extends FlutterSecureStorage {
   Future<void> write(
       {required String key,
       required String? value,
-      IOSOptions? iOptions,
+      AppleOptions? iOptions,
       AndroidOptions? aOptions,
       WebOptions? webOptions,
-      MacOsOptions? mOptions,
+      AppleOptions? mOptions,
       LinuxOptions? lOptions,
       WindowsOptions? wOptions}) async {
     if (value == null) {
@@ -1521,10 +1521,10 @@ class _MemorySecureStorage extends FlutterSecureStorage {
   @override
   Future<void> delete(
       {required String key,
-      IOSOptions? iOptions,
+      AppleOptions? iOptions,
       AndroidOptions? aOptions,
       WebOptions? webOptions,
-      MacOsOptions? mOptions,
+      AppleOptions? mOptions,
       LinuxOptions? lOptions,
       WindowsOptions? wOptions}) async {
     values.remove(key);

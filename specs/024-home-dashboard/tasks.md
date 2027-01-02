@@ -102,7 +102,7 @@ Paths starting with `home/` are `mobile/lib/features/home/` for [M] and
 - [X] T037 [M] Visual suite in `mobile/integration_test/home_visual_test.dart` for every state of the sample
 - [X] T038 [W] Pictures of the same states at 1280 and 390 wide
 - [X] T039 No scrolling at 390 by 844 in every state (FR-009); nothing cut off at 360 by 640 with 130% text and at 320 dp with 200% text, both apps and languages
-- [ ] T040 Screen reader names, order, one reading of the countdown, keyboard use on the web, targets and contrast in both themes (FR-023, FR-024)
+- [ ] T040 Screen reader names, order, one reading of the countdown, keyboard use on the web, targets and contrast in both themes (FR-023, FR-024). 2027-01-02: names and order from the phones' accessibility tree, targets, contrast and the web keyboard passed (`docs/engineering/development/phone-tests-2027-01-01/README.md`). Left: hearing it with TalkBack on a phone, with one reading of the countdown
 - [X] T041 Put the phone, the web and the sample side by side for every state, fix what differs, and compare the words with `HOME_COPY.md` (SC-005)
 - [X] T042 Run `quickstart.md` on an emulator and in a browser; write down what was not tried on a real phone
 - [X] T043 Karim's review of the access part, or the independent review he names instead, and an attack review of the whole change with each reviewer's percentage

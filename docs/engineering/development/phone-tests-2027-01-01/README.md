@@ -1,4 +1,4 @@
-# Tests on real phones, 2027-01-01
+# Tests on real phones, 2027-01-01 and 2027-01-02
 
 Two phones on USB against a disposable local backend: its own PostgreSQL, LiveKit and RustFS, and
 synthetic Firebase accounts, except for the password reset, which used a real mailbox.
@@ -14,9 +14,7 @@ synthetic Firebase accounts, except for the password reset, which used a real ma
 the screen, the phone's log or the server was read afterwards. No second person listened to the sound
 in these tests: "microphone open" means that the phone reported it was recording.
 
-Merged after this build and so **not tried on a phone**: the refused sign-in message and saved
-addresses (PR 152), the new schedule form (PR 153), pinning for staff only and the unread label
-(PR 154), and the new Home (PR 156).
+What was merged after that build was tried on [2027-01-02](#second-day-2027-01-02).
 
 ## Results
 
@@ -67,12 +65,12 @@ A second phone hearing the voice was not checked in steps 2 and 5.
 | A refused sign-in returned to the form without a message, on an account that Firebase knows and the server does not | Fixed in PR 152 |
 | A student saw the pin button in the group chat, which then refused them | Fixed in PR 154 |
 | "1 unread notifications" in English | Fixed in PR 154 |
-| The notification shows a headphones sign instead of the app's logo (Karim) | Being fixed on `fix/notification-app-icon` |
-| Without internet, sign-in says "Unable to safely clear the previous device notification token" | Open |
-| After the update, the A52's first start said "Could not finish signing out on this device", left from an old deleted test account. A new sign-in worked | Open |
-| After a closure, a circle page said that the sessions could not be loaded until the app was restarted | Open |
-| A one-off planned session never shows Start in the calendar; only recurring ones do | Open: confirm whether it is meant |
-| Ending a session through the API answered `ERR_CONFLICT` once | Open: cause not checked |
+| The notification shows a headphones sign instead of the app's logo (Karim) | Fixed in PR 165; how it looks on a phone is still to be seen |
+| Without internet, sign-in says "Unable to safely clear the previous device notification token" | Fixed in PR 159; not yet seen on a phone |
+| After the update, the A52's first start said "Could not finish signing out on this device", left from an old deleted test account. A new sign-in worked | Fixed in PR 160, seen on both phones |
+| After a closure, a circle page said that the sessions could not be loaded until the app was restarted | Fixed in PR 159 (a refused session now signs out) |
+| A one-off planned session never shows Start in the calendar; only recurring ones do | Fixed in PR 159, seen on the A52 |
+| Ending a session through the API answered `ERR_CONFLICT` once | Not a fault: that session had already ended by the idle limit |
 
 ## Not tested, and why
 
@@ -81,8 +79,42 @@ around a phone's lock.
 
 - The J7 entering the session again after the unlock, and closing the microphone from the notification.
 - Lock-screen steps marked "not tried" above. Steps 7, 9 and 10 change phone settings, so they need Karim's yes first.
-- The page that asks for an update (PR 145), and everything merged after this build.
 - F-021: leaving the step with "Not now", a round without grades, the map and statistics before and after, removing and adding the student, and English, dark mode and large text.
 - F-006: a person timing a one-off session, and English with two circles or as a supervisor.
 - F-022 in English.
 - Reminders (F-006 T066), and a 10 to 15 minute session with chat, a removed member and Wi-Fi switched to mobile data. These wait for the real server.
+
+## Second day, 2027-01-02
+
+The same two phones and a new disposable backend (the laptop had restarted). App: profile builds
+of `174f9325`, then on the J7 `04d390a2` with PRs 164 and 165. Server: `174f9325`, then `04d390a2`.
+A script pressed in every test; the screen was read afterwards.
+
+| Test | Phone | Result |
+|---|---|---|
+| First start after the account was deleted (PR 160) | Both | Passed: "You have been signed out. Please sign in again." instead of the false sign-out fault |
+| A refused sign-in (PR 152) | Both | Passed: "The email or password is incorrect." Saved addresses were not tried |
+| A session ended on the server while the app is open (PR 161) | J7 | Passed: at the next request the welcome page gave the reason in the person's Arabic, on an English phone. A real password reset was not tried |
+| The new Home (PR 156) | A52 teacher, J7 student, and J7 teacher in Arabic and English | Passed: next session, assignment set a moment before, nothing waiting, "1 unread notification" |
+| Start on a one-off session (PR 159) | A52 | Passed: absent at 16:25, there by itself at 16:29:26 for 16:29; absent on a one-off whose time was over; the student has none |
+| Schedule form (PR 153) | A52 | Passed: start, a duration list and "ends at 16:59"; no end field. Only the one-off's edit form was opened, and nothing was saved |
+| Pinning for staff only (PR 154) | J7 | Passed: the student is offered reply, reports and blocking; the teacher pins |
+| Pickers open where the student stopped (PR 155) | J7 | Passed in part: the open assignment is offered, and Al-Fatihah 1 to 7 without history. After a recitation, upward from An-Nas and a new round were not tried |
+| The update page (PR 145), Arabic and English | J7 | Passed: it appears in the open app, stays after a restart and "Try again", its button leaves the app, and the app returns when the server accepts it again. The store address was an example |
+
+| Fault | State |
+|---|---|
+| Leaving the sign-in page after a wrong password made Android offer to save it (A52) | PR 164; to be checked on the A52. The J7's Samsung Pass never asks |
+| A teacher who pinned a message could not unpin it in the open chat (J7) | PR 168; to be checked on a phone |
+
+### Access on the new Home (F-024 T040)
+
+| Part | How | Result |
+|---|---|---|
+| Names and order | The phones' accessibility tree, teacher and student, Arabic and English | Passed: greeting, notifications, calendar, next session, the other cards, then the tabs. Each card is one item, with its words and its chart |
+| Targets, phone | The same tree at 420 dpi | Passed: every control read is at least 48 dp |
+| Contrast, phone | `home_screen_test.dart`, both themes | Passed, as an automated test |
+| Keyboard, web | Chrome at 1280 and 390 wide, teacher and student, Arabic and English | Passed: Tab reaches every control in reading order with a visible ring, Enter opens, Back returns |
+| Targets and contrast, web | The same pages, light and dark | Passed: none under 48 by 48; lowest contrast 4.74 |
+| One reading of the countdown | `home_screen_test.dart` and `home.test.tsx` | Automated only |
+| Heard with TalkBack | | **Left**: it changes a phone setting and needs Karim's yes. Order, names, and one reading of the countdown over two minutes |

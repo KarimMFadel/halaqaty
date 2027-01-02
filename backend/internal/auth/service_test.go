@@ -139,6 +139,8 @@ func TestService_LogoutAll(t *testing.T) {
 			var logs bytes.Buffer
 			store, signIns := &stubAuthStore{endErrs: tc.storeErrs}, &stubSignIns{endErr: tc.endErr}
 			svc := NewService(store, signIns, logging.NewAuditLogger(slog.New(slog.NewJSONHandler(&logs, nil))), time.Hour)
+			told := &signOutRecorder{}
+			svc.SetSignOutObserver(told)
 
 			err := svc.LogoutAll(ctx, AuthPrincipal{UserID: "user-id", FirebaseUID: "firebase-secret", Email: "canary@example.com"})
 			if (err != nil) != tc.wantErr {
@@ -146,6 +148,9 @@ func TestService_LogoutAll(t *testing.T) {
 			}
 			if signIns.endCalls != 1 || store.endCalls != tc.wantStoreCalls {
 				t.Errorf("calls: provider %d, store %d; want 1, %d", signIns.endCalls, store.endCalls, tc.wantStoreCalls)
+			}
+			if wantTold := !tc.wantErr; (len(told.userIDs) == 1 && told.userIDs[0] == "user-id") != wantTold {
+				t.Errorf("told about %v, want it only after success", told.userIDs)
 			}
 			got := logs.String()
 			if strings.Count(got, "user-id") != 1 || !strings.Contains(got, tc.wantAudit) || (tc.notAudit != "" && strings.Contains(got, tc.notAudit)) {
@@ -155,5 +160,14 @@ func TestService_LogoutAll(t *testing.T) {
 				t.Errorf("audit names the identity: %s", got)
 			}
 		})
+	}
+}
+
+// signOutRecorder records who signed out of every device.
+type signOutRecorder struct{ userIDs []string }
+
+func (r *signOutRecorder) SignedOutEverywhere(ctx context.Context, userID string) {
+	if ctx.Err() == nil {
+		r.userIDs = append(r.userIDs, userID)
 	}
 }

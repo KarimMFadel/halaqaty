@@ -182,8 +182,8 @@ func (s *Service) syncPresence(ctx context.Context, store presenceStore, session
 	return s.disconnectBarred(ctx, store, sessionID, roomRef, connected)
 }
 
-// disconnectBarred drops connected people whose account was closed or who were
-// removed from the session or its circle: their media credential stays valid for up to an hour (ADR-024). The
+// disconnectBarred drops connected people whose account was closed, who signed
+// out of every device, or who were removed from the session or its circle: their media credential stays valid for up to an hour (ADR-024). The
 // next sync retries whatever the provider refuses.
 func (s *Service) disconnectBarred(ctx context.Context, store presenceStore, sessionID string, roomRef MediaRoomRef, connected []string) error {
 	barred, err := store.BarredParticipants(ctx, sessionID, connected)

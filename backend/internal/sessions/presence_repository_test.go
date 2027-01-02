@@ -375,3 +375,35 @@ func TestDepartSession_TwoManagersLeavingTogether(t *testing.T) {
 		t.Fatalf("results = %+v, want exactly one manager asked", results)
 	}
 }
+
+// A media credential outlives the sign-out, so a phone could come back with it.
+func TestBarredParticipants_WhoSignedOutOfEveryDevice(t *testing.T) {
+	f := newPresenceFixture(t)
+	device := func(userID string, revoked bool) {
+		f.exec(t, `INSERT INTO user_sessions (user_id, last_activity_at, expires_at, revoked_at) VALUES ($1::uuid, NOW(), NOW() + INTERVAL '1 day', CASE WHEN $2 THEN NOW() END)`, userID, revoked)
+	}
+	device(f.student, true)
+	device(f.student, true)
+	device(f.student2, true)
+	device(f.student2, false)
+	barred, err := f.repo.BarredParticipants(context.Background(), f.session.ID, []string{f.student, f.student2})
+	if err != nil || !slices.Equal(barred, []string{f.student}) {
+		t.Fatalf("barred = %v (%v), want only the person with no device left", barred, err)
+	}
+}
+
+func TestConnectedSessions_FindsOnlyWhereThePersonIsNow(t *testing.T) {
+	f := newPresenceFixture(t)
+	ctx := context.Background()
+	expect := func(when string, want []string) {
+		t.Helper()
+		if got, err := f.repo.ConnectedSessions(ctx, f.student); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: sessions = %v (%v), want %v", when, got, err, want)
+		}
+	}
+	expect("connected", []string{f.session.ID})
+	if _, err := f.repo.DepartSession(ctx, f.session.ID, f.student, false); err != nil {
+		t.Fatal(err)
+	}
+	expect("left", []string{})
+}

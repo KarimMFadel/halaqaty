@@ -181,7 +181,8 @@ func (h *Hub) SetLimits(maxConnectionsPerUser, maxMessagesPerMinute int) {
 }
 
 // SetSessionCheck configures the check that the backend session of a connection
-// is still open. The hub applies it to every subscription and command.
+// is still open. The hub applies it to every handshake, subscription and
+// command, and to the open connections of a person who reached the limit.
 func (h *Hub) SetSessionCheck(open func(ctx context.Context, sessionID, userID string) (bool, error)) {
 	if h != nil {
 		h.sessionOpen = open
@@ -235,10 +236,20 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	phttp.SetRequestUser(r.Context(), ticket.UserID)
 	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), ping: make(chan struct{}, 1), pong: make(chan string, 1), window: time.Now(), opened: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
+	// The ticket may be older than a sign-out.
+	if open, err := h.isSignedIn(r.Context(), client); err != nil {
+		http.Error(w, "realtime unavailable", http.StatusServiceUnavailable)
+		return
+	} else if !open {
+		logRefused(r.Context(), client.userID, closeReasonSignedOut)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 	h.mu.Lock()
 	full := h.userCounts[client.userID] >= h.maxConnections
 	h.mu.Unlock()
 	if full {
+		h.dropSignedOutConnections(r.Context(), client.userID)
 		h.dropSilentConnections(r.Context(), client.userID)
 	}
 	h.mu.Lock()
@@ -304,9 +315,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = client.writeJSON(map[string]any{"type": realtimeTypePong, "server_time": time.Now().UTC().Format(time.RFC3339)})
 			continue
 		}
-		if !h.mayAct(r.Context(), client) {
-			writeRealtimeError(client, realtimeErrorUnauthorized, "device session is not active")
+		if open, err := h.isSignedIn(r.Context(), client); err != nil {
+			writeRealtimeError(client, realtimeErrorInvalid, "realtime check unavailable")
 			continue
+		} else if !open {
+			readEnd = closeReasonSignedOut
+			return
 		}
 		if msg.Type == CommandChatTyping {
 			h.handleChatCommand(r.Context(), client, msg.RequestID, msg.Payload)
@@ -370,18 +384,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// mayAct reports whether the connection's device is still signed in. A check
-// that fails refuses too: the client may send the message again.
-func (h *Hub) mayAct(ctx context.Context, client *hubClient) bool {
+// isSignedIn reports whether the connection's device is still signed in.
+func (h *Hub) isSignedIn(ctx context.Context, client *hubClient) (bool, error) {
 	if h.sessionOpen == nil {
-		return true
+		return true, nil
 	}
 	open, err := h.sessionOpen(ctx, client.sessionID, client.userID)
 	if err != nil {
 		logSessionCheckFailure(ctx, client.userID, err)
-		return false
 	}
-	return open
+	return open, err
 }
 
 // readCloseReason names why the read loop ended.
@@ -645,12 +657,7 @@ func (h *Hub) dropSilentConnections(ctx context.Context, userID string) {
 	}
 	done := make(chan struct{})
 	h.probes[userID] = done
-	open := make([]*hubClient, 0, h.maxConnections)
-	for client := range h.clients {
-		if client.userID == userID {
-			open = append(open, client)
-		}
-	}
+	open := h.connectionsOf(userID)
 	h.mu.Unlock()
 
 	var wait sync.WaitGroup
@@ -667,6 +674,30 @@ func (h *Hub) dropSilentConnections(ctx context.Context, userID string) {
 	delete(h.probes, userID)
 	h.mu.Unlock()
 	close(done)
+}
+
+// dropSignedOutConnections removes the user's connections whose device signed
+// out, so an old phone cannot hold the slots of a new one.
+func (h *Hub) dropSignedOutConnections(ctx context.Context, userID string) {
+	h.mu.Lock()
+	connections := h.connectionsOf(userID)
+	h.mu.Unlock()
+	for _, client := range connections {
+		if open, err := h.isSignedIn(ctx, client); err == nil && !open {
+			h.remove(client, closeReasonSignedOut)
+		}
+	}
+}
+
+// connectionsOf returns the user's open connections. The caller holds h.mu.
+func (h *Hub) connectionsOf(userID string) []*hubClient {
+	connections := make([]*hubClient, 0, h.maxConnections)
+	for client := range h.clients {
+		if client.userID == userID {
+			connections = append(connections, client)
+		}
+	}
+	return connections
 }
 
 // remove closes the connection and frees its slot. It is safe to call more

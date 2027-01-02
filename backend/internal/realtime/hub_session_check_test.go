@@ -3,9 +3,14 @@ package realtime
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/gorilla/websocket"
 )
 
 // FR-034: a connection that stays open after its device signed out can do
@@ -21,7 +26,7 @@ func TestHub_RefusesASignedOutDevice(t *testing.T) {
 		{"chat command", typing, nil},
 		{"session command", map[string]any{"type": "cmd.hand.raise", "payload": map[string]any{}}, nil},
 		{"subscription", subscribe, nil},
-		{"failed check", typing, errors.New("db down")},
+		{"failed check keeps the connection", typing, errors.New("db down")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tickets := NewTicketService(hubTicketReader{circleID: chatCircleID1})
@@ -50,11 +55,73 @@ func TestHub_RefusesASignedOutDevice(t *testing.T) {
 
 			signedOut.Store(true)
 			writeHub(t, conn, tc.message)
-			got := readHub(t, conn)
-			payload, _ := got["payload"].(map[string]any)
-			if got["type"] != realtimeTypeError || payload["code"] != realtimeErrorUnauthorized || handled.Load() != 0 {
-				t.Fatalf("signed-out device got %v after %d commands, want UNAUTHORIZED", got, handled.Load())
+			if tc.err != nil {
+				if got := readHub(t, conn); got["type"] != realtimeTypeError {
+					t.Fatalf("answer = %v, want an error", got)
+				}
+			} else if _, frame, err := conn.ReadMessage(); err == nil {
+				t.Fatalf("signed-out device got %s, want a closed connection", frame)
+			}
+			if handled.Load() != 0 {
+				t.Fatalf("handled %d commands of a signed-out device", handled.Load())
 			}
 		})
 	}
+}
+
+// A ticket lives a minute, so an old phone may still hold one.
+func TestHub_RefusesATicketFromBeforeTheSignOut(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+	}{
+		{"signed out", nil, http.StatusUnauthorized},
+		{"failed check", errors.New("db down"), http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tickets := NewTicketService(hubTicketReader{})
+			hub := NewHub(tickets, nil)
+			hub.SetSessionCheck(func(context.Context, string, string) (bool, error) { return false, tc.err })
+			server := httptest.NewServer(hub)
+			defer server.Close()
+			ticket, err := tickets.IssueForSession(context.Background(), "user-1", "device-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"?token="+ticket.Token, nil)
+			if err == nil || response == nil || response.StatusCode != tc.status {
+				t.Fatalf("handshake = %v, %v; want status %d", response, err, tc.status)
+			}
+		})
+	}
+}
+
+// An old phone that keeps answering pings must not take the slots of the phone
+// the person signed in on since.
+func TestHub_SignedOutDevicesDoNotUseUpTheLimit(t *testing.T) {
+	tickets := NewTicketService(hubTicketReader{})
+	hub := NewHub(tickets, nil)
+	hub.SetLimits(2, 30)
+	var signedOut sync.Map
+	hub.SetSessionCheck(func(_ context.Context, sessionID, _ string) (bool, error) {
+		_, out := signedOut.Load(sessionID)
+		return !out, nil
+	})
+	server := httptest.NewServer(hub)
+	defer server.Close()
+	connect := func(device string) *websocket.Conn {
+		ticket, err := tickets.IssueForSession(context.Background(), "user-1", device)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dialHub(t, server, ticket.Token)
+	}
+	for range 2 {
+		old := connect("old-phone")
+		defer func() { _ = old.Close() }()
+		answerPings(old)
+	}
+	signedOut.Store("old-phone", true)
+	_ = connect("new-phone").Close()
 }

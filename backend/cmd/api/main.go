@@ -203,6 +203,8 @@ func main() {
 		sessionTopicAuthorizer = liveSessionService
 		// A member who leaves or is removed is taken out of a live session (T100).
 		rbacService.SetDepartureObserver(liveSessionService)
+		// So is a person who signs out of every device (FR-034).
+		authService.SetSignOutObserver(liveSessionService)
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
 	}

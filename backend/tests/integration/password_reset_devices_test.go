@@ -41,6 +41,8 @@ type resetFirebase struct {
 	// for the person. The account always has a password; it has Google when
 	// googleEmail is set.
 	provider, googleEmail string
+	// signedIn fixes the time of the newer device's sign-in. It is now otherwise.
+	signedIn time.Time
 	// reads counts GetUser. onRead runs before each with its number.
 	reads  int
 	onRead func(read int)
@@ -48,6 +50,9 @@ type resetFirebase struct {
 
 func (c *resetFirebase) VerifyIDToken(_ context.Context, token string) (*firebaseauth.Token, error) {
 	signedIn, issued := time.Now(), time.Now()
+	if !c.signedIn.IsZero() {
+		signedIn = c.signedIn
+	}
 	if token != idTokenAfterReset {
 		signedIn = c.reset.Add(-20 * time.Minute)
 	}
@@ -88,13 +93,14 @@ func (c *resetFirebase) RevokeRefreshTokens(context.Context, string) error {
 type resetAPI struct {
 	*testsupport.ProgressFixture
 	router       http.Handler
+	firebase     *resetFirebase
 	person       string
 	olderSession string
 }
 
 func newResetAPI(t *testing.T, firebase *resetFirebase) *resetAPI {
 	t.Helper()
-	a := &resetAPI{ProgressFixture: testsupport.NewProgressFixture(t)}
+	a := &resetAPI{ProgressFixture: testsupport.NewProgressFixture(t), firebase: firebase}
 	a.person = a.User("Maryam")
 	a.Exec(`UPDATE users SET firebase_uid = $2 WHERE id = $1::uuid`, a.person, resetUID)
 	a.olderSession = testsupport.DeviceSession(t, a.Pool, a.person)

@@ -408,10 +408,14 @@ void main() {
           final homeContext = tester.element(find.byType(HomeScreen));
           final container = ProviderScope.containerOf(homeContext);
           expect(container.read(homeProvider).home, isNotNull);
+          // The device may remember the language of an earlier run.
+          container
+              .read(appLocaleControllerProvider.notifier)
+              .selectLanguage(rtl ? 'ar' : 'en');
           await tester.pump();
           expect(
-            find.text(rtl ? 'أهلاً، كريم' : 'Hello, كريم'),
-            findsOneWidget,
+            tester.widget<Text>(find.byKey(const Key('homeGreeting'))).data,
+            rtl ? 'أهلاً، كريم' : 'Hello, كريم',
           );
           final media = MediaQuery.of(homeContext);
           final view = View.of(homeContext);

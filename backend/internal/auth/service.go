@@ -14,8 +14,8 @@ import (
 const defaultSessionAbsoluteTTL = 90 * 24 * time.Hour
 
 const (
-	// signInProviderTimeout and endDevicesTimeout together stay under the
-	// server's 15-second write timeout.
+	// LogoutAll waits this long for the provider, then up to three times for
+	// the database: less than the server's 15-second write timeout.
 	signInProviderTimeout = 5 * time.Second
 	endDevicesTimeout     = 2 * time.Second
 	endDevicesAttempts    = 3
@@ -74,10 +74,17 @@ type RegisterResult struct {
 	Created  bool
 }
 
+// SignOutObserver is told when a person signed out of every device, to take
+// them out of a live room that a device is still connected to.
+type SignOutObserver interface {
+	SignedOutEverywhere(ctx context.Context, userID string)
+}
+
 // Service groups authentication use cases.
 type Service struct {
 	store              Store
 	signIns            SignIns
+	signOuts           SignOutObserver
 	audit              AuditLogger
 	sessionAbsoluteTTL time.Duration
 	nowFn              func() time.Time
@@ -153,6 +160,12 @@ func (s *Service) Logout(ctx context.Context, userID, sessionID string) error {
 	return nil
 }
 
+// SetSignOutObserver sets who is told after a person signed out of every
+// device. It is best effort: a failure there never undoes the sign-out.
+func (s *Service) SetSignOutObserver(observer SignOutObserver) {
+	s.signOuts = observer
+}
+
 // LogoutAll signs the person out of every device: first the sign-ins at the
 // provider, so that no device can start a new session, then the sessions and
 // push tokens here. It finishes even if the caller disconnects. After an error
@@ -167,6 +180,9 @@ func (s *Service) LogoutAll(ctx context.Context, principal AuthPrincipal) error 
 	for range endDevicesAttempts {
 		if err = s.endDevices(ctx, principal); err == nil {
 			s.audit.Log(ctx, logging.LogoutAllEvent(principal.UserID, ""))
+			if s.signOuts != nil {
+				s.signOuts.SignedOutEverywhere(ctx, principal.UserID)
+			}
 			return nil
 		}
 	}

@@ -8,7 +8,7 @@ Real-time communication in Halaqaty uses a persistent WebSocket connection per a
 
 1. Client fetches a short-lived realtime ticket via `POST /api/v1/realtime/tickets` (valid for 60 seconds).
 2. Client connects: `wss://api.halaqaty.app/api/v1/ws?token=<ticket>`
-3. Server validates the ticket, revalidates the user's authorized circle topics, upgrades the connection, and adds a session topic only after a successful authorized join. The ticket only admits the connection and its subscriptions: once open, the connection keeps receiving events after the ticket expires, and each delivery rechecks the backend session and the current membership. The server also rechecks the backend session before each subscription and command: after that device signs out, the answer is an `error` with the code `UNAUTHORIZED`.
+3. Server validates the ticket, revalidates the user's authorized circle topics, upgrades the connection, and adds a session topic only after a successful authorized join. The ticket only admits the connection and its subscriptions: once open, the connection keeps receiving events after the ticket expires, and each delivery rechecks the backend session and the current membership. The server also rechecks the backend session at the handshake (HTTP 401) and before each subscription and command: once that device has signed out, it closes the connection. If the check itself fails, the handshake gets HTTP 503 and a command gets an `error`; the client may try again.
 
 The generic ticket establishes shared transport only. It never authorizes a media-room join; the caller must still use the authenticated session start/join REST operation to obtain their own media connection. Circle chat may reuse circle topics without an active session.
 

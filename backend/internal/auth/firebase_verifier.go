@@ -169,8 +169,16 @@ func (s *FirebaseSignIns) ValidAfter(ctx context.Context, firebaseUID string) (t
 	return tokensValidAfter(account), nil
 }
 
-// End makes every sign-in of the account up to now void.
+// End makes every sign-in of the account up to now void. Firebase counts whole
+// seconds and keeps a sign-in of the second in which the others ended, so this
+// waits for the next second. It relies on a synchronized server clock, because
+// the SDK sends the time of this server.
 func (s *FirebaseSignIns) End(ctx context.Context, firebaseUID string) error {
+	select {
+	case <-time.After(time.Until(time.Now().Truncate(time.Second).Add(time.Second))):
+	case <-ctx.Done():
+		return fmt.Errorf("end sign-ins: %w", ctx.Err())
+	}
 	if err := s.client.RevokeRefreshTokens(ctx, firebaseUID); err != nil {
 		return fmt.Errorf("end sign-ins: %w", err)
 	}

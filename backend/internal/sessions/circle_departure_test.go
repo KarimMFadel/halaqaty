@@ -61,3 +61,38 @@ func TestMemberDeparted_StoreWithoutTheLookupIsIgnored(t *testing.T) {
 		t.Fatalf("disconnected = %v, want none", gateway.removed)
 	}
 }
+
+type connectedFakeStore struct {
+	*presenceFakeStore
+	connected []string
+	err       error
+}
+
+func (c *connectedFakeStore) ConnectedSessions(context.Context, string) ([]string, error) {
+	return c.connected, c.err
+}
+
+// F-025: a lost phone stops hearing the room when its owner signs out of every
+// device.
+func TestSignedOutEverywhere_LeavesTheSessionAndDisconnects(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want []string
+	}{
+		{"in a session", nil, []string{us1Student}},
+		{"lookup fails", errors.New("database unavailable"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, presence, gateway, sess := newPresenceService(t)
+			presence.departure = Departure{Left: true}
+			store := &connectedFakeStore{presenceFakeStore: presence, connected: []string{sess.ID}, err: tc.err}
+			roles := &fakeRoles{roles: map[string]map[string]string{}}
+			seedUS1Roles(roles)
+			NewService(store, gateway, roles).SignedOutEverywhere(context.Background(), us1Student)
+			if !reflect.DeepEqual(gateway.removed, tc.want) {
+				t.Fatalf("disconnected = %v, want %v", gateway.removed, tc.want)
+			}
+		})
+	}
+}

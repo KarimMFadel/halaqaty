@@ -188,3 +188,13 @@ func TestLogoutAll_RepeatAfterAFailure(t *testing.T) {
 		})
 	}
 }
+
+// Firebase counts whole seconds: a sign-in of the same second must end too.
+func TestLogoutAll_EndsASignInOfTheSameSecond(t *testing.T) {
+	a := newResetAPI(t, &resetFirebase{reset: time.Now()})
+	thief := time.Now()
+	a.firebase.signedIn = thief
+	expectAnswer(t, a.post("sessions", `{}`, idTokenAfterReset, ""), http.StatusOK, "session_id")
+	expectAnswer(t, a.post("logout-all", confirmed, idTokenAfterReset, a.olderSession), http.StatusNoContent, "")
+	expectAnswer(t, a.post("sessions", `{}`, idTokenAfterReset, ""), http.StatusUnauthorized, httpconst.ErrorCodeUnauthorized)
+}

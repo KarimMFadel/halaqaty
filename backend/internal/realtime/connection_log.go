@@ -17,6 +17,7 @@ const (
 	closeReasonSlowClient  = "slow client"
 	closeReasonWriteFailed = "write failed"
 	closeReasonSilent      = "no answer to ping"
+	closeReasonSignedOut   = "device signed out"
 )
 
 // logClosed logs the end of a connection. Its first recorded reason wins,

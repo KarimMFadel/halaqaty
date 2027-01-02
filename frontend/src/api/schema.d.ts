@@ -19,6 +19,8 @@ export interface paths {
          *     record and create a backend session for this device. The Firebase UID is
          *     derived solely from the verified bearer token; it is never accepted in the
          *     request body. Idempotent for the same Firebase identity.
+         *     Email not confirmed, and a Google account whose email differs, are refused
+         *     before any account is looked up (F-025, approved; not built yet).
          */
         post: operations["registerUser"];
         delete?: never;
@@ -48,6 +50,9 @@ export interface paths {
          *     here: a sign-in made after the closure gets 403 with the date.
          *     After a password reset, it revokes the account's sessions from before
          *     the reset and removes their push tokens.
+         *     Email not confirmed, and a Google account whose email differs, are refused
+         *     before any account is looked up. ERR_ACCOUNT_NOT_REGISTERED tells the app to
+         *     offer "Create account" (F-025, approved; not built yet).
          */
         post: operations["createBackendSession"];
         delete?: never;
@@ -70,6 +75,9 @@ export interface paths {
          * @description Requires a token that Firebase confirms was not revoked, whose auth_time
          *     is later than the closure, before the erasure date. Clears the date and
          *     creates a session. Circle ownership and archived circles do not return.
+         *     Email not confirmed, and a Google account whose email differs, are refused
+         *     before any account is looked up (F-025, approved; not built yet). After a 503
+         *     the account may already be open: call POST /auth/sessions once.
          */
         post: operations["reactivateAccount"];
         delete?: never;
@@ -120,6 +128,29 @@ export interface paths {
          *     remain Firebase-managed.
          */
         post: operations["logoutUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of every device
+         * @description F-025 (ADR-049), approved; not built yet. Ends the Firebase sign-ins of the
+         *     person, then all backend sessions and push tokens, the caller's too.
+         *     Success is answered only after both. Uses the plain session check, so the
+         *     same request with the same token may be repeated after a 503.
+         */
+        post: operations["logoutAllDevices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4734,26 +4765,33 @@ export interface components {
             };
         };
         /**
-         * @description ERR_ACCOUNT_PENDING_DELETION: the person asked for deletion and may
-         *     cancel it. ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account
-         *     and only they can open it (F-022, ADR-045). The first is only for a
-         *     sign-in made after the closure. Nothing changed.
+         * @description ERR_EMAIL_NOT_VERIFIED: the email is missing or not confirmed.
+         *     ERR_GOOGLE_EMAIL_CHANGED: the Google account has another email than the sign-in.
+         *     ERR_ACCOUNT_PENDING_DELETION: the person asked for deletion and may
+         *     cancel it; only for a sign-in made after the closure.
+         *     ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account and only they
+         *     can open it (F-022, ADR-045). Nothing changed.
          */
-        AccountClosed: {
+        SignInRefused: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["PendingDeletionError"] | components["schemas"]["ClosedByStaffError"];
+                "application/json": components["schemas"]["PendingDeletionError"] | components["schemas"]["ClosedByStaffError"] | components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description ERR_ACCOUNT_CLOSED_BY_STAFF. App staff closed the account and only they can open it (F-022, ADR-045). Nothing changed. */
-        ClosedByStaff: {
+        /**
+         * @description ERR_EMAIL_NOT_VERIFIED: the email is missing or not confirmed.
+         *     ERR_GOOGLE_EMAIL_CHANGED: the Google account has another email than the sign-in.
+         *     ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account and only they
+         *     can open it (F-022, ADR-045). Nothing changed.
+         */
+        RestoreRefused: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ClosedByStaffError"];
+                "application/json": components["schemas"]["ClosedByStaffError"] | components["schemas"]["ErrorResponse"];
             };
         };
         /** @description Invalid request body or parameters */
@@ -4930,7 +4968,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            403: components["responses"]["AccountClosed"];
+            403: components["responses"]["SignInRefused"];
             /** @description User already exists (idempotent — returns current session) */
             409: {
                 headers: {
@@ -4940,6 +4978,7 @@ export interface operations {
                     "application/json": components["schemas"]["BackendSessionResponse"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     createBackendSession: {
@@ -4974,7 +5013,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            403: components["responses"]["AccountClosed"];
+            403: components["responses"]["SignInRefused"];
+            /** @description No account for this confirmed sign-in (ERR_ACCOUNT_NOT_REGISTERED) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     reactivateAccount: {
@@ -5009,7 +5058,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            403: components["responses"]["ClosedByStaff"];
+            403: components["responses"]["RestoreRefused"];
             /** @description The account is not waiting for erasure (ERR_CONFLICT) */
             409: {
                 headers: {
@@ -5087,6 +5136,43 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    logoutAllDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    confirm: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Every sign-in, session and push token of the person ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description Not confirmed (ERR_SERVICE_UNAVAILABLE). Older sign-ins may already have ended. Safe to send again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     registerFcmToken: {

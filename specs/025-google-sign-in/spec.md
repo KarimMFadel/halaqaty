@@ -2,7 +2,7 @@
 
 **Feature Branch**: `025-google-sign-in`
 **Created**: 2027-01-02
-**Status**: Draft, waiting for Karim's approval
+**Status**: Approved by Karim, 2027-01-02
 **Input**: Sign in with Google as the main way, keep email and password, confirm every email, close an account without a password, sign out everywhere, and keep the sign-in provider in one place so that it can be replaced.
 
 ## Scope
@@ -36,9 +36,11 @@ another provider, a "shared computer" mode on the web, and opening an invitation
 - Q: SMS or Facebook? → A: No. Cost, numbers that change hands, siblings sharing one number.
 - Q: Firebase or Supabase? → A: Stay on plain Firebase, isolated. Supabase is the way out if prices or the place of the data become a problem.
 
-### Waiting for Karim
+### Answered by Karim, 2027-01-02
 
-| # | Question | Recommendation and reason |
+He approved the plan and all three recommendations ("موافق على الكل").
+
+| # | Question | Answer and reason |
 |---|---|---|
 | Q1 | Must a person who chose email and password confirm the email before using the app? | **Yes.** Otherwise someone can open an account with another person's email. That person could later sign in with Google and land in it. Google users never see this step |
 | Q2 | Does the closed trial wait for this feature? | **Yes.** The server is not rented yet, so it delays nothing now, and the first sign-in is one of the things the trial should test |

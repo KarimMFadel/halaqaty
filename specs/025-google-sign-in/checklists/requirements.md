@@ -4,7 +4,7 @@
 
 - [x] Written for non-technical readers; provider names appear because the choice of provider is the subject
 - [x] All mandatory sections completed
-- [ ] No open clarification remains: Q1 to Q3 wait for Karim
+- [x] No open clarification remains: Karim answered Q1 to Q3 on 2027-01-02
 - [x] Requirements are testable, and success criteria measurable
 - [x] Scope, edge cases, assumptions and dependencies identified
 - [x] CHK001 Is every order of the two ways covered? [Coverage, Spec §US3]

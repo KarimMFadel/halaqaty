@@ -7,7 +7,7 @@ Claude does not change the Firebase project or make keys.
 1. Done for `halaqaty-test` on 2027-01-02: the plain version, free plan. Do not press "Upgrade to enable".
 2. Same page, "User account linking": "Link accounts that use the same email" is chosen.
 3. Sign-in method: enable Google, with the support email, and disable Phone, which we do not use.
-4. Templates: the confirmation and reset messages in Arabic and English, with the app's name.
+4. Templates: the app's name, and the confirmation and reset messages in Arabic and English. Firebase may not allow editing the body of the confirmation message; T003 checks it, and its standard text is used then.
 5. Authorized domains: the web app's domain, when it exists. User actions: email enumeration protection is on.
 6. Google Cloud, consent screen: name, and publishing status "In production". The privacy link is added with T038, before the public launch. We ask for the email and basic profile only, which need no review. Until Google verifies our name, people see our web address in place of "Halaqaty". That needs our own domain, a published home page and privacy policy (T038).
 7. Make the release key with the command in the guide of T032, keep it and its password outside the repository with a second copy. Losing it may stop updates.

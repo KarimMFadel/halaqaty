@@ -59,7 +59,7 @@ Cross-Cutting: Offline Behavior
 2. **Onboarding carousel** — 3 screens (circles, queue, progress). Skip button visible on all.
 3. **"Get Started"** button → navigate to T-02 (Register) or login screen.
 4. **Forgot password** on the login screen (OQ-079, built 2026-12-23): the person enters their email, already filled in if they typed it, and gets a link in the app's language. They choose the new password on the page it opens, then come back and sign in. The screen gives the same answer whether or not the email has an account. An account waiting for deletion reaches its restore screen after signing in. Signing in with the new password signs out the devices that were signed in before the reset and stops their notifications; they sign in again (decided 2026-12-24).
-5. **Login screen** shows: Email/password, "Continue with Google", "Continue with Apple" (iOS only).
+5. **Login screen** shows "Continue with Google" first, then email and password (OQ-081, approved 2027-01-02, not built yet: today only email and password). "Continue with Apple" and Google on iPhone come with the iPhone release.
 
 **Decision from MVP Register:** No phone-only accounts (OQ-001). Apple Sign-In required on iOS (App Store rule).
 
@@ -75,6 +75,8 @@ Cross-Cutting: Offline Behavior
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification). In the app today, the next screen is the profile completion screen; saving it opens Home.
 
+**From F-025 (OQ-081, approved 2027-01-02, not built yet):** the person uses Google, or an email and password that they confirm (T-03). Both reach "Create account", which shows the email, asks for the name (filled in from Google) and says that the account is for the person who will use the app. Only that button creates the account. The same confirmed email always reaches the same account.
+
 **Decision from MVP Register:** Roles belong to a circle, not to an account (OQ-005, OQ-036). The same person may teach in one circle and study in another. Halaqaty is for 13 and over for now (OQ-069).
 
 **Error cases:**
@@ -87,15 +89,15 @@ Cross-Cutting: Offline Behavior
 
 ## T-03 — Email Verification
 
-**Actor:** Teacher  
-**Entry:** After T-02 registration
+**Actor:** New user (teacher or student) who chose email and password. Google users skip it.  
+**Entry:** After the email and password of T-02, before the account is created (OQ-081, approved 2027-01-02, not built yet)
 
-1. Screen: "Check your inbox" with masked email address.
-2. "Resend email" button (rate-limited to 1/minute on backend).
+1. Screen: "Confirm your email" with the email address, "I confirmed it", "Send again" and "Use another email".
+2. "Send again" works once a minute.
 3. **System:** Firebase sends verification email.
 4. User taps link in email → Firebase marks email verified.
-5. App detects `emailVerified: true` on next token refresh → navigate to T-04 (Profile Setup).
-6. If user closes app before verifying: next app open shows the same verification screen until verified.
+5. When the person returns, the app goes on by itself to "Create account" (T-02).
+6. If the app is closed before confirming, it opens on the same screen on that device; on another device the person signs in and reaches it. The server refuses an account or a session until the email is confirmed.
 
 ---
 
@@ -492,12 +494,14 @@ Applies to every user. Owners settle their circles first (T-22). Approved 2026-1
 1. Profile → "Deactivate or delete account" → choose one.
    - **Deactivate:** no time limit, nothing is erased.
    - **Delete:** the app shows what is erased, what is kept, and the date, 30 days later. A person who graded others is also asked whether their name may stay on their students' records.
-2. Enters the password and confirms. Access ends on every device. Not possible while in a live session.
+2. Enters the password and confirms. Access ends on every device. Not possible while in a live session. From F-025 (not built yet), a person who uses Google confirms with Google instead.
 3. While closed, the person is absent from member lists and search. Old history keeps their display name until erasure.
-4. **Return:** signing in restores a deactivated account. After a delete request, the app shows the date and asks: "Restore account" or "Sign out".
+4. **Return:** signing in, by either way, restores a deactivated account. After a delete request, the app shows the date and asks: "Restore account" or "Sign out".
 5. **System:** After the date, personal data and the person's messages and voice notes are erased. Recitation and attendance history stays under "deleted user", or under the teacher's name if they chose to leave it.
 
 **Decision from MVP Register:** OQ-056.
+
+**Sign out of all devices** (F-025, OQ-081, not built yet): Profile → "Sign out of all devices" → confirm. Every device signs out, this one included, and notifications stop. The screen also says how to stop someone who still holds the lost phone's Google account or the password.
 
 ---
 
@@ -505,7 +509,7 @@ Applies to every user. Owners settle their circles first (T-22). Approved 2026-1
 
 1. App staff decide on a report (see "App Staff: Review a Report"). For a warning, the person gets a notification that names nobody and gives no reason.
 2. The application shows the warning once with its reason, the explanation, how long it counts, and what a repeat means. A circle owner is told that closure would archive their circles. The person confirms reading it.
-3. If the account is closed, the person is signed out everywhere. The next sign-in shows the reason, how to object by email within 30 days, and a way to ask for deletion. Signing in again does not open the account.
+3. If the account is closed, the person is signed out everywhere. The next sign-in, by either way, shows the reason, how to object by email within 30 days, and a way to ask for deletion. Signing in again does not open the account.
 
 ---
 

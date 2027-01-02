@@ -1,7 +1,7 @@
 # Implementation Plan: Google Sign-In and Confirmed Email
 
 **Branch**: `025-google-sign-in` | **Date**: 2027-01-02 | **Spec**: [spec.md](spec.md)
-**Status**: Draft, waiting for Karim's approval. No code before it.
+**Status**: Approved by Karim, 2027-01-02
 
 ## Summary
 
@@ -25,7 +25,7 @@ Firebase is rehearsed once with invented accounts. Choices are in [research.md](
 
 | Gate | Before design | After design |
 |---|---|---|
-| I. Approved spec before code | Waiting | Waiting: T001 |
+| I. Approved spec before code | Pass | Pass: approved 2027-01-02 |
 | II. Mission, no dark patterns | Pass | Pass: the email is shown before anything is created |
 | III. Stack: Firebase for identity only | Pass | Pass: no passwords on our server |
 | IV. Roles from PostgreSQL | Pass | Pass: untouched |
@@ -66,6 +66,7 @@ block would silently replace the LiveKit rule of ADR-015, and a rule for dynamic
 
 - `DecodedToken` and `AuthPrincipal` gain `EmailVerified`, read in `firebase_verifier.go`. Missing means false. `Claims` goes, since nothing uses it.
 - `VerifyAndCheckRevoked` already reads the Firebase user. It also returns whether the way used is still connected and whether the Google email matches (FR-022). It refuses nothing new by itself, because the deletion of a closed account uses it too.
+- The same three paths refuse, with `401` and before anything is written, a sign-in whose `auth_time` is before `TokensValidAfter`. Today only `IssuedAt` is compared, and a refreshed token has a new one ([research 10](research.md#10-what-the-emulator-showed-2027-01-02)).
 - `Register`, `CreateSession` and `Reactivate` refuse those two, and an unconfirmed email with `ERR_EMAIL_NOT_VERIFIED`, after the request is read and before any lookup, in one shared helper.
 - "No row" in `lockAccountForSignIn` gets its own error that **wraps** `ErrAccountDeleted`, so that the closed-account deletion and reactivation, which share it, keep their `401`. Only `CreateSession` turns it into `404 ERR_ACCOUNT_NOT_REGISTERED`, after the check of closed emails.
 - After a session is stored, a second read of the revocation time. If the sign-in is older, the session is revoked: `401`. If Firebase cannot answer, it is revoked too: `503`. A restore is already stored by then, so the apps go on with a normal session request after that answer.
@@ -92,12 +93,14 @@ block would silently replace the LiveKit rule of ADR-015, and a rule for dynamic
 - The app never deletes an identity ([research 7](research.md#7-sign-in-identities-without-an-account)). "Use another account" signs out here and clears Google's choice.
 - **Invitation**: the web carries `from` through the new states and back; `guards.tsx` drops it today.
 - On the web, the message about the browser's Google account appears after signing out, for people with Google connected.
+- **Closing**: the Google press only confirms who the person is. A separate last button closes or deletes, so that "المتابعة بحساب Google" never deletes an account by itself.
+- Errors on these screens stay beside what caused them, not in a message that disappears.
 - Look and words: a sample page with every screen and every state of FR-008, Arabic and English, phone and web, is approved by Karim before the screens are built (T004).
 
 ## Security
 
 This is sign-in code. The constitution asks for Karim's own deep review, or an independent review
-that he names in its place (Q3), for pull requests 1 to 4. The review must answer: can an unconfirmed email open anything,
+that he names in its place, for pull requests 1 to 4. He chose the independent attack review on 2027-01-02 (Q3): every role at 90% or more, and no must-fix point open. The review must answer: can an unconfirmed email open anything,
 can any order of steps give one person another's account, can a lost phone or a sign-in at the same moment come back after signing
 out everywhere, does any message reveal an account, and is any token or email logged.
 

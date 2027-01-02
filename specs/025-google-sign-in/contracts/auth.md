@@ -1,13 +1,13 @@
 # Contract Proposal: Sign-In
 
-Goes into `docs/contracts/openapi.yaml` first (T005). No WebSocket change.
+In `docs/contracts/openapi.yaml` since 2027-01-02 (T005), ahead of the code. No WebSocket change.
 
 ## Changed: `POST /auth/register`, `POST /auth/sessions`, `POST /auth/reactivation`
 
 | Status | Code | When |
 |---|---|---|
 | `403` | `ERR_EMAIL_NOT_VERIFIED` (new) | The token is valid and its email is missing or not confirmed. Checked after the shape of the request and before any account is looked up, so nothing about the account is said |
-| `401` | `ERR_UNAUTHORIZED` | Also: the way used is no longer connected, or older sign-ins ended while this one was being stored |
+| `401` | `ERR_UNAUTHORIZED` | Also: the way used is no longer connected, or the person signed in before Firebase last ended the account's sign-ins, checked before and after the session is stored |
 | `403` | `ERR_GOOGLE_EMAIL_CHANGED` (new) | The Google account used has another email than the identity |
 | `503` | `ERR_SERVICE_UNAVAILABLE` | Firebase did not answer the second check. The new session was revoked |
 

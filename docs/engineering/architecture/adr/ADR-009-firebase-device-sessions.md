@@ -5,7 +5,8 @@
 **Deciders:** Karim (product owner)
 
 > ADR-010 supersedes only the circle-role clause; the identity and backend-session
-> decisions below remain accepted.
+> decisions below remain accepted. ADR-049 adds Google, the confirmed email and the
+> logout-all-devices endpoint that decision 3 foresaw.
 
 ---
 

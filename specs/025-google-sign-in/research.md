@@ -18,14 +18,15 @@ password is right, the app opens the account with the password and says that Goo
 connected.
 
 **Decision**: confirm the email before our server creates or opens an account. It is the one rule
-that removes the most danger, but not all of it. Two more checks use what the server already reads
+that removes the most danger, but not all of it. Three more checks use what the server already reads
 from Firebase at registration and session start (`GetUser` in `VerifyAndCheckRevoked`):
 
+- The person signed in (`auth_time`) after Firebase last ended the account's sign-ins. In the emulator, Google taking over an unconfirmed registration moves that time, so the maker's older sign-in is refused, also one made with their own Google.
 - The way in the token (`sign_in_provider`) is still connected. An old password sign-in that refreshed its token after Google replaced the password is refused.
 - For a Google token, the email of the connected Google account equals the email of the identity, ignoring letter case and spaces around it, and nothing else. Someone who registered a stranger's email and connected their own Google to it is refused.
 
-The first answers `401`, the second `403` with its own code, since a person whose Google address really
-changed needs to know why. They use the password, or "Forgot password", or write to us. Both are
+The first two answer `401`, the third `403` with its own code, since a person whose Google address really
+changed needs to know why. They use the password, or "Forgot password", or write to us. All are
 refused only where an account is created, opened or restored: the same Firebase read also serves the
 deletion of a closed account, which must never be stopped.
 
@@ -144,3 +145,27 @@ everyone. The app then says to use Google or come back tomorrow, and a move to t
 Firebase's time of last revocation. Better: confirmed email by default, a choice of region. Firebase
 stays for push in every case. Look again if plain Firebase gets a price per user, or if data in the
 United States becomes a legal problem.
+
+## 10. What the emulator showed, 2027-01-02
+
+Firebase CLI 15.28.2, invented accounts, calls straight to the sign-in API. The real project is still to be tried.
+
+| Case | Result |
+|---|---|
+| Password not confirmed, then Google with the same email | Same ID. The password is removed and the time of the last ended sign-ins moves |
+| Password confirmed, then Google, Gmail or another domain | Same ID, both ways work, older sign-ins stay |
+| Google, then register with a password | `EMAIL_EXISTS`; nothing changes |
+| Password reset of a Google-only account | Same ID. Only the password is connected until the next Google sign-in, which connects Google again |
+| Password reset of an email never confirmed | It becomes confirmed |
+| Mixed case in the address | Same ID; stored in small letters |
+| A used confirmation link | Refused |
+| Someone registers a stranger's email, connects their own Google, then the owner enters with Google | Same ID; the other person's password and Google are replaced. Their older sign-in is refused only if `auth_time` is compared, hence the third check |
+| The same, but the owner resets the password | The other person's Google then opens a different, new identity |
+| The same, but the owner opens the confirmation link | The other person's Google is refused by its email; their password works (the "left over" of part 1) |
+
+**The emulator cannot answer these; the real project must (rest of T003):**
+
+- It gives a refreshed token a new `auth_time`, which the real service should not. The third check depends on it.
+- After the owner took over, it let the other person in again with their own Google, and that replaced the owner's. Our server refused them by the email, but then the owner too, until they signed in with Google again.
+- It never answers "needs the password" for other domains, accepts an older confirmation link after a newer one was sent, and makes an identity for an unknown Google account when a sign-in is being confirmed.
+- The account chooser and the pop-up.

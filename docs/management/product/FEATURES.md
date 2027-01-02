@@ -68,6 +68,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-022](#f-022-report-review-and-account-moderation) | Report Review and Account Moderation | P0 | 🟠 In Progress | 3 | Full Stack |
 | [F-023](#f-023-web-app) | Web App | P1 | 🟠 In Progress | 3 | Web |
 | [F-024](#f-024-home-dashboard) | Home Dashboard | P1 | 🟠 In Progress | 3 | Full Stack |
+| [F-025](#f-025-google-sign-in-and-confirmed-email) | Google Sign-In and Confirmed Email | P1 | 🟡 Approved | 3 | Full Stack |
 
 † Closed by Karim with some checks not run. He directed the closure of F-001,
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
@@ -1056,6 +1057,18 @@ Home on the phone and on the web says what is next, what waits for the person, h
 **Built on 2027-01-01:** the server part is merged, and both apps show the new Home. Not tried yet on a real phone or a real server.
 
 [Sample](../../engineering/design/home-dashboard-sample.html), [specification](../../../specs/024-home-dashboard/spec.md), [plan](../../../specs/024-home-dashboard/plan.md), [tasks](../../../specs/024-home-dashboard/tasks.md).
+
+---
+
+### F-025: Google Sign-In and Confirmed Email
+
+**Priority:** P1 | **Status:** 🟡 Approved (specification and plan approved by Karim, 2027-01-02) | **Phase:** 3
+
+"Continue with Google" becomes the first way in, on the Android app and the web. Email and password stay, and a person who uses them confirms the email once. One confirmed email is one account by either way. An account can be closed without a password, and a person can sign out of every device. Firebase stays, behind one boundary in each app. Google on iPhone comes with the iPhone release. The closed trial waits for it.
+
+**Status — 🟡 Approved:** not built.
+
+[Specification](../../../specs/025-google-sign-in/spec.md), [plan](../../../specs/025-google-sign-in/plan.md), [tasks](../../../specs/025-google-sign-in/tasks.md), [ADR-049](../../engineering/architecture/adr/ADR-049-google-sign-in-and-identity-boundary.md).
 
 ---
 

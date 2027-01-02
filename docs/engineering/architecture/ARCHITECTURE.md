@@ -1853,7 +1853,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 - **Identity:** Firebase Auth issues JWTs; our Go backend validates them on every request
 - **Authorization:** Role-based per circle. After JWT validation, Go backend checks `circle_members` table for user's role in the requested circle
 - **Firebase token lifecycle:** Firebase ID tokens expire after 1 hour; the Flutter Firebase SDK refreshes them silently. Firebase owns refresh-token rotation and reuse detection.
-- **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A sign-in after a password reset revokes the sessions created before it and stops their push tokens (F-001 FR-063). A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
+- **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A sign-in after a password reset revokes the sessions created before it and stops their push tokens (F-001 FR-063). A logout-all-devices operation, approved and not built yet (F-025, ADR-049), ends the Firebase sign-ins first and then every session and push token of the user. Backend sessions do not mint access or refresh tokens.
 - **Media credentials:** Generated exclusively by the Go backend through the LiveKit MVP adapter; never by the Flutter client, persisted client-side, logged, or broadcast. Authorized students receive non-admin audio-publish scope; video remains disabled. F-003 does not alter that scope.
 - **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. The owner (`teacher_id`) cannot be demoted or removed (409 `ERR_CIRCLE_OWNER_PROTECTED`), and accepting a teacher invitation never changes it; ownership moves only by an accepted `circle_ownership_transfers` request (OQ-006). Managers may change another member between student and supervisor but cannot change their own role. Any member may leave (`POST /circles/{id}/leave`, OQ-067), and the leaver's history stays. The owner (`teacher_id`) is refused until the circle is transferred to someone who accepts or archived (OQ-006); leaving never transfers ownership. See ADR-010.
 
@@ -2017,7 +2017,7 @@ Firebase Auth has a 99.95% SLA but has experienced brief outages historically. B
 2. New Flutter auth package
 3. One-time migration of `users.firebase_uid` values
 
-The architecture isolates this change to two files: the Go middleware and the Flutter auth service.
+Today about 30 files of the Flutter app and 5 of the web app call Firebase sign-in directly, so a move would touch all of them. F-025 puts one boundary in each app first; the server already has one ([ADR-049](adr/ADR-049-google-sign-in-and-identity-boundary.md)). Push notifications stay on Firebase either way.
 
 ---
 

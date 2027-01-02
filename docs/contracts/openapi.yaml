@@ -83,6 +83,8 @@ paths:
         record and create a backend session for this device. The Firebase UID is
         derived solely from the verified bearer token; it is never accepted in the
         request body. Idempotent for the same Firebase identity.
+        Email not confirmed, and a Google account whose email differs, are refused
+        before any account is looked up (F-025, approved; not built yet).
       requestBody:
         required: true
         content:
@@ -105,13 +107,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          $ref: '#/components/responses/AccountClosed'
+          $ref: '#/components/responses/SignInRefused'
         '409':
           description: User already exists (idempotent — returns current session)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackendSessionResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /auth/sessions:
     post:
@@ -127,6 +131,9 @@ paths:
         here: a sign-in made after the closure gets 403 with the date.
         After a password reset, it revokes the account's sessions from before
         the reset and removes their push tokens.
+        Email not confirmed, and a Google account whose email differs, are refused
+        before any account is looked up. ERR_ACCOUNT_NOT_REGISTERED tells the app to
+        offer "Create account" (F-025, approved; not built yet).
       tags: [Auth]
       summary: Create a current-device backend session
       security:
@@ -153,7 +160,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          $ref: '#/components/responses/AccountClosed'
+          $ref: '#/components/responses/SignInRefused'
+        '404':
+          description: No account for this confirmed sign-in (ERR_ACCOUNT_NOT_REGISTERED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /auth/reactivation:
     post:
@@ -164,6 +179,9 @@ paths:
         Requires a token that Firebase confirms was not revoked, whose auth_time
         is later than the closure, before the erasure date. Clears the date and
         creates a session. Circle ownership and archived circles do not return.
+        Email not confirmed, and a Google account whose email differs, are refused
+        before any account is looked up (F-025, approved; not built yet). After a 503
+        the account may already be open: call POST /auth/sessions once.
       security:
         - BearerAuth: []
       requestBody:
@@ -188,7 +206,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          $ref: '#/components/responses/ClosedByStaff'
+          $ref: '#/components/responses/RestoreRefused'
         '409':
           description: The account is not waiting for erasure (ERR_CONFLICT)
           content:
@@ -266,6 +284,44 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /auth/logout-all:
+    post:
+      operationId: logoutAllDevices
+      tags: [Auth]
+      summary: Sign out of every device
+      description: |
+        F-025 (ADR-049), approved; not built yet. Ends the Firebase sign-ins of the
+        person, then all backend sessions and push tokens, the caller's too.
+        Success is answered only after both. Uses the plain session check, so the
+        same request with the same token may be repeated after a 503.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                  enum: [true]
+      responses:
+        '204':
+          description: Every sign-in, session and push token of the person ended
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: Not confirmed (ERR_SERVICE_UNAVAILABLE). Older sign-ins may already have ended. Safe to send again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/fcm-token:
     post:
@@ -4706,24 +4762,33 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
-    AccountClosed:
+    SignInRefused:
       description: |
+        ERR_EMAIL_NOT_VERIFIED: the email is missing or not confirmed.
+        ERR_GOOGLE_EMAIL_CHANGED: the Google account has another email than the sign-in.
         ERR_ACCOUNT_PENDING_DELETION: the person asked for deletion and may
-        cancel it. ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account
-        and only they can open it (F-022, ADR-045). The first is only for a
-        sign-in made after the closure. Nothing changed.
+        cancel it; only for a sign-in made after the closure.
+        ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account and only they
+        can open it (F-022, ADR-045). Nothing changed.
       content:
         application/json:
           schema:
-            oneOf:
+            anyOf:
               - $ref: '#/components/schemas/PendingDeletionError'
               - $ref: '#/components/schemas/ClosedByStaffError'
-    ClosedByStaff:
-      description: ERR_ACCOUNT_CLOSED_BY_STAFF. App staff closed the account and only they can open it (F-022, ADR-045). Nothing changed.
+              - $ref: '#/components/schemas/ErrorResponse'
+    RestoreRefused:
+      description: |
+        ERR_EMAIL_NOT_VERIFIED: the email is missing or not confirmed.
+        ERR_GOOGLE_EMAIL_CHANGED: the Google account has another email than the sign-in.
+        ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account and only they
+        can open it (F-022, ADR-045). Nothing changed.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ClosedByStaffError'
+            anyOf:
+              - $ref: '#/components/schemas/ClosedByStaffError'
+              - $ref: '#/components/schemas/ErrorResponse'
     BadRequest:
       description: Invalid request body or parameters
       content:

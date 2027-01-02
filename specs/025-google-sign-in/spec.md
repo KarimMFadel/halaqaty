@@ -101,7 +101,7 @@ Whoever uses Google one day and a password the next reaches the same account.
 1. **Given** an account with a confirmed Gmail address and a password, **When** the person continues with Google, **Then** they reach the same account and the password still works.
 2. **Given** a Google account whose address is not Gmail, and a Halaqaty account with a password for it, **When** the person continues with Google, **Then** the app asks for the password once, connects the two, and opens the account. "Forgot password" is on that step, for an owner who never set one.
 3. **Given** an account made with Google, **When** the person tries to register the same email with a password, **Then** the app says that the email is in use and offers Google or "Forgot password", without naming how the account was made.
-4. **Given** someone registered another person's email and never confirmed it, **When** the owner of the email continues with Google, **Then** the owner gets a new, empty account, and the other person's password does not open it.
+4. **Given** someone registered another person's email and never confirmed it, **When** the owner of the email continues with Google, **Then** the owner gets a new, empty account, and the other person's password does not open it. If that person had also connected their own Google from outside our apps, the owner is told to use "Forgot password" first; after it, both ways work for the owner and neither works for the other person.
 
 ---
 

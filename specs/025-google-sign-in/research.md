@@ -107,6 +107,7 @@ Error names, so that moving changes nothing (FR-042):
 | Neutral | Today's codes |
 |---|---|
 | cancelled | Google's `canceled`, `popup-closed-by-user`, `cancelled-popup-request` |
+| addressHeld | `provider-already-linked` at sign-in ([part 11](#11-what-the-real-project-showed-2027-01-02)) |
 | popupBlocked | `popup-blocked` |
 | offline | `network-request-failed` |
 | wrongCredentials | `invalid-credential`, `invalid-login-credentials`, `wrong-password`, and `user-not-found` at sign-in |
@@ -163,9 +164,27 @@ Firebase CLI 15.28.2, invented accounts, calls straight to the sign-in API. The 
 | The same, but the owner resets the password | The other person's Google then opens a different, new identity |
 | The same, but the owner opens the confirmation link | The other person's Google is refused by its email; their password works (the "left over" of part 1) |
 
-**The emulator cannot answer these; the real project must (rest of T003):**
+The emulator differs from the real service in several places, so the next part decides.
 
-- It gives a refreshed token a new `auth_time`, which the real service should not. The third check depends on it.
-- After the owner took over, it let the other person in again with their own Google, and that replaced the owner's. Our server refused them by the email, but then the owner too, until they signed in with Google again.
-- It never answers "needs the password" for other domains, accepts an older confirmation link after a newer one was sent, and makes an identity for an unknown Google account when a sign-in is being confirmed.
-- The account chooser and the pop-up.
+## 11. What the real project showed, 2027-01-02
+
+`halaqaty-test`, two throwaway Gmail accounts of Karim (A owns the address, B is another person), through the pop-up in his browser on a computer. Everything the test made was deleted.
+
+| Case | Result |
+|---|---|
+| A refreshed sign-in | Keeps its `auth_time`, so the third check of part 1 works |
+| Password not confirmed, then Google A | Same ID. The password is removed, and the time of the last ended sign-ins moves |
+| Password confirmed, then Google A | Same ID, both ways work, older sign-ins stay |
+| Google A, then register with a password | `email-already-in-use` |
+| Reset of a Google-only account | Same ID. Google stays and the password is added (the emulator removes Google) |
+| B registers A's address, not confirmed, and connects their own Google | Google A is **refused** with `provider-already-linked`. Our server refuses every sign-in of B: not confirmed |
+| The same, then A resets the password | B's Google is removed and their older sign-in ends. B's Google then opens a new, separate identity. Google A reaches the address's identity, with the password connected |
+| Confirming A with B in the pop-up | `user-mismatch`, but Firebase **makes an identity for B** |
+| Two confirmation messages within seconds | The second is refused with `too-many-requests`. The first link worked |
+
+**Decisions from it**
+
+- `provider-already-linked` at sign-in gets its own message: this address needs "Forgot password" first, then Google works. Our apps never connect Google to an unconfirmed address, so only someone calling Firebase directly causes it.
+- A wrong choice while closing leaves an identity without an account, like an unfinished registration (part 7). It opens nothing. The claim of part 3 that it creates nothing was wrong; the app does not delete it.
+
+**Not tried:** entering with the new password itself after the last reset (it was mistyped in the test; the record shows the password connected); an address outside Gmail; an older confirmation link; Safari and phone browsers; the chooser on Android. They are checked with the work they belong to (T016, T017, T035).

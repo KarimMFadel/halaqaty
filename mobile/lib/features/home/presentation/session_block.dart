@@ -383,7 +383,7 @@ class ReadinessPanel extends StatelessWidget {
       title: withoutAssignment.isEmpty
           ? text('كل الطلاب لهم واجب', 'Every student has an assignment')
           : text('$ready من $students لهم واجب',
-              '$ready of $students have an assignment'),
+              '$ready of $students ${studentCount == 1 ? 'has' : 'have'} an assignment'),
       children: [
         if (showsMarks && studentCount <= _marksAtMost)
           Padding(

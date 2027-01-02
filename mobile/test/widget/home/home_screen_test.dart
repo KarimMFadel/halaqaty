@@ -413,6 +413,19 @@ void main() {
       expect(find.byType(SurahDetailScreen), findsOneWidget);
     });
 
+    testWidgets('one student has an assignment or not, in the singular',
+        (tester) async {
+      await showHome(tester, 'staff-normal', app: englishHome,
+          change: (answer) {
+        final readiness = homePart(answer, 'circles', 'readiness');
+        readiness['student_count'] = 1;
+        readiness['without_assignment'] =
+            (readiness['without_assignment'] as List<dynamic>).take(1).toList();
+      });
+      expect(homeWords(tester, 'homeSession'),
+          contains('0 of 1 student has an assignment'));
+    });
+
     testWidgets('a kind without entries is left out', (tester) async {
       await showHome(tester, 'staff-normal',
           change: (answer) =>

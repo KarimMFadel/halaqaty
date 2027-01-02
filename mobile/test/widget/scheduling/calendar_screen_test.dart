@@ -67,6 +67,19 @@ void main() {
       semantics.dispose();
     });
 
+    for (final (rtl, date) in [
+      (false, 'October 17, 2026'),
+      (true, '17 أكتوبر 2026'),
+    ]) {
+      testWidgets('a session writes its month in words, rtl: $rtl',
+          (tester) async {
+        await tester
+            .pumpWidget(_buildScreen(_calendarDio([october.last]), rtl: rtl));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(date), findsOneWidget);
+      });
+    }
+
     testWidgets('one session with unknown values does not hide the month',
         (tester) async {
       await tester.pumpWidget(_buildScreen(_calendarDio([

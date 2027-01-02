@@ -363,9 +363,14 @@ class _MyAppState extends ConsumerState<MyApp> {
           .select((state) => state.gentlePromptVisible),
       (_, visible) {
         if (!visible) return;
-        final messenger = ScaffoldMessenger.of(context);
+        // This context is above the app's own messenger.
+        final messenger = _messengerKey.currentState;
+        if (messenger == null) return;
         final handle = messenger.showSnackBar(SnackBar(
           behavior: SnackBarBehavior.floating,
+          // It is shown once per install, so it stays longer than an error.
+          duration: const Duration(seconds: 10),
+          persist: MediaQuery.accessibleNavigationOf(messenger.context),
           content: Text(isArabic
               ? 'فعّل الإشعارات لتعرف متى تبدأ الجلسات.'
               : 'Enable notifications to know when sessions start.'),

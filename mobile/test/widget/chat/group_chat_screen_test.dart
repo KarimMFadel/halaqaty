@@ -8,12 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
-import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/pending_message_store.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
@@ -227,7 +228,10 @@ void main() {
           _message('not-pinned'),
         ]));
       await _pumpChat(tester,
-          direction: TextDirection.ltr, api: api, myRole: role);
+          direction: TextDirection.ltr,
+          api: api,
+          myRole: role,
+          discovery: _discovery(_PinsApi(['pinned'])));
 
       expect(find.byType(ChatMessageBubble), findsNWidgets(2));
       final offered =
@@ -243,6 +247,77 @@ void main() {
       }
     });
   }
+
+  testWidgets('a pin made here can be taken back at once', (tester) async {
+    final api = _FakeChatApi()..pages.add(_page([_message('m1')]));
+    final pins = _PinsApi([]);
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: api,
+        myRole: CircleRole.teacher,
+        discovery: _discovery(pins));
+
+    await tester.tap(find.byTooltip('Pin message'));
+    await tester.pumpAndSettle();
+    expect(pins.pinned, ['m1']);
+    expect(find.byTooltip('Pin message'), findsNothing);
+
+    await tester.tap(find.byTooltip('Unpin message'));
+    await tester.pumpAndSettle();
+    expect(pins.pinned, isEmpty);
+    expect(find.byTooltip('Pin message'), findsOneWidget);
+  });
+
+  testWidgets('pins changed by others show after a reconnect', (tester) async {
+    final realtime = _FakeChatRealtimeClient();
+    final api = _FakeChatApi()
+      ..pages.addAll([
+        _page([_message('m1')]),
+        _page([_message('m2'), _message('m1')]),
+      ]);
+    final pins = _PinsApi(['m1']);
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: api,
+        realtime: realtime,
+        myRole: CircleRole.teacher,
+        discovery: _discovery(pins));
+    expect(find.byTooltip('Unpin message'), findsOneWidget);
+
+    pins.pinned = ['m2'];
+    realtime.emit(const ChatReconnectedEvent(eventId: 'e1'));
+    await tester.pumpAndSettle();
+    Finder inBubble(String id, String tooltip) => find.descendant(
+        of: find.byWidgetPredicate(
+            (widget) => widget is ChatMessageBubble && widget.message.id == id),
+        matching: find.byTooltip(tooltip));
+    expect(inBubble('m1', 'Pin message'), findsOneWidget);
+    expect(inBubble('m2', 'Unpin message'), findsOneWidget);
+  });
+
+  testWidgets('a deleted message leaves the pinned bar and has no pin button',
+      (tester) async {
+    final chat = _SeededChat(
+        _FakeChatApi(),
+        GroupChatControllerState(
+            status: GroupChatStatus.ready, messages: [_message('m1')]));
+    final pins = _PinsApi(['m1']);
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: _FakeChatApi(),
+        controller: chat,
+        myRole: CircleRole.teacher,
+        discovery: _discovery(pins));
+    expect(find.byType(ChatPinnedBar), findsOneWidget);
+
+    pins.pinned = [];
+    chat.handleRealtimeEvent(ChatMessageDeletedEvent(
+        eventId: 'e1', messageId: 'm1', deletedAt: DateTime.utc(2026, 9, 4)));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatPinnedBar), findsNothing);
+    expect(find.byTooltip('Pin message'), findsNothing);
+    expect(find.byTooltip('Unpin message'), findsNothing);
+  });
 
   testWidgets(
       'renders message text literally without interpreting markup (RTL + LTR)',
@@ -1479,6 +1554,49 @@ class _SearchApi implements ChatDiscoveryApi {
           statusCode: 503, code: 'ERR_UNAVAILABLE', message: 'unavailable');
     }
     return _page([_message('search-match', content: 'Matching message')]);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+ChatDiscoveryController _discovery(ChatDiscoveryApi api) =>
+    ChatDiscoveryController(
+        api, () async => (token: 'token', sessionId: 'session', userId: _meId));
+
+/// A server that keeps the pinned messages.
+class _PinsApi implements ChatDiscoveryApi {
+  _PinsApi(this.pinned);
+
+  List<String> pinned;
+
+  ChatMessage _pinned(String id) =>
+      _message(id, pinnedAt: DateTime.utc(2026, 9, 3, 13));
+
+  @override
+  Future<List<ChatMessage>> listPinnedMessages(
+          {required String token,
+          required String sessionId,
+          required String circleId}) async =>
+      pinned.map(_pinned).toList();
+
+  @override
+  Future<ChatMessage> pinMessage(
+      {required String token,
+      required String sessionId,
+      required String circleId,
+      required String messageId}) async {
+    pinned = [messageId, ...pinned];
+    return _pinned(messageId);
+  }
+
+  @override
+  Future<void> unpinMessage(
+      {required String token,
+      required String sessionId,
+      required String circleId,
+      required String messageId}) async {
+    pinned = pinned.where((id) => id != messageId).toList();
   }
 
   @override

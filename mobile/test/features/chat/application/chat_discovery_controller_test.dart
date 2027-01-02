@@ -153,6 +153,54 @@ void main() {
     expect(controller.state.pinLimitReached, isTrue);
   });
 
+  test('a refused pin reads the list again, and an unpin ends the limit notice',
+      () async {
+    final api = _DiscoveryApi()
+      ..pinFailure = const ChatApiException(
+          statusCode: 409, code: 'ERR_CONFLICT', message: 'five pinned')
+      ..pinned = [for (var i = 1; i <= 5; i++) _message('pinned-$i')];
+    final controller = buildController(api);
+    addTearDown(controller.dispose);
+
+    await controller.pin(circleId, 'sixth');
+    expect(controller.state.pinLimitReached, isTrue);
+    expect(controller.state.pinnedMessages, hasLength(5));
+
+    await controller.unpin(circleId, 'pinned-1');
+    expect(controller.state.pinLimitReached, isFalse);
+    expect(controller.state.pinnedMessages, hasLength(4));
+  });
+
+  test('the message says whether it is pinned until the list loads', () async {
+    final api = _DeferredSearchApi();
+    final controller = buildController(api);
+    addTearDown(controller.dispose);
+    final pinned =
+        _message('m1').copyWith(pinnedAt: DateTime.utc(2026, 9, 3, 13));
+    expect(controller.state.isPinned(pinned), isTrue);
+
+    await controller.loadPinned(circleId);
+    expect(controller.state.isPinned(pinned), isFalse);
+  });
+
+  test('a list read before an unpin does not bring the pin back', () async {
+    final api = _DeferredSearchApi()..pinned = [_message('m1')];
+    final controller = buildController(api);
+    addTearDown(controller.dispose);
+    await controller.loadPinned(circleId);
+    final old = api.pinnedRequest = Completer<List<ChatMessage>>();
+    final reading = controller.refreshPins(circleId);
+    await Future<void>.delayed(Duration.zero);
+
+    await controller.unpin(circleId, 'm1');
+    api
+      ..pinnedRequest = null
+      ..pinned = [_message('m2')];
+    old.complete([_message('m1')]);
+    await reading;
+    expect(controller.state.pinnedMessages.single.id, 'm2');
+  });
+
   test('search remains available when the circle is archived', () async {
     final api = _DiscoveryApi()
       ..searchPages.add(_page([_message('retained', content: 'ذكر')]));

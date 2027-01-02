@@ -58,6 +58,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   late final ChatDiscoveryController _discovery;
   final _messagesScrollController = ScrollController();
   void Function()? _removePresenceListener;
+  late final StreamSubscription<void> _pinsOutdated;
 
   @override
   void initState() {
@@ -68,6 +69,8 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
         ref.read(chatDiscoveryControllerProvider(widget.circleId).notifier);
     _removePresenceListener =
         _controller.presence?.addListener(_onPresenceChanged);
+    _pinsOutdated = _controller.pinsOutdated
+        .listen((_) => unawaited(_discovery.refreshPins(widget.circleId)));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_discovery.loadPinned(widget.circleId));
@@ -87,6 +90,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   @override
   void dispose() {
     _removePresenceListener?.call();
+    unawaited(_pinsOutdated.cancel());
     _messagesScrollController.dispose();
     if (widget.ownsChat) unawaited(_controller.close());
     super.dispose();
@@ -274,6 +278,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                 : shown;
                             final terminalError =
                                 state.terminalFailures[message.id];
+                            final isPinned = discovery.isPinned(message);
                             return Column(
                               children: [
                                 Builder(
@@ -303,17 +308,19 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                               userId: currentUserId ?? '',
                                               isTeacher: isTeacher,
                                               now: DateTime.now().toUtc()),
-                                      onTogglePin: !canPin
-                                          ? null
-                                          : () => unawaited(
-                                                message.pinnedAt == null
-                                                    ? _discovery.pin(
-                                                        widget.circleId,
-                                                        message.id)
-                                                    : _discovery.unpin(
-                                                        widget.circleId,
-                                                        message.id),
-                                              ),
+                                      isPinned: isPinned,
+                                      onTogglePin:
+                                          !canPin || message.deletedAt != null
+                                              ? null
+                                              : () => unawaited(
+                                                    isPinned
+                                                        ? _discovery.unpin(
+                                                            widget.circleId,
+                                                            message.id)
+                                                        : _discovery.pin(
+                                                            widget.circleId,
+                                                            message.id),
+                                                  ),
                                       onDelete: () => unawaited(_deleteMessage(
                                           moderation, message, isTeacher)),
                                     ),

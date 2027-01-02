@@ -97,6 +97,7 @@ class ChatDiscoveryState {
     this.searchStatus = ChatDiscoveryStatus.idle,
     this.searchFailure,
     this.pinnedMessages = const [],
+    this.arePinsLoaded = false,
     this.pinLimitReached = false,
     this.readOnly = false,
     this.errorMessage,
@@ -110,11 +111,20 @@ class ChatDiscoveryState {
   final ChatDiscoveryStatus searchStatus;
   final ChatDiscoveryFailure? searchFailure;
   final List<ChatMessage> pinnedMessages;
+
+  /// Whether the server answered with the pinned list at least once.
+  final bool arePinsLoaded;
   final bool pinLimitReached;
   final bool readOnly;
   final String? errorMessage;
   final ChatDiscoveryFailure? failure;
   final String draft;
+
+  /// Whether the circle pins [message]. The list follows a pin made here, which
+  /// the loaded message does not; the message answers until the list loads.
+  bool isPinned(ChatMessage message) =>
+      pinnedMessages.any((pinned) => pinned.id == message.id) ||
+      (!arePinsLoaded && message.pinnedAt != null);
 
   ChatDiscoveryState copyWith({
     ChatDiscoveryStatus? status,
@@ -125,6 +135,7 @@ class ChatDiscoveryState {
     ChatDiscoveryFailure? searchFailure,
     bool clearSearchFailure = false,
     List<ChatMessage>? pinnedMessages,
+    bool? arePinsLoaded,
     bool? pinLimitReached,
     bool? readOnly,
     String? errorMessage,
@@ -142,6 +153,7 @@ class ChatDiscoveryState {
         searchFailure:
             clearSearchFailure ? null : (searchFailure ?? this.searchFailure),
         pinnedMessages: pinnedMessages ?? this.pinnedMessages,
+        arePinsLoaded: arePinsLoaded ?? this.arePinsLoaded,
         pinLimitReached: pinLimitReached ?? this.pinLimitReached,
         readOnly: readOnly ?? this.readOnly,
         errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -157,6 +169,9 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
   final ChatDiscoveryApi _api;
   final ChatDiscoveryCredentials _credentials;
   int _searchGeneration = 0;
+
+  /// Counts pins and unpins: a list asked for before one is read again.
+  int _pinChanges = 0;
 
   void setReadOnly(bool value) {
     if (!mounted) return;
@@ -258,17 +273,10 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
     state =
         state.copyWith(status: ChatDiscoveryStatus.loading, clearError: true);
     try {
-      final credentials = await _credentials();
-      final messages = await _api.listPinnedMessages(
-        token: credentials.token,
-        sessionId: credentials.sessionId,
-        circleId: circleId,
-      );
+      await _readPins(circleId);
       if (!mounted) return;
-      // The API's newest-first order is authoritative; don't sort locally.
       state = state.copyWith(
         status: ChatDiscoveryStatus.ready,
-        pinnedMessages: List.unmodifiable(messages),
         pinLimitReached: false,
         clearFailure: true,
       );
@@ -282,6 +290,31 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
     }
   }
 
+  /// Reads the pinned list again without a word when it fails: the list shown
+  /// stays.
+  Future<void> refreshPins(String circleId) async {
+    try {
+      await _readPins(circleId);
+    } catch (_) {}
+  }
+
+  Future<void> _readPins(String circleId) async {
+    final changes = _pinChanges;
+    final credentials = await _credentials();
+    final messages = await _api.listPinnedMessages(
+      token: credentials.token,
+      sessionId: credentials.sessionId,
+      circleId: circleId,
+    );
+    if (!mounted) return;
+    if (changes != _pinChanges) return _readPins(circleId);
+    // The API's newest-first order is authoritative; don't sort locally.
+    state = state.copyWith(
+      pinnedMessages: List.unmodifiable(messages),
+      arePinsLoaded: true,
+    );
+  }
+
   Future<void> pin(String circleId, String messageId) async {
     if (state.readOnly) return;
     try {
@@ -293,13 +326,14 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
         messageId: messageId,
       );
       if (!mounted) return;
+      _pinChanges++;
       final messages = [
         message,
         ...state.pinnedMessages.where((item) => item.id != message.id),
       ];
       state = state.copyWith(
         status: ChatDiscoveryStatus.ready,
-        pinnedMessages: List.unmodifiable(messages.take(5)),
+        pinnedMessages: List.unmodifiable(messages),
         pinLimitReached: false,
         clearError: true,
         clearFailure: true,
@@ -311,6 +345,8 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
         errorMessage: _safeErrorMessage(error),
         failure: _failureFor(error),
       );
+      // The refusal may come from a change by someone else.
+      await refreshPins(circleId);
     }
   }
 
@@ -325,20 +361,25 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
         messageId: messageId,
       );
       if (!mounted) return;
+      _pinChanges++;
       state = state.copyWith(
         status: ChatDiscoveryStatus.ready,
         pinnedMessages: state.pinnedMessages
             .where((message) => message.id != messageId)
             .toList(growable: false),
+        pinLimitReached: false,
         clearError: true,
         clearFailure: true,
       );
+      // The loaded message still says pinned; only the list can correct it.
+      if (!state.arePinsLoaded) await refreshPins(circleId);
     } catch (error) {
       if (!mounted) return;
       state = state.copyWith(
         errorMessage: _safeErrorMessage(error),
         failure: _failureFor(error),
       );
+      await refreshPins(circleId);
     }
   }
 

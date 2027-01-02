@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -144,7 +145,7 @@ func TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall(t *testing.T) {
 	}{
 		"reply stalls":                     {replyPending: true, send: sendMessage},
 		"ping stalls":                      {send: sendMessage},
-		"client sends only protocol pings": {send: sendPing},
+		"client sends only protocol pings": {replyPending: true, send: sendPing},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -174,8 +175,7 @@ func TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall(t *testing.T) {
 				}
 			}
 
-			// The downlink recovers: a reply must still arrive.
-			sendMessage(conn)
+			// The downlink recovers: the waiting reply must still arrive.
 			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 			var reply map[string]any
 			if err := conn.ReadJSON(&reply); err != nil || reply["type"] != realtimeTypePong {
@@ -213,7 +213,9 @@ func TestHub_ClientPingSurvivesStalledDownlink(t *testing.T) {
 
 	// The pong and the reply may arrive in either order.
 	newest := make(chan struct{})
+	var pongs atomic.Int32
 	conn.SetPongHandler(func(payload string) error {
+		pongs.Add(1)
 		if payload == "newest" {
 			close(newest)
 		}
@@ -245,5 +247,9 @@ func TestHub_ClientPingSurvivesStalledDownlink(t *testing.T) {
 	case <-newest:
 	case <-timeout:
 		t.Fatal("the newest ping was not answered with its payload")
+	}
+	// At most the pong being written when the downlink stalled, and the newest.
+	if got := pongs.Load(); got > 2 {
+		t.Fatalf("pongs = %d, want the replaced ping left unanswered", got)
 	}
 }

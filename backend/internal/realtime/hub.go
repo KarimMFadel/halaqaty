@@ -514,7 +514,9 @@ func (c *hubClient) writePump() {
 		_ = c.conn.SetWriteDeadline(time.Now().Add(c.writeTimeout))
 		if err := c.conn.WriteMessage(messageType, frame); err != nil {
 			c.mu.Lock()
-			if c.closeReason == "" {
+			// After a close reply the write is refused, not failed; the read
+			// loop names the reason.
+			if c.closeReason == "" && !errors.Is(err, websocket.ErrCloseSent) {
 				c.closeReason = closeReasonWriteFailed
 			}
 			c.mu.Unlock()

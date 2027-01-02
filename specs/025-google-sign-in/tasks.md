@@ -36,7 +36,7 @@
 - [ ] T018 [M] Controller tests, then the three states in `auth_controller.dart`: each scenario of US1 to US3, a double press, a lost connection at each step, a lost answer to "Create account", a restart at each step, a start with a leftover sign-in and no note, a restore that answers `503` and then `409`, a changed Google address
 - [ ] T019 [P] [W] The same in `store.ts`, with two tabs of two people at each step
 - [ ] T020 [M] Routes of the three states, legal pages open from each; router tests
-- [ ] T021 [M] Widget tests for every state of FR-008, then the welcome, sign-in, confirmation, connecting and create-account screens. Move the tests of `auth_screens`, `integration_test/` and the visual suites in the same change
+- [ ] T021 [M] First add the sentence of an address held by another Google account ([research 11](research.md#11-what-the-real-project-showed-2027-01-02)) to the sample and show it to Karim. Widget tests for every state of FR-008, then the welcome, sign-in, confirmation, connecting and create-account screens. Move the tests of `auth_screens`, `integration_test/` and the visual suites in the same change
 - [ ] T022 [P] [W] The same in `features/account/`; the invitation kept through every step; the message for browsers inside other apps, and the one after signing out
 - [ ] T023 [M] Google is hidden on iPhone, with a test
 
@@ -59,7 +59,7 @@
 - [ ] T032 Release signing in `build.gradle.kts` from a file outside the repository, and a guide for Karim to make the key. Only release builds fail without it. Try a shrunk release build with Google
 - [ ] T033 [W] The content policy in `frontend/README.md`, tried with a production build behind it
 - [ ] T034 A confirmed email-and-password account for the store reviewers, with steps in English; Karim keeps its password
-- [ ] T035 The checks of `quickstart.md`, on the emulator and then on a real phone with the release key. Ask Karim before the phone
+- [ ] T035 The checks of `quickstart.md`, and entering with the new password after the reset of an address that someone else held, on the emulator and then on a real phone with the release key. Ask Karim before the phone
 - [ ] T036 `$docs-guard`; `FEATURES.md`, `TASK_TRACKER.md` and the technology register with the new library; last attack review of the whole feature after all tests, with the questions of plan "Security"; fix until every role gives 90% or more. Pull request 5
 
 ## Phase 8: Before the public launch

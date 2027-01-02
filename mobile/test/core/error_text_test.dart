@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/identity/identity_provider.dart';
 
 DioException _failure([Object? body]) {
   final options = RequestOptions(path: '/');
@@ -81,5 +82,31 @@ void main() {
       expect(english, isNot(refused[field]));
     }
     expect(fieldErrorText(refused, 'name', rtl: true), isNull);
+  });
+
+  test('every failure of the sign-in provider has its words', () {
+    for (final kind in IdentityFailureKind.values) {
+      expect(
+          errorText(kind.name, rtl: false),
+          switch (kind) {
+            IdentityFailureKind.offline =>
+              'Could not connect. Check your internet, then try again.',
+            IdentityFailureKind.wrongCredentials =>
+              'The email or password is incorrect.',
+            IdentityFailureKind.invalidEmail =>
+              'The email address is not valid.',
+            IdentityFailureKind.weakPassword =>
+              'The password is too weak. Choose a stronger one.',
+            IdentityFailureKind.emailInUse =>
+              'This email is already used by another account.',
+            IdentityFailureKind.tooManyRequests =>
+              'Too many attempts. Wait a little, then try again.',
+            IdentityFailureKind.disabled => 'This account is disabled.',
+            IdentityFailureKind.ended ||
+            IdentityFailureKind.otherAccount ||
+            IdentityFailureKind.unknown =>
+              'Something went wrong. Please try again.',
+          });
+    }
   });
 }

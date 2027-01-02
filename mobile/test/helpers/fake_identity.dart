@@ -48,11 +48,18 @@ class FakeIdentity implements Identity {
     return fresh ? 'fresh-$bearer' : await (heldToken ?? Future.value(bearer));
   }
 
+  /// Who signs in next.
+  SignedInPerson nextPerson = signedInPerson;
+
+  /// Refuses signing in and registering, when set.
+  IdentityFailureKind? signInFailure;
+
   @override
   Future<void> signInWithPassword(
       {required String email, required String password}) async {
     log.add('signIn:$email');
-    current ??= signedInPerson;
+    if (signInFailure case final kind?) throw IdentityFailure(kind);
+    current = nextPerson;
     announce(current);
   }
 
@@ -85,6 +92,9 @@ class FakeIdentity implements Identity {
 
   @override
   Future<void> confirmWithPassword(String password) async {
+    if (current == null) {
+      throw const IdentityFailure(IdentityFailureKind.ended);
+    }
     // A real check is never finished within the same frame.
     await Future<void>.delayed(confirmationTime);
     if (onConfirm case final check?) {

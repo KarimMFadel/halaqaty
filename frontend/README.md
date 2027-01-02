@@ -79,7 +79,7 @@ Before that: register a web app in the Firebase project, fill `.env.example`'s v
 - **Direction:** logical classes only (`ms-`, `pe-`, `start-`, `text-start`). An icon that points somewhere takes the class `flip`.
 - **Colours:** token classes only (`bg-surface`, `text-muted`, `bg-primary`).
 - **Accessibility:** WCAG 2.1 AA, a label for every control, 48 px targets, everything by keyboard.
-- **LiveKit** is imported only in `src/features/sessions/livekitMediaSession.ts` (ADR-015).
+- **LiveKit** is imported only in `src/features/sessions/livekitMediaSession.ts` (ADR-015). **Sign-in** and its error codes stay in `src/auth/identity.ts`; the rest uses its neutral names (ADR-049).
 - **Routes:** pages load with `lazy`. A feature never edits another feature's folder; it links to its paths.
 
 ## Paths

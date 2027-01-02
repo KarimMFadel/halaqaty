@@ -77,8 +77,11 @@ async function attempt<T>(action: () => Promise<T>, special: Record<string, Iden
   try {
     return await action()
   } catch (error) {
-    const code = String((error as { code?: unknown } | null)?.code)
+    const code = (error as { code?: unknown } | null)?.code
+    // Not an answer of the provider, such as a failure of the browser's storage.
+    if (typeof code !== 'string' || !code.startsWith('auth/')) throw error
     const kind = special[code] ?? kinds[code] ?? 'unknown'
+    // Only the code: the error itself can carry the email or a token.
     if (kind === 'unknown') console.debug('Sign-in provider:', code)
     throw new IdentityFailure(kind)
   }

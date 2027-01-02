@@ -63,6 +63,21 @@ it.each([
   await expect(identity.identityToken()).rejects.toMatchObject({ code: kind })
 })
 
+// The reset page shows both as sent. Any other name would tell whether the email has an account.
+it.each([
+  ['auth/user-not-found', 'ended'],
+  ['auth/user-disabled', 'disabled'],
+])('names %s at a password reset %s', async (code, kind) => {
+  provider.reset.mockRejectedValue(refusal(code))
+  await expect(identity.sendPasswordReset('a@example.com', 'ar')).rejects.toMatchObject({ code: kind })
+})
+
+it('passes on what is not an answer of the provider', async () => {
+  const storage = new DOMException('closed', 'InvalidStateError')
+  getIdToken.mockRejectedValue(storage)
+  await expect(identity.identityToken()).rejects.toBe(storage)
+})
+
 it('has no token when nobody is signed in', async () => {
   provider.auth.currentUser = null
   expect(identity.hasIdentity()).toBe(false)

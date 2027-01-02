@@ -2110,4 +2110,27 @@ void main() {
     expect(storage.values['halaqaty_local_cleanup_pending'], 'user:old-user');
     expect(controller.state.errorMessage, authLocalCleanupError);
   });
+
+  for (final isNew in [false, true]) {
+    test('a refused ${isNew ? 'registration' : 'sign-in'} says why', () async {
+      final harness = _Harness();
+      addTearDown(harness.dispose);
+      await harness.settle();
+      harness.auth.signInFailure = IdentityFailureKind.tooManyRequests;
+      if (isNew) {
+        await harness.controller.register(
+            email: 'a@b.com',
+            password: 'password',
+            displayName: 'Name',
+            preferredLanguage: 'ar');
+      } else {
+        await harness.signIn();
+      }
+      final state = harness.controller.state;
+      expect(state.isAuthenticated, isFalse);
+      expect(state.isLoading, isFalse);
+      expect(errorText(state.errorMessage!, rtl: false),
+          'Too many attempts. Wait a little, then try again.');
+    });
+  }
 }

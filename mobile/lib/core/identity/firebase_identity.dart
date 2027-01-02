@@ -29,7 +29,11 @@ class FirebaseIdentity implements Identity {
   final FirebaseAuth _auth;
 
   @override
-  Stream<SignedInPerson?> get changes => _auth.authStateChanges().map(_person);
+  Stream<SignedInPerson?> get changes =>
+      _auth.authStateChanges().map(_person).handleError(
+            (Object error) => throw _failure(error as FirebaseException),
+            test: (error) => error is FirebaseException,
+          );
 
   @override
   SignedInPerson? get current => _person(_auth.currentUser);
@@ -96,13 +100,20 @@ class FirebaseIdentity implements Identity {
     try {
       return await action();
     } on FirebaseException catch (error, stack) {
-      final kind = error.code == 'user-not-found'
-          ? unknownPerson
-          : _kinds[error.code] ?? IdentityFailureKind.unknown;
-      if (kDebugMode && kind == IdentityFailureKind.unknown) {
-        debugPrint('Sign-in provider: ${error.code}');
-      }
-      Error.throwWithStackTrace(IdentityFailure(kind), stack);
+      Error.throwWithStackTrace(
+          error.code == 'user-not-found'
+              ? IdentityFailure(unknownPerson)
+              : _failure(error),
+          stack);
     }
+  }
+
+  static IdentityFailure _failure(FirebaseException error) {
+    final kind = _kinds[error.code] ?? IdentityFailureKind.unknown;
+    if (kDebugMode && kind == IdentityFailureKind.unknown) {
+      // Only the code: the error itself can carry the email.
+      debugPrint('Sign-in provider: ${error.code}');
+    }
+    return IdentityFailure(kind);
   }
 }

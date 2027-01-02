@@ -17,7 +17,9 @@ class _Firebase extends Fake implements FirebaseAuth {
   }
 
   @override
-  Stream<User?> authStateChanges() => Stream.fromIterable([currentUser, null]);
+  Stream<User?> authStateChanges() => refusal == null
+      ? Stream.fromIterable([currentUser, null])
+      : Stream.error(FirebaseAuthException(code: refusal!));
 
   @override
   Future<UserCredential> signInWithEmailAndPassword(
@@ -154,6 +156,12 @@ void main() {
     expect(identity.current?.id, 'person-1');
     final seen = await identity.changes.toList();
     expect(seen.map((person) => person?.id), ['person-1', null]);
+  });
+
+  test('a failure of the changes is neutral too', () async {
+    firebase.refusal = 'user-disabled';
+    await expectLater(
+        identity.changes.first, _fails(IdentityFailureKind.disabled));
   });
 
   test('a fresh token is asked for only when wanted', () async {

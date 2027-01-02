@@ -5,7 +5,12 @@ import tseslint from 'typescript-eslint'
 
 // Each provider stays behind one file: media by ADR-015, sign-in with its error codes by ADR-049.
 const mediaProvider = { packages: 'livekit-client' }
-const signInProvider = { packages: '@?firebase', codes: '^auth/[a-z-]+$' }
+const signInProvider = { packages: '@?firebase', codes: '^auth/' }
+
+const anyString = (pattern, inside, message) => {
+  const regex = pattern.replaceAll('/', '\\u002F')
+  return [`${inside} Literal[value=/${regex}/]`, `${inside} TemplateElement[value.raw=/${regex}/]`].map((selector) => ({ selector: selector.trim(), message }))
+}
 
 // One list for both, because a later block replaces the whole rule of an earlier one.
 const keepBehindOneFile = (...providers) => ({
@@ -13,8 +18,9 @@ const keepBehindOneFile = (...providers) => ({
   'no-restricted-syntax': [
     'error',
     ...providers.flatMap(({ packages, codes }) => [
-      { selector: `ImportExpression[source.value=/^${packages}(\\u002F|$)/]`, message: 'Use the file that holds this provider.' },
-      ...(codes ? [{ selector: `Literal[value=/${codes.replaceAll('/', '\\u002F')}/]`, message: 'Use the neutral name of this failure.' }] : []),
+      // `import()` of a value or a type, quoted or as a template.
+      ...['ImportExpression', 'TSImportType'].flatMap((place) => anyString(`^${packages}(/|$)`, place, 'Use the file that holds this provider.')),
+      ...(codes ? anyString(codes, '', 'Use the neutral name of this failure.') : []),
     ]),
   ],
 })

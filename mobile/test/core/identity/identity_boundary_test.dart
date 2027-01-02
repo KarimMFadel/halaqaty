@@ -14,11 +14,14 @@ const _pushFiles = {
 
 void main() {
   test('only one file knows the sign-in provider and its error codes', () {
-    final codes =
-        RegExp(r"^  '([A-Za-z_-]+)': IdentityFailureKind\.", multiLine: true)
-            .allMatches(File(_boundary).readAsStringSync())
-            .map((match) => match.group(1)!)
-            .toList();
+    final boundary = File(_boundary).readAsStringSync();
+    final start = boundary.indexOf('const _kinds = {');
+    final kinds = boundary.substring(start, boundary.indexOf('};', start));
+    final codes = RegExp("'([A-Za-z_-]+)':")
+        .allMatches(kinds)
+        .map((match) => match.group(1)!)
+        .toList();
+    expect(codes, hasLength('IdentityFailureKind.'.allMatches(kinds).length));
     expect(codes, contains('wrong-password'));
     final forbidden = RegExp("package:(firebase_auth|google_sign_in)|"
         "['\"](${codes.join('|')})['\"]");

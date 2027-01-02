@@ -274,6 +274,10 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                 : shown;
                             final terminalError =
                                 state.terminalFailures[message.id];
+                            // The pinned list follows a pin made here; the
+                            // loaded message does not.
+                            final isPinned = discovery.pinnedMessages
+                                .any((pinned) => pinned.id == message.id);
                             return Column(
                               children: [
                                 Builder(
@@ -303,14 +307,15 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                               userId: currentUserId ?? '',
                                               isTeacher: isTeacher,
                                               now: DateTime.now().toUtc()),
+                                      isPinned: isPinned,
                                       onTogglePin: !canPin
                                           ? null
                                           : () => unawaited(
-                                                message.pinnedAt == null
-                                                    ? _discovery.pin(
+                                                isPinned
+                                                    ? _discovery.unpin(
                                                         widget.circleId,
                                                         message.id)
-                                                    : _discovery.unpin(
+                                                    : _discovery.pin(
                                                         widget.circleId,
                                                         message.id),
                                               ),

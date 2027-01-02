@@ -227,7 +227,10 @@ void main() {
           _message('not-pinned'),
         ]));
       await _pumpChat(tester,
-          direction: TextDirection.ltr, api: api, myRole: role);
+          direction: TextDirection.ltr,
+          api: api,
+          myRole: role,
+          discovery: _discovery(_PinsApi(['pinned'])));
 
       expect(find.byType(ChatMessageBubble), findsNWidgets(2));
       final offered =
@@ -243,6 +246,26 @@ void main() {
       }
     });
   }
+
+  testWidgets('a pin made here can be taken back at once', (tester) async {
+    final api = _FakeChatApi()..pages.add(_page([_message('m1')]));
+    final pins = _PinsApi([]);
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: api,
+        myRole: CircleRole.teacher,
+        discovery: _discovery(pins));
+
+    await tester.tap(find.byTooltip('Pin message'));
+    await tester.pumpAndSettle();
+    expect(pins.pinned, ['m1']);
+    expect(find.byTooltip('Pin message'), findsNothing);
+
+    await tester.tap(find.byTooltip('Unpin message'));
+    await tester.pumpAndSettle();
+    expect(pins.pinned, isEmpty);
+    expect(find.byTooltip('Pin message'), findsOneWidget);
+  });
 
   testWidgets(
       'renders message text literally without interpreting markup (RTL + LTR)',
@@ -1479,6 +1502,49 @@ class _SearchApi implements ChatDiscoveryApi {
           statusCode: 503, code: 'ERR_UNAVAILABLE', message: 'unavailable');
     }
     return _page([_message('search-match', content: 'Matching message')]);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+ChatDiscoveryController _discovery(ChatDiscoveryApi api) =>
+    ChatDiscoveryController(
+        api, () async => (token: 'token', sessionId: 'session', userId: _meId));
+
+/// A server that keeps the pinned messages.
+class _PinsApi implements ChatDiscoveryApi {
+  _PinsApi(this.pinned);
+
+  List<String> pinned;
+
+  ChatMessage _pinned(String id) =>
+      _message(id, pinnedAt: DateTime.utc(2026, 9, 3, 13));
+
+  @override
+  Future<List<ChatMessage>> listPinnedMessages(
+          {required String token,
+          required String sessionId,
+          required String circleId}) async =>
+      pinned.map(_pinned).toList();
+
+  @override
+  Future<ChatMessage> pinMessage(
+      {required String token,
+      required String sessionId,
+      required String circleId,
+      required String messageId}) async {
+    pinned = [messageId, ...pinned];
+    return _pinned(messageId);
+  }
+
+  @override
+  Future<void> unpinMessage(
+      {required String token,
+      required String sessionId,
+      required String circleId,
+      required String messageId}) async {
+    pinned = pinned.where((id) => id != messageId).toList();
   }
 
   @override

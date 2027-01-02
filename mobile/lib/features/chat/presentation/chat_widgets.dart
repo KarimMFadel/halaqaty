@@ -20,6 +20,7 @@ class ChatMessageBubble extends StatelessWidget {
     required this.isOwn,
     this.canDelete = false,
     this.onDelete,
+    this.isPinned = false,
     this.onTogglePin,
     this.hasTerminalFailure = false,
     this.readers = const [],
@@ -37,6 +38,9 @@ class ChatMessageBubble extends StatelessWidget {
   final bool isRead;
   final bool canDelete;
   final VoidCallback? onDelete;
+
+  /// Whether the circle's pinned list holds it; the button then unpins.
+  final bool isPinned;
   final VoidCallback? onTogglePin;
 
   /// A terminally failed draft shows the failure strip instead of the
@@ -53,8 +57,8 @@ class ChatMessageBubble extends StatelessWidget {
         ? labels.memberFallback
         : localizedPersonName(message.senderName!, rtl: rtl);
     final pinLabel = Directionality.of(context) == TextDirection.rtl
-        ? (message.pinnedAt == null ? 'تثبيت الرسالة' : 'إلغاء تثبيت الرسالة')
-        : (message.pinnedAt == null ? 'Pin message' : 'Unpin message');
+        ? (isPinned ? 'إلغاء تثبيت الرسالة' : 'تثبيت الرسالة')
+        : (isPinned ? 'Unpin message' : 'Pin message');
 
     return Align(
       // Own messages sit on the directional end: right in LTR, left in RTL.
@@ -125,9 +129,8 @@ class ChatMessageBubble extends StatelessWidget {
                       style: IconButton.styleFrom(
                         foregroundColor: colorScheme.onSurface,
                       ),
-                      icon: Icon(message.pinnedAt == null
-                          ? Icons.push_pin_outlined
-                          : Icons.push_pin),
+                      icon: Icon(
+                          isPinned ? Icons.push_pin : Icons.push_pin_outlined),
                       onPressed: onTogglePin,
                     ),
                   ),

@@ -102,9 +102,8 @@ func (m *AuthMiddleware) requireBearer(next http.Handler, checkRevoked bool) htt
 }
 
 // RequireVerifiedFirebase validates only the Firebase bearer token and sets an
-// AuthPrincipal with FirebaseUID, Email, and Claims. The local UserID is left
-// empty because the user row is created by the downstream registration handler.
-// It is used exclusively for the registration endpoint.
+// AuthPrincipal without the local UserID, because registration, sign-in, restore
+// and the deletion of a closed account find the account themselves.
 func (m *AuthMiddleware) RequireVerifiedFirebase(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if m == nil || m.verifier == nil {
@@ -131,11 +130,12 @@ func (m *AuthMiddleware) RequireVerifiedFirebase(next http.Handler) http.Handler
 		}
 
 		principal := AuthPrincipal{
-			FirebaseUID:      decoded.UID,
-			Email:            decoded.Email,
-			Claims:           decoded.Claims,
-			AuthTime:         decoded.AuthTime,
-			TokensValidAfter: decoded.TokensValidAfter,
+			FirebaseUID:        decoded.UID,
+			Email:              decoded.Email,
+			AuthTime:           decoded.AuthTime,
+			TokensValidAfter:   decoded.TokensValidAfter,
+			WayDisconnected:    decoded.WayDisconnected,
+			GoogleEmailChanged: decoded.GoogleEmailChanged,
 		}
 		m.metrics.RecordRequest(time.Since(start))
 		next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))
@@ -272,7 +272,6 @@ func (m *AuthMiddleware) authenticateBearer(r *http.Request, checkRevoked bool) 
 		UserID:      localUserID,
 		FirebaseUID: decoded.UID,
 		Email:       decoded.Email,
-		Claims:      decoded.Claims,
 		AuthTime:    decoded.AuthTime,
 	}, nil
 }

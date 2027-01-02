@@ -18,6 +18,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // returnStore answers sign-ins for one closed or open account.
@@ -55,7 +56,7 @@ func (revocationFails) VerifyAndCheckRevoked(context.Context, string) (*auth.Dec
 
 func sendReturn(t *testing.T, store *returnStore, verifier auth.TokenVerifier, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	return sendTo(t, auth.NewHandler(auth.NewService(store, nil, time.Hour)), verifier, path, body)
+	return sendTo(t, auth.NewHandler(auth.NewService(store, &testsupport.SignIns{}, nil, time.Hour)), verifier, path, body)
 }
 
 func sendTo(t *testing.T, handler *auth.Handler, verifier auth.TokenVerifier, path, body string) *httptest.ResponseRecorder {
@@ -86,7 +87,8 @@ func TestAccountReturnContract_Answers(t *testing.T) {
 	}{
 		{"sign-in, open or deactivated", "/auth/sessions", `{}`, nil, 200, ""},
 		{"sign-in, waiting for erasure", "/auth/sessions", `{}`, pendingDeletion, 403, "ERR_ACCOUNT_PENDING_DELETION"},
-		{"sign-in, old token, date passed, or unknown", "/auth/sessions", `{}`, auth.ErrAccountDeleted, 401, httpconst.ErrorCodeUnauthorized},
+		{"sign-in, old token, date passed, or erased", "/auth/sessions", `{}`, auth.ErrAccountDeleted, 401, httpconst.ErrorCodeUnauthorized},
+		{"sign-in, no account yet", "/auth/sessions", `{}`, auth.ErrAccountNotRegistered, 404, "ERR_ACCOUNT_NOT_REGISTERED"},
 		{"sign-in, database failure", "/auth/sessions", `{}`, errors.New("db-host down"), 500, httpconst.ErrorCodeInternalServerError},
 		{"restore", "/auth/reactivation", `{"confirm":true}`, nil, 200, ""},
 		{"restore with a device name", "/auth/reactivation", `{"confirm":true,"device_name":"Pixel"}`, nil, 200, ""},
@@ -94,6 +96,7 @@ func TestAccountReturnContract_Answers(t *testing.T) {
 		{"restore, unknown field", "/auth/reactivation", `{"confirm":true,"user_id":"x"}`, nil, 400, httpconst.ErrorCodeValidationFailed},
 		{"restore, nothing waits for erasure", "/auth/reactivation", `{"confirm":true}`, auth.ErrNotPendingDeletion, 409, httpconst.ErrorCodeConflict},
 		{"restore, old token or date passed", "/auth/reactivation", `{"confirm":true}`, auth.ErrAccountDeleted, 401, httpconst.ErrorCodeUnauthorized},
+		{"restore, unknown identity", "/auth/reactivation", `{"confirm":true}`, auth.ErrAccountNotRegistered, 401, httpconst.ErrorCodeUnauthorized},
 		{"restore, database failure", "/auth/reactivation", `{"confirm":true}`, errors.New("db-host down"), 503, httpconst.ErrorCodeServiceUnavailable},
 		{"register, waiting for erasure", "/auth/register", register, pendingDeletion, 403, "ERR_ACCOUNT_PENDING_DELETION"},
 		{"register, deactivated or old token", "/auth/register", register, auth.ErrAccountDeleted, 401, httpconst.ErrorCodeUnauthorized},
@@ -181,12 +184,14 @@ func TestClosedAccountDeletionContract(t *testing.T) {
 		{"old sign-in", `{"confirm":true}`, signInAge(6 * time.Minute), nil, 401, 0},
 		{"revoked token", `{"confirm":true}`, revocationFails{signInAge(time.Minute)}, nil, 401, 0},
 		{"open account", `{"confirm":true}`, signInAge(time.Minute), auth.ErrNotClosedByStaff, 409, 1},
-		{"unknown account", `{"confirm":true}`, signInAge(time.Minute), auth.ErrAccountDeleted, 401, 1},
+		{"unknown account", `{"confirm":true}`, signInAge(time.Minute), auth.ErrAccountNotRegistered, 401, 1},
+		{"way no longer connected", `{"confirm":true}`, signInFacts{WayDisconnected: true}, nil, 202, 1},
+		{"Google email changed", `{"confirm":true}`, signInFacts{GoogleEmailChanged: true}, nil, 202, 1},
 		{"database failure", `{"confirm":true}`, signInAge(time.Minute), errors.New("db-host down"), 503, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &closedErasure{err: tc.storeErr}
-			handler := auth.NewHandler(auth.NewService(&returnStore{}, nil, time.Hour))
+			handler := auth.NewHandler(auth.NewService(&returnStore{}, &testsupport.SignIns{}, nil, time.Hour))
 			handler.SetClosedAccountErasure(store, logging.NewAuditLogger(slog.New(slog.DiscardHandler)))
 			rec := sendTo(t, handler, tc.verifier, "/auth/closed-account/deletion", tc.body)
 			if rec.Code != tc.status || store.calls != tc.calls || strings.Contains(rec.Body.String(), "db-host") {
@@ -208,5 +213,126 @@ func TestAccountReturnContract_NeedsARevocationCheck(t *testing.T) {
 		if len(store.signIns) != 0 {
 			t.Fatalf("%s reached the store", path)
 		}
+	}
+}
+
+// signInFacts is a sign-in of a minute ago with facts that the check found.
+type signInFacts auth.DecodedToken
+
+func (f signInFacts) Verify(ctx context.Context, token string) (*auth.DecodedToken, error) {
+	decoded, err := signInAge(time.Minute).Verify(ctx, token)
+	decoded.TokensValidAfter, decoded.WayDisconnected, decoded.GoogleEmailChanged = f.TokensValidAfter, f.WayDisconnected, f.GoogleEmailChanged
+	return decoded, err
+}
+
+func (f signInFacts) VerifyAndCheckRevoked(ctx context.Context, token string) (*auth.DecodedToken, error) {
+	return f.Verify(ctx, token)
+}
+
+// touchedStore fails the test when a refused sign-in reaches the accounts.
+type touchedStore struct {
+	returnStore
+	t *testing.T
+}
+
+func (s *touchedStore) StartSession(context.Context, auth.SignIn) (string, bool, error) {
+	s.t.Error("a refused sign-in looked up an account")
+	return "", false, auth.ErrAccountDeleted
+}
+
+func (s *touchedStore) UpsertUserByFirebaseUID(context.Context, string, string) (auth.User, bool, error) {
+	s.t.Error("a refused sign-in looked up an account")
+	return auth.User{}, false, auth.ErrAccountDeleted
+}
+
+var waysIn = map[string]string{"/auth/sessions": `{}`, "/auth/reactivation": `{"confirm":true}`, "/auth/register": `{"display_name":"Maryam"}`}
+
+// F-025: these sign-ins are refused before any account is looked up.
+func TestSignInContract_RefusedBeforeAnyAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		facts  signInFacts
+		status int
+		code   string
+	}{
+		{"way no longer connected", signInFacts{WayDisconnected: true}, 401, httpconst.ErrorCodeUnauthorized},
+		{"sign-ins ended since", signInFacts{TokensValidAfter: time.Now()}, 401, httpconst.ErrorCodeUnauthorized},
+		{"Google email changed", signInFacts{GoogleEmailChanged: true}, 403, "ERR_GOOGLE_EMAIL_CHANGED"},
+	} {
+		for path, body := range waysIn {
+			t.Run(tc.name+path, func(t *testing.T) {
+				rec := sendTo(t, auth.NewHandler(auth.NewService(&touchedStore{t: t}, &testsupport.SignIns{}, nil, time.Hour)), tc.facts, path, body)
+				expectClosureError(t, rec, tc.status, tc.code)
+			})
+		}
+	}
+}
+
+func TestSignInContract_SecondCheckWithoutAnAnswer(t *testing.T) {
+	for path, body := range waysIn {
+		store := &openStore{}
+		signIns := &testsupport.SignIns{ReadErr: errors.New("firebase-host down")}
+		rec := sendTo(t, auth.NewHandler(auth.NewService(store, signIns, nil, time.Hour)), signInAge(time.Minute), path, body)
+		expectClosureError(t, rec, 503, httpconst.ErrorCodeServiceUnavailable)
+		if store.revoked != 1 || strings.Contains(rec.Body.String(), "firebase-host") {
+			t.Errorf("%s: revoked %d sessions, answered %s", path, store.revoked, rec.Body)
+		}
+	}
+}
+
+// openStore holds one open account.
+type openStore struct {
+	createSessionStubStore
+	revoked int
+	endErr  error
+}
+
+func (s *openStore) UpsertUserByFirebaseUID(context.Context, string, string) (auth.User, bool, error) {
+	return auth.User{ID: testLocalUserID}, false, nil
+}
+
+func (s *openStore) Revoke(context.Context, string, time.Time) error { s.revoked++; return nil }
+
+func (s *openStore) EndAllDevices(context.Context, string, string) error { return s.endErr }
+
+func TestLogoutAllContract(t *testing.T) {
+	down := errors.New("db-host down")
+	for _, tc := range []struct {
+		name, body       string
+		sessionID        string
+		endErr, storeErr error
+		status           int
+		code             string
+	}{
+		{"all devices", `{"confirm":true}`, testSessionID, nil, nil, 204, ""},
+		{"not confirmed", `{"confirm":false}`, testSessionID, nil, nil, 400, httpconst.ErrorCodeValidationFailed},
+		{"empty body", `{}`, testSessionID, nil, nil, 400, httpconst.ErrorCodeValidationFailed},
+		{"unknown field", `{"confirm":true,"user_id":"x"}`, testSessionID, nil, nil, 400, httpconst.ErrorCodeValidationFailed},
+		{"no session", `{"confirm":true}`, "", nil, nil, 401, httpconst.ErrorCodeSessionMissing},
+		{"Firebase fails", `{"confirm":true}`, testSessionID, down, nil, 503, httpconst.ErrorCodeServiceUnavailable},
+		{"database fails", `{"confirm":true}`, testSessionID, nil, down, 503, httpconst.ErrorCodeServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := auth.NewService(&openStore{endErr: tc.storeErr}, &testsupport.SignIns{EndErr: tc.endErr}, nil, time.Hour)
+			router := api.NewRouter(api.MiddlewareSet{
+				Auth: middleware.NewAuthMiddleware(signInAge(time.Hour), auth.NewSessionService(time.Hour),
+					&stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID, expiresAt: time.Now().Add(time.Hour)}),
+				AuthHandler: auth.NewHandler(service),
+			})
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout-all", strings.NewReader(tc.body))
+			req.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
+			req.Header.Set(httpconst.HeaderAuthorization, bearerValid)
+			req.Header.Set(httpconst.HeaderSessionID, tc.sessionID)
+			rec := httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			if tc.code != "" {
+				expectClosureError(t, rec, tc.status, tc.code)
+			} else if rec.Code != tc.status || rec.Body.Len() != 0 {
+				t.Fatalf("got %d %s, want %d without a body", rec.Code, rec.Body, tc.status)
+			}
+			if strings.Contains(rec.Body.String(), "db-host") {
+				t.Fatalf("the answer shows an internal error: %s", rec.Body)
+			}
+		})
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // passwordSafetyStore records every value written to the store so tests can
@@ -58,6 +59,8 @@ func (s *passwordSafetyStore) ClosedAccountAnswer(context.Context, string, time.
 
 func (s *passwordSafetyStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
+func (*passwordSafetyStore) EndAllDevices(context.Context, string, string) error { return nil }
+
 // containsPassword returns true if the string contains a "password" key in any
 // case variant, indicating a potential plaintext credential leak.
 func containsPassword(s string) bool {
@@ -90,7 +93,7 @@ func (s *safetyMiddlewareStore) GetLocalUserIDByFirebaseUID(_ context.Context, _
 }
 
 func buildPasswordSafetyHandler(store *passwordSafetyStore) http.Handler {
-	svc := auth.NewService(store, nil, 24*time.Hour)
+	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 24*time.Hour)
 	handler := auth.NewHandler(svc)
 	sessionSvc := auth.NewSessionService(24 * time.Hour)
 	mwStore := &safetyMiddlewareStore{userID: "safety-user"}
@@ -168,7 +171,7 @@ func TestPasswordStorageSafety_RegisterResponseNoPassword(t *testing.T) {
 func TestPasswordStorageSafety_CreateSessionResponseNoPassword(t *testing.T) {
 	store := &passwordSafetyStore{}
 	sessionSvc := auth.NewSessionService(24 * time.Hour)
-	svc := auth.NewService(store, nil, 24*time.Hour)
+	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 24*time.Hour)
 	handler := auth.NewHandler(svc)
 	mwStore := &safetyMiddlewareStore{userID: "safety-user"}
 	mw := middleware.NewAuthMiddleware(&safetyVerifier{}, sessionSvc, mwStore)
@@ -214,7 +217,7 @@ func TestPasswordStorageSafety_ErrorResponseNoPassword(t *testing.T) {
 func TestPasswordStorageSafety_StoredSessionNoPassword(t *testing.T) {
 	store := &passwordSafetyStore{}
 	sessionSvc := auth.NewSessionService(24 * time.Hour)
-	svc := auth.NewService(store, nil, 24*time.Hour)
+	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 24*time.Hour)
 	handler := auth.NewHandler(svc)
 	mwStore := &safetyMiddlewareStore{userID: "safety-user"}
 	mw := middleware.NewAuthMiddleware(&safetyVerifier{}, sessionSvc, mwStore)

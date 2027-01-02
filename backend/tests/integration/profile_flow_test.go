@@ -14,6 +14,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 const (
@@ -32,7 +33,7 @@ func TestProfileFlow_ReadUpdateRead(t *testing.T) {
 		},
 	}
 
-	authService := auth.NewService(store, nil, 24*time.Hour)
+	authService := auth.NewService(store, &testsupport.SignIns{}, nil, 24*time.Hour)
 	authHandler := auth.NewHandler(authService)
 	profileService := profile.NewService(store)
 	profileHandler := profile.NewHandler(profileService)
@@ -287,3 +288,5 @@ func (s *profileFlowStore) UpdateByUserID(_ context.Context, in profile.UpdateIn
 func profileStrPtr(value string) *string {
 	return &value
 }
+
+func (*profileFlowStore) EndAllDevices(context.Context, string, string) error { return nil }

@@ -83,8 +83,9 @@ paths:
         record and create a backend session for this device. The Firebase UID is
         derived solely from the verified bearer token; it is never accepted in the
         request body. Idempotent for the same Firebase identity.
-        Email not confirmed, and a Google account whose email differs, are refused
-        before any account is looked up (F-025, approved; not built yet).
+        A sign-in that ended, by a way no longer connected, or by a Google account
+        whose email differs is refused before any account is looked up. Refusing an
+        email that is not confirmed is approved and not built yet (F-025).
       requestBody:
         required: true
         content:
@@ -131,9 +132,10 @@ paths:
         here: a sign-in made after the closure gets 403 with the date.
         After a password reset, it revokes the account's sessions from before
         the reset and removes their push tokens.
-        Email not confirmed, and a Google account whose email differs, are refused
-        before any account is looked up. ERR_ACCOUNT_NOT_REGISTERED tells the app to
-        offer "Create account" (F-025, approved; not built yet).
+        A sign-in that ended, by a way no longer connected, or by a Google account
+        whose email differs is refused before any account is looked up. Refusing an
+        email that is not confirmed is approved and not built yet (F-025).
+        ERR_ACCOUNT_NOT_REGISTERED tells the app to offer "Create account".
       tags: [Auth]
       summary: Create a current-device backend session
       security:
@@ -179,8 +181,9 @@ paths:
         Requires a token that Firebase confirms was not revoked, whose auth_time
         is later than the closure, before the erasure date. Clears the date and
         creates a session. Circle ownership and archived circles do not return.
-        Email not confirmed, and a Google account whose email differs, are refused
-        before any account is looked up (F-025, approved; not built yet). After a 503
+        A sign-in that ended, by a way no longer connected, or by a Google account
+        whose email differs is refused before any account is looked up. Refusing an
+        email that is not confirmed is approved and not built yet (F-025). After a 503
         the account may already be open: call POST /auth/sessions once.
       security:
         - BearerAuth: []
@@ -291,8 +294,8 @@ paths:
       tags: [Auth]
       summary: Sign out of every device
       description: |
-        F-025 (ADR-049), approved; not built yet. Ends the Firebase sign-ins of the
-        person, then all backend sessions and push tokens, the caller's too.
+        Ends the Firebase sign-ins of the person, then all backend sessions and push
+        tokens, the caller's too (ADR-049).
         Success is answered only after both. Uses the plain session check, so the
         same request with the same token may be repeated after a 503.
       requestBody:

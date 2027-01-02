@@ -274,10 +274,14 @@ func (r *Router) registerRoutes() {
 		var logoutHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
+		logoutAllHandler := logoutHandler
 		if authH != nil {
-			logoutHandler = http.HandlerFunc(authH.Logout)
+			logoutHandler, logoutAllHandler = http.HandlerFunc(authH.Logout), http.HandlerFunc(authH.LogoutAll)
 		}
 		r.mux.Handle(routeAuthLogout, r.requireWithUserLimit(logoutHandler))
+		// The plain check, not the revocation check: a repeat after a partial
+		// failure comes with a token that Firebase has already ended.
+		r.mux.Handle(routeAuthLogoutAll, r.requireWithUserLimit(logoutAllHandler))
 		var fcmTokenHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})

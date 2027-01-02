@@ -15,6 +15,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // createSessionStubStore satisfies auth.Store for session-creation contract tests.
@@ -45,6 +46,8 @@ func (s *createSessionStubStore) ClosedAccountAnswer(context.Context, string, ti
 }
 func (s *createSessionStubStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
+func (*createSessionStubStore) EndAllDevices(context.Context, string, string) error { return nil }
+
 // revocationCheckedStub confirms that the token was not revoked, as sign-in requires.
 type revocationCheckedStub struct{ *stubVerifier }
 
@@ -54,7 +57,7 @@ func (v revocationCheckedStub) VerifyAndCheckRevoked(ctx context.Context, token 
 
 func buildCreateSessionRoute() http.Handler {
 	store := &createSessionStubStore{}
-	svc := auth.NewService(store, nil, 30*24*time.Hour)
+	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 30*24*time.Hour)
 	h := auth.NewHandler(svc)
 	verifier := revocationCheckedStub{&stubVerifier{token: "valid-token", decoded: testDecodedToken}}
 	repo := &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}

@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func TestNoopAuditLogger_Log_DoesNotPanic(t *testing.T) {
 
 func TestNewService_WithNilAudit_UsesNoopLogger(t *testing.T) {
 	store := &stubServiceStore{}
-	svc := NewService(store, nil, 0)
+	svc := NewService(store, &stubSignIns{}, nil, 0)
 	if svc.audit == nil {
 		t.Fatal("NewService must replace nil audit with noop logger")
 	}
@@ -30,7 +31,7 @@ func TestNewService_WithNilAudit_UsesNoopLogger(t *testing.T) {
 // Log entries outlive a closed account, so they identify people by ID only.
 func TestService_AuditNamesNoEmailOrDevice(t *testing.T) {
 	var logs bytes.Buffer
-	svc := NewService(stubServiceStore{}, logging.NewAuditLogger(slog.New(slog.NewJSONHandler(&logs, nil))), time.Hour)
+	svc := NewService(stubServiceStore{}, &stubSignIns{}, logging.NewAuditLogger(slog.New(slog.NewJSONHandler(&logs, nil))), time.Hour)
 	if _, err := svc.Register(context.Background(), RegisterInput{FirebaseUID: "firebase-secret", Email: "canary@example.com", DisplayName: "Canary Name"}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,4 +67,93 @@ func (stubServiceStore) StartSession(context.Context, SignIn) (string, bool, err
 func (s stubServiceStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
 	return ErrAccountDeleted
 }
-func (stubServiceStore) Revoke(context.Context, string, time.Time) error { return nil }
+func (stubServiceStore) Revoke(context.Context, string, time.Time) error     { return nil }
+func (stubServiceStore) EndAllDevices(context.Context, string, string) error { return nil }
+
+// stubSignIns stands in for the sign-in provider.
+type stubSignIns struct {
+	validAfter      time.Time
+	readErr, endErr error
+	endCalls        int
+}
+
+func (s *stubSignIns) ValidAfter(context.Context, string) (time.Time, error) {
+	return s.validAfter, s.readErr
+}
+
+func (s *stubSignIns) End(ctx context.Context, _ string) error {
+	s.endCalls++
+	return errors.Join(s.endErr, ctx.Err())
+}
+
+// A sign-in that was checked before the person signed out of all devices, and
+// stored after it, gets no session.
+func TestService_SignIn_ChecksAgainAfterTheSessionIsStored(t *testing.T) {
+	signedIn := time.Now().Add(-time.Minute)
+	for _, tc := range []struct {
+		name      string
+		signIns   stubSignIns
+		revokeErr error
+		want      error
+	}{
+		{name: "still valid", signIns: stubSignIns{validAfter: signedIn}},
+		{name: "ended meanwhile", signIns: stubSignIns{validAfter: signedIn.Add(time.Second)}, want: ErrRevokedToken},
+		{name: "provider does not answer", signIns: stubSignIns{readErr: errors.New("down")}, want: ErrRevocationCheckUnavailable},
+		{name: "ended meanwhile and the revocation fails", signIns: stubSignIns{validAfter: signedIn.Add(time.Second)}, revokeErr: errors.New("db down"), want: ErrRevokedToken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &stubAuthStore{revokeErr: tc.revokeErr}
+			session, err := NewService(store, &tc.signIns, nil, time.Hour).SignIn(context.Background(), AuthPrincipal{FirebaseUID: "uid", AuthTime: signedIn}, nil, false)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("SignIn = %v, want %v", err, tc.want)
+			}
+			if (session.SessionID != "") != (tc.want == nil) {
+				t.Errorf("session ID = %q with error %v", session.SessionID, err)
+			}
+			if revoked := len(store.revokedIDs) == 1; revoked != (tc.want != nil && tc.revokeErr == nil) {
+				t.Errorf("revoked sessions = %v", store.revokedIDs)
+			}
+		})
+	}
+}
+
+func TestService_LogoutAll(t *testing.T) {
+	down := errors.New("down")
+	for _, tc := range []struct {
+		name                string
+		endErr              error
+		storeErrs           []error
+		wantErr             bool
+		wantStoreCalls      int
+		wantAudit, notAudit string
+	}{
+		{name: "all ended", wantStoreCalls: 1, wantAudit: `"session.logout_all"`, notAudit: "failure"},
+		{name: "provider fails, nothing else is touched", endErr: down, wantErr: true, wantAudit: "sign_ins_not_ended"},
+		{name: "database fails once", storeErrs: []error{down}, wantStoreCalls: 2, wantAudit: `"session.logout_all"`, notAudit: "failure"},
+		{name: "database keeps failing", storeErrs: []error{down, down, down}, wantErr: true, wantStoreCalls: 3, wantAudit: "sessions_not_ended"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The app disconnected: the work still has to finish.
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			var logs bytes.Buffer
+			store, signIns := &stubAuthStore{endErrs: tc.storeErrs}, &stubSignIns{endErr: tc.endErr}
+			svc := NewService(store, signIns, logging.NewAuditLogger(slog.New(slog.NewJSONHandler(&logs, nil))), time.Hour)
+
+			err := svc.LogoutAll(ctx, AuthPrincipal{UserID: "user-id", FirebaseUID: "firebase-secret", Email: "canary@example.com"})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("LogoutAll = %v, want an error: %t", err, tc.wantErr)
+			}
+			if signIns.endCalls != 1 || store.endCalls != tc.wantStoreCalls {
+				t.Errorf("calls: provider %d, store %d; want 1, %d", signIns.endCalls, store.endCalls, tc.wantStoreCalls)
+			}
+			got := logs.String()
+			if strings.Count(got, "user-id") != 1 || !strings.Contains(got, tc.wantAudit) || (tc.notAudit != "" && strings.Contains(got, tc.notAudit)) {
+				t.Errorf("audit = %s, want one entry with %s", got, tc.wantAudit)
+			}
+			if strings.Contains(got, "firebase-secret") || strings.Contains(got, "canary") {
+				t.Errorf("audit names the identity: %s", got)
+			}
+		})
+	}
+}

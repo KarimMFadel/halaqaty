@@ -31,6 +31,8 @@ const (
 	ErrorMessageDeviceNameTooLong           = "device_name must be at most 100 characters"
 	ErrorMessageEmailAlreadyRegistered      = "email is already registered to another account"
 	ErrorMessageAccountDeletionBlocked      = "account deletion is blocked until active responsibilities end"
+	ErrorMessageAccountNotRegistered        = "no account for this sign-in yet"
+	ErrorMessageGoogleEmailChanged          = "the email of this Google account is no longer the email of the sign-in"
 	ErrorMessageAccountPendingDeletion      = "account is waiting for deletion; restore it to continue"
 	ErrorMessageAccountNotPendingDeletion   = "the account is not waiting for deletion"
 	ErrorMessageAccountClosedByStaff        = "this account was closed by the Halaqaty team"

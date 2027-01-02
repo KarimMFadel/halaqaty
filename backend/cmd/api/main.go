@@ -130,7 +130,7 @@ func main() {
 
 	auditLogger := logging.NewAuditLogger(logger)
 
-	authService := auth.NewService(sessionRepo, auditLogger, cfg.SessionAbsoluteTTL)
+	authService := auth.NewService(sessionRepo, auth.NewFirebaseSignIns(firebaseAuthClient), auditLogger, cfg.SessionAbsoluteTTL)
 	authHandler := auth.NewHandler(authService)
 	authHandler.SetDeviceTokenStore(sessionRepo)
 	sessionRepo.SetClosedEmailKey(cfg.ClosedEmailKey)
@@ -225,6 +225,8 @@ func main() {
 
 	realtimeHub := realtime.NewHub(ticketService, sessionTopicAuthorizer)
 	realtimeHub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
+	realtimeSessions := realtimeSessionValidator(sessionRepo, sessionService)
+	realtimeHub.SetSessionCheck(realtimeSessions)
 	queueProjector := queue.NewRealtimeOutboxProjector(queueRepo, realtimeHub)
 	queueMetrics := new(metrics.QueueMetrics)
 	queueConvergence := queue.NewConvergence(queueRepo, queueMetrics, logger)
@@ -252,7 +254,7 @@ func main() {
 	chatRepo := chat.NewRepository(pool)
 	chatMetrics := new(metrics.ChatMetrics)
 	chatService := chat.NewGroupService(chatRepo, rbacRepo, chatMetrics, auditLogger)
-	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, realtimeSessionValidator(sessionRepo, sessionService))
+	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, realtimeSessions)
 	chatProjector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err

@@ -147,8 +147,8 @@ func TestStartSession_UnknownIdentity(t *testing.T) {
 		FirebaseUID: "nobody", AuthTime: time.Now(),
 		Session: auth.Session{ID: uuid.NewString(), LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)},
 	})
-	if !errors.Is(err, auth.ErrAccountDeleted) {
-		t.Fatalf("StartSession = %v, want %v", err, auth.ErrAccountDeleted)
+	if !errors.Is(err, auth.ErrAccountNotRegistered) {
+		t.Fatalf("StartSession = %v, want %v", err, auth.ErrAccountNotRegistered)
 	}
 }
 
@@ -224,7 +224,7 @@ func TestCancelDeletion_Refusals(t *testing.T) {
 			f := newClosureFixture(t)
 			closed := tc.close(f, t)
 			f.Exec(`CREATE TABLE before_return AS SELECT * FROM users WHERE id = '` + f.student + `'`)
-			if _, _, _, err := f.signIn(t, closed.Add(tc.authTime), true); !errors.Is(err, tc.want) {
+			if _, _, _, err := f.signIn(t, closed.Add(tc.authTime), true); !errors.Is(err, tc.want) || errors.Is(err, auth.ErrAccountNotRegistered) {
 				t.Fatalf("StartSession = %v, want %v", err, tc.want)
 			}
 			if !f.holds(t, `(SELECT to_jsonb(b) FROM before_return b) = to_jsonb(users)`, f.student) || f.sessions(t) != 0 {

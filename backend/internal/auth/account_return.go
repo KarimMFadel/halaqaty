@@ -13,6 +13,10 @@ import (
 // for erasure.
 var ErrNotPendingDeletion = errors.New("account is not waiting for erasure")
 
+// ErrAccountNotRegistered means that no account has this sign-in identity. It
+// wraps ErrAccountDeleted, so only a caller that asks for it tells them apart.
+var ErrAccountNotRegistered = fmt.Errorf("no account has this identity: %w", ErrAccountDeleted)
+
 // PendingDeletionError tells a sign-in made after the closure when the account
 // will be erased. Nothing changed.
 type PendingDeletionError struct {
@@ -179,7 +183,7 @@ func lockAccountForSignIn(ctx context.Context, tx pgx.Tx, firebaseUID string) (c
 	var account closedAccount
 	err := tx.QueryRow(ctx, lockAccountForSignInQuery, firebaseUID).Scan(&account.userID, &account.deletedAt, &account.eraseAfter, &account.gone, &account.closedByStaffAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return closedAccount{}, ErrAccountDeleted
+		return closedAccount{}, ErrAccountNotRegistered
 	}
 	if err != nil {
 		return closedAccount{}, fmt.Errorf("lock account for sign-in: %w", err)

@@ -113,7 +113,9 @@ type Hub struct {
 	// commandRecipients authorizes the recipients of session command events.
 	commandRecipients SessionEventAuthorizer
 	chat              ChatCommandHandler
-	events            []SessionEventProvider
+	// sessionOpen reports whether the backend session of a connection still holds.
+	sessionOpen func(ctx context.Context, sessionID, userID string) (bool, error)
+	events      []SessionEventProvider
 
 	mu           sync.Mutex
 	clients      map[*hubClient]struct{}
@@ -175,6 +177,14 @@ func (h *Hub) SetLimits(maxConnectionsPerUser, maxMessagesPerMinute int) {
 	}
 	if maxMessagesPerMinute > 0 {
 		h.maxMessages = maxMessagesPerMinute
+	}
+}
+
+// SetSessionCheck configures the check that the backend session of a connection
+// is still open. The hub applies it to every subscription and command.
+func (h *Hub) SetSessionCheck(open func(ctx context.Context, sessionID, userID string) (bool, error)) {
+	if h != nil {
+		h.sessionOpen = open
 	}
 }
 
@@ -294,6 +304,10 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = client.writeJSON(map[string]any{"type": realtimeTypePong, "server_time": time.Now().UTC().Format(time.RFC3339)})
 			continue
 		}
+		if !h.mayAct(r.Context(), client) {
+			writeRealtimeError(client, realtimeErrorUnauthorized, "device session is not active")
+			continue
+		}
 		if msg.Type == CommandChatTyping {
 			h.handleChatCommand(r.Context(), client, msg.RequestID, msg.Payload)
 			continue
@@ -354,6 +368,20 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// mayAct reports whether the connection's device is still signed in. A check
+// that fails refuses too: the client may send the message again.
+func (h *Hub) mayAct(ctx context.Context, client *hubClient) bool {
+	if h.sessionOpen == nil {
+		return true
+	}
+	open, err := h.sessionOpen(ctx, client.sessionID, client.userID)
+	if err != nil {
+		logSessionCheckFailure(ctx, client.userID, err)
+		return false
+	}
+	return open
 }
 
 // readCloseReason names why the read loop ended.

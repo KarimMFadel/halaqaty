@@ -14,6 +14,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // logoutStubStore satisfies auth.Store for logout contract tests.
@@ -42,8 +43,10 @@ func (s *logoutStubStore) Revoke(_ context.Context, _ string, _ time.Time) error
 	return nil
 }
 
+func (*logoutStubStore) EndAllDevices(context.Context, string, string) error { return nil }
+
 func buildLogoutRoute(store *logoutStubStore, repo *stubSessionRepo) http.Handler {
-	svc := auth.NewService(store, nil, 30*24*time.Hour)
+	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 30*24*time.Hour)
 	h := auth.NewHandler(svc)
 	verifier := &stubVerifier{token: "valid-token", decoded: testDecodedToken}
 	svcMW := auth.NewSessionService(30 * 24 * time.Hour)

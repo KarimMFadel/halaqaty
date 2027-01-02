@@ -15,6 +15,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 const bearerValid = "Bearer valid-register-token"
@@ -57,6 +58,8 @@ func (s *registerStubStore) ClosedAccountAnswer(context.Context, string, time.Ti
 }
 func (s *registerStubStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
+func (*registerStubStore) EndAllDevices(context.Context, string, string) error { return nil }
+
 // alwaysOKVerifier accepts any non-empty bearer value and returns testDecodedToken.
 type alwaysOKVerifier struct{}
 
@@ -69,7 +72,7 @@ func (v *alwaysOKVerifier) VerifyAndCheckRevoked(ctx context.Context, token stri
 }
 
 func buildRegisterRoute(store auth.Store) http.Handler {
-	svc := auth.NewService(store, nil, 30*24*time.Hour)
+	svc := auth.NewService(store, &testsupport.SignIns{}, nil, 30*24*time.Hour)
 	h := auth.NewHandler(svc)
 	verifier := &alwaysOKVerifier{}
 	repo := &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}

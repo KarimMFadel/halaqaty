@@ -36,6 +36,7 @@ ChatMessage _message(
   String? senderName = 'مريم',
   DateTime? sentAt,
   ChatDeliveryStatus status = ChatDeliveryStatus.delivered,
+  DateTime? pinnedAt,
 }) =>
     ChatMessage(
       id: id,
@@ -46,6 +47,7 @@ ChatMessage _message(
       sentAt: sentAt ?? DateTime.utc(2026, 9, 3, 12),
       deliveryStatus: status,
       senderName: senderName,
+      pinnedAt: pinnedAt,
     );
 
 ChatMessagePage _page(
@@ -216,16 +218,31 @@ void main() {
         isNull);
   });
 
-  testWidgets('pin action is grouped with its message bubble', (tester) async {
-    final api = _FakeChatApi()..pages.add(_page([_message('pinnable')]));
-    await _pumpChat(tester, direction: TextDirection.ltr, api: api);
+  for (final role in CircleRole.values) {
+    testWidgets('only staff are offered pin and unpin (${role.name})',
+        (tester) async {
+      final api = _FakeChatApi()
+        ..pages.add(_page([
+          _message('pinned', pinnedAt: DateTime.utc(2026, 9, 3, 13)),
+          _message('not-pinned'),
+        ]));
+      await _pumpChat(tester,
+          direction: TextDirection.ltr, api: api, myRole: role);
 
-    final pinButton = find.descendant(
-      of: find.byType(ChatMessageBubble),
-      matching: find.byTooltip('Pin message'),
-    );
-    expect(pinButton, findsOneWidget);
-  });
+      expect(find.byType(ChatMessageBubble), findsNWidgets(2));
+      final offered =
+          role == CircleRole.teacher || role == CircleRole.supervisor
+              ? findsOneWidget
+              : findsNothing;
+      for (final name in ['Pin message', 'Unpin message']) {
+        expect(
+            find.descendant(
+                of: find.byType(ChatMessageBubble),
+                matching: find.byTooltip(name)),
+            offered);
+      }
+    });
+  }
 
   testWidgets(
       'renders message text literally without interpreting markup (RTL + LTR)',
@@ -1102,6 +1119,7 @@ Future<GroupChatController> _pumpChat(
   GroupChatController? controller,
   ChatDiscoveryController? discovery,
   bool atLargeText = false,
+  CircleRole? myRole,
 }) async {
   final chatRealtime = realtime ?? _FakeChatRealtimeClient();
   final chat = controller ??
@@ -1120,6 +1138,15 @@ Future<GroupChatController> _pumpChat(
         if (discovery != null)
           chatDiscoveryControllerProvider(_circleId)
               .overrideWith((_) => discovery),
+        if (myRole != null)
+          circleMembersProvider(_circleId).overrideWith((_) async => [
+                CircleMember(
+                  userId: _meId,
+                  displayName: 'Me',
+                  role: myRole,
+                  joinedAt: DateTime.utc(2026, 1, 1),
+                ),
+              ]),
       ],
       child: atLargeText
           // The app's own theme and fonts, so sizes match a real phone.

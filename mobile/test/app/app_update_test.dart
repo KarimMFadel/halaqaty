@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_update.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
+import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/app_store.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';

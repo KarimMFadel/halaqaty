@@ -32,6 +32,7 @@ class FloatingMenuField extends StatefulWidget {
     this.hasError = false,
     this.rowTextScaler,
     this.minMenuWidth = 0,
+    this.maxMenuHeight = 250,
   }) : assert((searchLabel == null) == (matches == null));
 
   final String label;
@@ -74,6 +75,9 @@ class FloatingMenuField extends StatefulWidget {
   /// The width the choices need when that is more than the field's own.
   final double minMenuWidth;
 
+  /// Raised for a short list that should show whole where there is room.
+  final double maxMenuHeight;
+
   /// What a field in a shared row takes beside its text.
   static const double rowChrome = 2 * _rowPadding + _rowIconSize;
 
@@ -90,7 +94,6 @@ class FloatingMenuField extends StatefulWidget {
 const _gap = 4.0;
 const _rowPadding = 7.0;
 const _rowIconSize = 18.0;
-const _maxMenuHeight = 250.0;
 
 /// Below this, a menu looks for room elsewhere, and scrolls as one piece.
 const _comfortableHeight = 200.0;
@@ -243,8 +246,8 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
               top == null ? layout.overlaySize.height - field.top + _gap : null,
           width: width,
           child: ConstrainedBox(
-            constraints:
-                BoxConstraints(maxHeight: height.clamp(0.0, _maxMenuHeight)),
+            constraints: BoxConstraints(
+                maxHeight: height.clamp(0.0, widget.maxMenuHeight)),
             child: TapRegion(
               groupId: this,
               child: _Menu(field: widget, onSelected: _select),
@@ -255,18 +258,9 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
     );
   }
 
-  Widget _closedText(String text, TextStyle? style) =>
-      switch (widget.rowTextScaler) {
-        null => Text(text, style: style),
-        final scaler => _OneLine(text, style: style, textScaler: scaler),
-      };
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final isOpen = _menu.isShowing;
-    final isInRow = widget.rowTextScaler != null;
     return PopScope(
       // Back and a tap beside the dialog close only the menu.
       canPop: !isOpen,
@@ -288,55 +282,103 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
             expanded: isOpen,
             label: widget.label,
             value: widget.semanticValue ?? widget.value,
-            child: Material(
-              color: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-                side: isOpen
-                    ? BorderSide(color: scheme.primary, width: 2)
-                    : BorderSide(
-                        color: widget.hasError ? scheme.error : scheme.outline),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                focusNode: _focus,
-                onTap: !widget.isEnabled
-                    ? null
-                    : isOpen
-                        ? _close
-                        : open,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: isInRow ? _rowPadding : 12, vertical: 6),
-                    child: Row(
-                      spacing: isInRow ? 0 : 4,
+            child: MenuFieldFace(
+              label: widget.label,
+              value: widget.value,
+              icon: isOpen ? Icons.expand_less : Icons.expand_more,
+              isActive: isOpen,
+              hasError: widget.hasError,
+              rowTextScaler: widget.rowTextScaler,
+              focusNode: _focus,
+              onTap: !widget.isEnabled
+                  ? null
+                  : isOpen
+                      ? _close
+                      : open,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How a closed [FloatingMenuField] looks, for other fields beside one.
+///
+/// It hides its text from screen readers, so its parent names it.
+class MenuFieldFace extends StatelessWidget {
+  const MenuFieldFace({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.onTap,
+    this.isActive = false,
+    this.hasError = false,
+    this.rowTextScaler,
+    this.focusNode,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool isActive;
+  final bool hasError;
+
+  /// See [FloatingMenuField.rowTextScaler].
+  final TextScaler? rowTextScaler;
+  final FocusNode? focusNode;
+
+  Widget _text(String text, TextStyle? style) => switch (rowTextScaler) {
+        null => Text(text, style: style),
+        final scaler => _OneLine(text, style: style, textScaler: scaler),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isInRow = rowTextScaler != null;
+    return Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: isActive
+            ? BorderSide(color: scheme.primary, width: 2)
+            : BorderSide(color: hasError ? scheme.error : scheme.outline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        focusNode: focusNode,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: isInRow ? _rowPadding : 12, vertical: 6),
+            child: Row(
+              spacing: isInRow ? 0 : 4,
+              children: [
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: ExcludeSemantics(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _closedText(
-                                    widget.label,
-                                    theme.textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant)),
-                                _closedText(
-                                    widget.value, theme.textTheme.titleMedium),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Icon(isOpen ? Icons.expand_less : Icons.expand_more,
-                            size: isInRow ? _rowIconSize : null,
-                            color: scheme.onSurfaceVariant),
+                        _text(
+                            label,
+                            theme.textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant)),
+                        _text(value, theme.textTheme.titleMedium),
                       ],
                     ),
                   ),
                 ),
-              ),
+                Icon(icon,
+                    size: isInRow ? _rowIconSize : null,
+                    color: scheme.onSurfaceVariant),
+              ],
             ),
           ),
         ),

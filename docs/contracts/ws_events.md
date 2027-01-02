@@ -16,6 +16,7 @@ The generic ticket establishes shared transport only. It never authorizes a medi
 
 - Client sends `{"type": "ping"}` every 30 seconds. The app also sends a WebSocket protocol ping every 10 seconds and reconnects when one goes unanswered, so a network that vanishes is noticed within about 20 seconds.
 - Server responds `{"type": "pong", "server_time": "<ISO8601>"}`.
+- The server answers a protocol ping with a pong that carries the same payload. If several pings wait for a slow connection, it answers only the newest. A protocol ping does not replace the `ping` message: the server closes a connection after 90 seconds without a `ping` message or a protocol pong.
 - Connection is considered dead after 3 missed pong responses; client reconnects automatically.
 
 ### Connection limit

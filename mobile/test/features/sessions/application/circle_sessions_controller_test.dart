@@ -65,6 +65,37 @@ void main() {
     expect(controller.state.failure, CircleSessionsFailure.permission);
   });
 
+  for (final (status, logouts) in [(401, 1), (403, 0), (500, 0)]) {
+    test('a $status signs out $logouts time(s), from the list and from create',
+        () async {
+      final error = DioException.badResponse(
+        statusCode: status,
+        requestOptions: RequestOptions(path: '/circles/circle-1/sessions'),
+        response: Response<Map<String, dynamic>>(
+          requestOptions: RequestOptions(path: '/circles/circle-1/sessions'),
+          statusCode: status,
+        ),
+      );
+      for (final call in [
+        (CircleSessionsController it) => it.load(),
+        (CircleSessionsController it) => it.create(),
+      ]) {
+        var count = 0;
+        final controller = CircleSessionsController(
+          _FakeSessionApi()
+            ..listError = error
+            ..createError = error,
+          () async => (token: 'firebase-token', sessionId: 'backend-session'),
+          circleId: 'circle-1',
+          logout: () async => count++,
+        );
+        await call(controller);
+        controller.dispose();
+        expect(count, logouts);
+      }
+    });
+  }
+
   test('retry after a failure reloads successfully', () async {
     final api = _FakeSessionApi()..listError = StateError('temporary');
     final controller = _controller(api);

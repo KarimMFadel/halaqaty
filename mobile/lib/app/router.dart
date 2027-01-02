@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/chats_screen.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/design/logo_pen.dart';
@@ -19,6 +18,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_s
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/moderation_routes.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/warning_opener.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
@@ -192,10 +192,18 @@ GoRouter buildHalaqatyRouter(
               progressRoute(homeProgressPath),
             ],
           ),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(navigatorKey: circlesNavigatorKey, routes: [
             GoRoute(
               path: '/circles',
-              builder: (context, state) => const CircleDiscoveryScreen(),
+              builder: (context, state) {
+                final opensDiscover =
+                    state.uri.queryParameters['tab'] == 'discover';
+                return CircleDiscoveryScreen(
+                  // The open tab is chosen when the screen is created.
+                  key: ValueKey((opensDiscover, state.extra)),
+                  opensDiscover: opensDiscover,
+                );
+              },
             ),
           ]),
           StatefulShellBranch(routes: [

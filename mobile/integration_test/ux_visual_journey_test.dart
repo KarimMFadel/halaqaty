@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
-import 'package:halaqaty_mobile/app/home_screen.dart';
+import 'package:halaqaty_mobile/features/home/presentation/home_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dar
 import 'package:halaqaty_mobile/main.dart';
 
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/home_server.dart';
 
 /// Wave 5 (T043) on-device UX visual journey: the Screenshot Acceptance
 /// Matrix direction/theme ready-state variants for the shell-owned surfaces.
@@ -143,6 +144,12 @@ class _VisualAuthController extends StateNotifier<AuthState>
   Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
+
+  @override
   Future<void> logout() async {}
 
   @override
@@ -219,6 +226,7 @@ List<Override> _visualOverrides(String language) => [
           .overrideWith((_) => _visualCircleController()),
       calendarControllerProvider
           .overrideWith((_) => _VisualCalendarController()),
+      ...homeOverrides(HomeServer(homeExample('student-normal'))),
     ];
 
 /// Standalone surface scope.
@@ -248,6 +256,7 @@ Widget _shellScope(Locale locale) {
           .overrideWith((_) => _visualCircleController()),
       calendarControllerProvider
           .overrideWith((_) => _VisualCalendarController()),
+      ...homeOverrides(HomeServer(homeExample('student-normal'))),
       createCircleControllerProvider.overrideWith(
         (_) => CreateCircleController(
           apiClient: circleApi,
@@ -273,24 +282,6 @@ Future<void> _openShellDestination(WidgetTester tester, int index) async {
         .at(index),
   );
   await tester.pumpAndSettle();
-}
-
-Future<void> _captureHomeActions(WidgetTester tester,
-    IntegrationTestWidgetsFlutterBinding binding, String name) async {
-  final discover = find.byKey(const Key('homeQuickDiscover'));
-  await tester.scrollUntilVisible(discover, 180,
-      scrollable: find
-          .descendant(
-              of: find.byType(HomeScreen), matching: find.byType(Scrollable))
-          .first);
-  await tester.pumpAndSettle();
-  expect(discover.hitTestable(), findsOneWidget);
-  final invite = find.byKey(const Key('homeQuickInvite'));
-  await Scrollable.ensureVisible(tester.element(invite), alignment: 0.5);
-  await tester.pumpAndSettle();
-  expect(discover.hitTestable(), findsOneWidget);
-  expect(invite.hitTestable(), findsOneWidget);
-  await binding.takeScreenshot(name);
 }
 
 void main() {
@@ -357,9 +348,8 @@ void main() {
               direction == TextDirection.rtl ? 'أهلاً، كريم' : 'Hello, كريم'),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
+        expect(find.byKey(const Key('homeSession')), findsOneWidget);
         await binding.takeScreenshot('ux_home_$suffix');
-        await _captureHomeActions(tester, binding, 'ux_home_actions_$suffix');
 
         await tester.pumpWidget(
           _scope(direction, const CircleDiscoveryScreen(),
@@ -441,8 +431,6 @@ void main() {
             'text24=${media.textScaler.scale(24)}',
           );
           await binding.takeScreenshot('ux_shell_home_$suffix');
-          await _captureHomeActions(
-              tester, binding, 'ux_shell_home_actions_$suffix');
 
           await _openShellDestination(tester, 1);
           await binding.takeScreenshot('ux_shell_circles_$suffix');

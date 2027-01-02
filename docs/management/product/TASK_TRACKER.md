@@ -1,7 +1,7 @@
 # Open task tracker
 
 Where every unticked `- [ ]` task in `specs/*/tasks.md` on `main` stands, and what closes it.
-Checked against `origin/main` at `b3c8768` (PR 83), 2026-12-23.
+Checked against `origin/main` at `b3c8768` (PR 83), 2026-12-23. The counts were taken again on 2027-01-01.
 
 Rules:
 - Every PR that adds a task to a `tasks.md` also adds its row here, with an owner.
@@ -15,16 +15,16 @@ Rules:
 |---|---|---|
 | Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 1 | A session or branch is building it now |
+| In progress | 0 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
-| Deferred | 3 | Left for later by a recorded decision |
-| Blocked | 29 | Needs a device, a release step or Karim |
+| Deferred | 2 | Left for later by a recorded decision |
+| Blocked | 15 | Needs a device, a release step or Karim |
 | Unowned | 2 | Nobody is on it |
-| **Total** | **35** | |
+| **Total** | **19** | |
 
 **Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
-**In progress now:** F-001 T163.
+**In progress now:** none.
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
@@ -45,7 +45,6 @@ Rules:
 | T153 | Web deletion page | Page built 2026-12-24, not published: `web/account-deletion/README.md` | none | Support email, domain, and a staff way to start the deletion |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `mobile/assets/legal/`) | Karim gives the contact and reviews |
-| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned: PR 105 did most of it | none | The same message for a disabled account, and the missing sign-in tests (see `tasks.md`) |
 | T175 | Staff procedures behind the promises | Blocked: lawyer; the rest is written in DEPLOYMENT.md 7.7 and 7.8 | none | Child-abuse evidence and reporting written |
 | T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
@@ -76,7 +75,7 @@ PR 49 merged T074 and T076 (`2cded45`); PR 70 (`e69a59d`) T073 and T075; PR 73 (
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
-| T067 | Timed schedule journeys on a device | Blocked: the three files pass on two phones with the supervisor (2026-12-23); English LTR and a person's timing remain | none | English run and a timed run by a person |
+| T067 | Timed schedule journeys on a device | In part: passed on two phones in Arabic (2026-12-23); on 2027-01-01 in English as the teacher, and a weekly schedule by hand in 60 seconds | none | A person timing a one-off session, and English with two circles and as a supervisor |
 
 ## F-007 Student progress
 
@@ -91,6 +90,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T045 | Pictures of every state for Karim | Blocked: Karim's review of 48 pictures at 320 dp and 200% text (PR 73) | none | Karim reviews |
+| T067 | Lock-screen notification on phones | In part, 2027-01-01: [results](../../engineering/development/phone-tests-2027-01-01/README.md#the-lock-screen-notification-f-020-t067) | none | The steps marked "not tried" there |
 
 ## F-021 Next assignment
 
@@ -110,7 +110,7 @@ Built on branch `011-follow-up-message`; see [tasks.md](../../../specs/011-follo
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T027 | Share to WhatsApp from a real Android phone, in both languages | Open | none | The received picture is read on a phone |
+| T027 | Share to WhatsApp from a real Android phone, in both languages | Done 2027-01-01, by Karim on an A52 | none | Nothing |
 
 ## Other open items (not Spec-Kit tasks)
 
@@ -127,7 +127,7 @@ What still stands between `main` and a first release, in order. Checked in the c
 | Step | Gap | Evidence | Waits for |
 |---|---|---|---|
 | 1 | Reconnecting after a sudden network change was refused. A test confirmed it: with three silent connections, the room's retries after 1, 2 and 4 seconds all got HTTP 429. Now, at the limit, the server pings the person's open connections and closes those that stay silent for 3 seconds; the limit of 3 is unchanged | `dropSilentConnections` in `backend/internal/realtime/hub.go`; `hub_silent_connections_test.go` | Fixed in code; the check on a phone with Wi-Fi switched to mobile data is part of step 6 |
-| 1 | The microphone stays open when an Android phone locks. On 2026-12-24 a voice was heard from a locked Galaxy J7 (Android 9), whose microphone kept recording with the screen off for three minutes without a break | F-020 FR-017a (PR 93); `specs/020-live-circle-room/evidence/phones-2026-12-24/locked-microphone.md` | Done on one phone; the longer session, and the lock-screen notification (T067), are part of step 6 |
+| 1 | The microphone stays open when an Android phone locks. On 2026-12-24 a voice was heard from a locked Galaxy J7 (Android 9), whose microphone kept recording with the screen off for three minutes without a break | F-020 FR-017a (PR 93); `specs/020-live-circle-room/evidence/phones-2026-12-24/locked-microphone.md` | Done. On 2027-01-01 two locked phones kept recording for about 9 and 7 minutes. The rest of the lock-screen notification (T067) is part of step 6 |
 | 2 | Done: the production example in `DEPLOYMENT.md` matches the code. It ran on one computer with dummy values; a real server, certificate and Cloudflare are step 5 | `DEPLOYMENT.md` sections 6, 8, 9 and 10 (PR 91) | Nothing |
 | 3 | No signed Android release: release builds use the debug key, an unset server address falls back to the emulator or localhost, Firebase points at the test project, the app name shows as `halaqaty_mobile`, and CI builds debug only | `mobile/android/app/build.gradle.kts`, `auth_api_client.dart`, `firebase_options.dart`, `AndroidManifest.xml`, `mobile-build.yml` | Karim: signing key owner, Firebase project |
 | 3 | Email enumeration protection must be on in the release's Firebase project, so sign-in does not reveal who has an account | F-001 RC-006; `firebase-livekit-testing-setup.md` | Karim: Firebase console |
@@ -139,25 +139,23 @@ What still stands between `main` and a first release, in order. Checked in the c
 | 8 | Closing owner and staff accounts (F-001 T140), after T137 and working notifications on the real server | `EnableStaffClosure` is not called in `backend/cmd/api/main.go` | Karim's approval |
 | 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions. In the profile, "Help & support" only answers "not available yet" | F-001 T138, T139, T153–T155; `profile_screen.dart` | Karim: app email, legal review |
 
-Not needed before the closed trial: F-006 T067 (English and a timed run) and F-020 T045 (Karim's look at the pictures). iPhone checks come after the first Android release.
+Not needed before the closed trial: the rest of F-006 T067 and F-020 T045 (Karim's look at the pictures). iPhone checks come after the first Android release.
 
 ## Real tests left
 
-Everything that still needs a person, a real phone or a real browser, in one place (collected 2026-12-31 from the finished work sessions). A task ID points to the detail. "Automated" runs do not close these rows.
+Everything that still needs a person, a real phone or a real browser, in one place (collected 2026-12-31 from the finished work sessions; the Android part was brought up to date on 2027-01-01 from the [phone results](../../engineering/development/phone-tests-2027-01-01/README.md)). A task ID points to the detail. "Automated" runs do not close these rows.
 
 ### On an Android phone
 
 | Test | From | Can run now? |
 |---|---|---|
-| Share the follow-up report to WhatsApp in Arabic and English, and read the picture that arrives | F-011 T027 | Yes |
-| After a password reset, an account waiting for deletion opens the restore screen; the email's language and whether it lands in spam | F-001 T163 | Yes |
-| Reports, a warning, closing an account, and the message the closed person sees | F-022 | Yes, with test accounts |
-| The lock-screen notification: the 11 steps in `specs/020-live-circle-room/quickstart.md` | F-020 T067 | Yes, two phones |
-| Next assignment: set it in the room and see it on the student's phone | F-021 | Yes, two phones |
-| Terms of use, blocking a person, taking over a circle, and Start appearing only at the start time | F-001, F-004, F-006 | Yes |
-| Schedules in English, and a person timing the creation of one | F-006 T067 | Yes, not needed for the trial |
+| The lock-screen notification: closing from it, and the steps marked "not tried" in the [results](../../engineering/development/phone-tests-2027-01-01/README.md) | F-020 T067 | Yes, two phones; some steps change phone settings |
+| Next assignment: "Not now", a round without grades, statistics unchanged, removing and adding the student, English and large text | F-021 | Yes, two phones |
+| A person timing a one-off session, and schedules in English with two circles and as a supervisor | F-006 T067 | Yes, not needed for the trial |
 | A session of 10 to 15 minutes with chat, a removed member, and Wi-Fi switched to mobile data | Release gaps, step 6 | Needs the server and the signed app |
-| In a session, turn the network off for over a minute and on again: the room returns by itself with the microphone off; repeat with the phone locked, where it returns after unlocking | F-005 OQ-052 | Yes |
+| With the phone locked, lose the network for over a minute, then unlock: the room returns by itself with the microphone closed. Passed on an unlocked phone | F-005 OQ-052 | Yes |
+| What merged after the build of 2027-01-01: the refused sign-in message and saved addresses, the schedule form, pinning for staff only, and the new Home | PRs 152, 153, 154, 156 | Yes |
+| The page that asks for an update, in Arabic and English | PR 145 | Yes |
 | Reminders at 1 hour, 30, 15 and 5 minutes, with the app open, in the background and closed | F-006 T066, F-008 | Needs the server |
 
 ### On the web app (F-023)
@@ -186,7 +184,6 @@ The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-2
 |---|---|---|
 | Server alert script, the API's own database address with a pool of 20 and time limits, log limits, a copy of `.env`, Bot Fight Mode off | Server | Before the trial |
 | Crash reports: choose a tool, or agree that testers report crashes by message | App | Before the trial, Karim decides |
-| Home's next session looks only at the month last opened in Calendar: fixed with the new Home (F-024, `specs/024-home-dashboard/`) | App | Before launch |
 | A live room that keeps trying to reconnect: done in the mobile app (OQ-052). The web app still waits for a tap when the audio is lost or reading the room fails, and its retries have no random part | Web app | Before launch |
 | Nightly copies of chat files and of the audit log: written and rehearsed on a development computer; set them up on the real server (`DEPLOYMENT.md` section 8) and choose the service that alerts when a night fails | Server | Before launch |
 | A job that deletes old rows | Server | Before launch |

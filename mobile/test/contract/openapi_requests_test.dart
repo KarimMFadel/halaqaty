@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/home/data/home_api_client.dart';
 import 'package:halaqaty_mobile/features/moderation/data/moderation_api_client.dart';
 import 'package:halaqaty_mobile/features/moderation/domain/moderation_models.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
@@ -64,6 +65,7 @@ const _areas = <String, _Requests Function(RecordingDio)>{
   'chat report and block': _chatSafetyRequests,
   'schedule and calendar': _scheduleRequests,
   'attendance and excuse': _attendanceRequests,
+  'home': _homeRequests,
   'progress': _progressRequests,
   'notification': _notificationRequests,
   'report review and warning': _moderationRequests,
@@ -109,6 +111,9 @@ Future<RecordingDio> _send(_Requests Function(RecordingDio) requests) async {
   }
   return dio;
 }
+
+_Requests _homeRequests(RecordingDio dio) =>
+    [() => HomeApiClient(dio).home(_credentials)];
 
 _Requests _accountRequests(RecordingDio dio) {
   final auth = AuthApiClient(dio);
@@ -637,6 +642,8 @@ _Requests _scheduleRequests(RecordingDio dio) {
         scheduleId: _otherId,
         localDate: '2026-12-01',
         idempotencyKey: _key),
+    () => calendar.startOneOff(
+        token: _token, sessionId: _session, plannedSessionId: _otherId),
   ];
 }
 

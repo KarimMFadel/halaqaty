@@ -29,6 +29,8 @@ class RecitationRangeFields extends StatefulWidget {
     required this.isAssigning,
   });
 
+  /// Where the fields start. When assigning, they follow a later value until
+  /// the teacher touches them, since it may depend on what is still loading.
   final RecitationRange initialRange;
 
   /// Receives null while the last Ayah is not chosen yet.
@@ -57,11 +59,19 @@ class _RecitationRangeFieldsState extends State<RecitationRangeFields> {
   /// Whether the end Surah has its own field.
   late bool _showsEndSurah;
 
+  bool _isTouched = false;
+
   @override
   void initState() {
     super.initState();
     _fill(widget.initialRange);
     if (!widget.isAssigning) _openNext(_toAyahMenu);
+  }
+
+  @override
+  void didUpdateWidget(RecitationRangeFields oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isAssigning && !_isTouched) _fill(widget.initialRange);
   }
 
   RecitationRange? get _range => switch (_toAyah) {
@@ -83,6 +93,7 @@ class _RecitationRangeFieldsState extends State<RecitationRangeFields> {
   }
 
   void _change(VoidCallback change) {
+    _isTouched = true;
     setState(change);
     widget.onChanged(_range);
   }
@@ -131,7 +142,7 @@ class _RecitationRangeFieldsState extends State<RecitationRangeFields> {
   }
 
   void _showEndSurah() {
-    setState(() => _showsEndSurah = true);
+    _change(() => _showsEndSurah = true);
     _openNext(_endSurahMenu);
   }
 

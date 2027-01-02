@@ -17,7 +17,7 @@ void main() {
     await startApp(tester, server);
 
     server.isOffline = false;
-    await tester.tap(find.byKey(const Key('circleLoadRetry')));
+    await tester.tap(find.byKey(const Key('homeRetry')));
     await tester.pumpAndSettle();
     await openFirstCircle(tester);
 
@@ -46,13 +46,13 @@ void main() {
       (tester) async {
     final server = FakeAppServer()..accountStatus = 503;
     await startApp(tester, server);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
+    expect(find.byKey(const Key('homeSession')), findsOneWidget);
 
     server.accountStatus = 200;
     await returnToApp(tester);
 
     expect(find.text('Hello, Ali'), findsOneWidget);
-    expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
+    expect(find.byKey(const Key('homeSession')), findsOneWidget);
   });
 
   // A room that is open but not joined counts too: a new user would rebuild

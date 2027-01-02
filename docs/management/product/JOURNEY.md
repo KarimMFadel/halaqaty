@@ -177,9 +177,9 @@ Cross-Cutting: Offline Behavior
 1. **Session type:** One-off / Recurring (selected weekdays on weekly or biweekly patterns; a positive whole-number interval of days or weeks; or explicitly selected dates)
 2. **Fields:**
    - Session title (optional, defaults to "Circle Session")
-   - Date and time (date picker + time picker)
+   - Date and start time
    - Timezone (pre-filled from the scheduling manager's profile, editable)
-   - Duration estimate (30 min / 1h / 2h / custom — informational only, no auto-end)
+   - Duration beside the start time (30 min / 45 min / 1h / 1.5h / 2h / 3h / another number of minutes — informational only, no auto-end). The form shows the end time; nobody enters it (Karim, 2027-01-01)
    - Recurring: pattern or selected dates + optional inclusive local end date or "no end date"
 3. Tap **"Schedule"**.
 4. **System:** Warns about detected same- or cross-circle overlaps using only details the manager may view; the manager may still choose to save. F-006 creates the planned occurrence. F-005 ad-hoc creation remains separate; F-008 owns push reminder delivery.
@@ -276,7 +276,10 @@ Cross-Cutting: Offline Behavior
    - Creates or idempotently updates the completed turn's progress/practice record
    - Clears the current turn; nobody is called by itself. The teacher's main button becomes **Next: *name*** (T-12), and pressing it calls that student (F-020)
    - The student coming up soon gets "You're next" (`queue.next_soon`)
-4. **Next assignment** (F-021): once the turn is saved, a step in the same place offers new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is filled in. **Save assignment** sets it from the next session; **Not now** changes nothing. It can also be set on the student's progress page.
+4. **Next assignment** (F-021): once the turn is saved, a step in the same place offers new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is filled in. **Save assignment** sets it from the next session; **Not now** changes nothing. It can also be set on the student's progress page. The range picker of a part opens at what is set, or at what is left of it; with nothing set, it goes on after what the student last recited of that kind in this circle.
+   - **After a range:** the rest of the Surah, then the next Surah. A range that was exactly a Juz, Hizb or Rub' leads to the next one. In new memorisation, a student who goes from An-Nas upward (the Surah before this one was the one that follows it in the Mushaf) gets the previous Surah instead; revision stays in Mushaf order (Karim, 2027-01-01). After "Repeat" the picker opens at the same range. After An-Nas, or with nothing known, it opens at Al-Fatihah.
+   - **A new round** has no single student, so its picker goes on after the circle's last round of the same kind: the one in this room, otherwise the range most students recited in the latest of the last five sessions that had that kind.
+   - It is only where the picker starts. Nothing is set until the teacher confirms a range, and recording what was recited still starts from the assignment or the round.
 
 **Decision from MVP Register:** Multiple passes allowed, full history retained (OQ-021). No self-logging (OQ-020). Five-grade scale (GRADE-ENUM, ADR-013).
 
@@ -378,7 +381,7 @@ An archived circle, and a person who is no longer staff, get the attendance only
 ## T-19 — Circle Management (Ongoing)
 
 **Actor:** Teacher  
-**Entry:** Circle Dashboard → Settings gear
+**Entry:** Circle Dashboard → Settings gear. Home shows staff what waits for them in all their circles, which students have no assignment for the next session, and who has not recited for long (F-024); each opens its own page.
 
 1. **Member management:**
    - Change another member's role to supervisor or student (teacher or supervisor). Making someone a teacher needs an accepted named invitation (T-06)
@@ -449,7 +452,7 @@ An archived circle, and a person who is no longer staff, get the attendance only
 
 ### S-02 — View My Progress
 
-1. Home screen → "My Progress" tab.
+1. Home shows the next session with its assignment, the nearest milestone, how a grade changed, and the memorised Surahs to revise (F-024). Each opens its place in My Progress.
 2. Four views: attendance history, Quran Map, recitation log, and statistics, for all circles or one.
 3. Tap a session or Surah → see its recitations with their own grades and teacher notes.
 4. **Cannot** edit own progress (no self-logging — OQ-020).

@@ -13,16 +13,6 @@ below. It does not authorize fabricated data, new API behavior, or changes to
 approved feature contracts. Product behavior
 must be approved and specified before implementation.
 
-## Home
-
-- [ ] When the data contract supports it, show the sample's next-session
-  countdown, teacher, and attendee count, and provide a direct **Enter
-  session** action. Current Home shows **View calendar**; do not route a
-  scheduled occurrence to a live room unless a valid live-session identity is
-  available.
-- [ ] Add study-progress and recent-activity subtitles to circle rows only
-  after authoritative progress/activity data is available.
-
 ## Circles
 
 - [ ] Review whether the current **My circles / Public circles** discovery

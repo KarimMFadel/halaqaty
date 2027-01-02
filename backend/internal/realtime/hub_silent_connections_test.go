@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -129,35 +130,126 @@ func TestHub_LimitLeavesOtherUsersConnectionsOpen(t *testing.T) {
 }
 
 // TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall asserts that a
-// client on a stalled downlink keeps its slot while its own frames arrive.
+// client on a stalled downlink keeps a working connection while its own frames
+// arrive, whether a reply or the probe's ping is the write that stalls, and
+// whether it sends messages or only protocol pings.
 func TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall(t *testing.T) {
+	t.Parallel()
+	sendMessage := func(conn *websocket.Conn) { _ = conn.WriteJSON(map[string]any{"type": "ping"}) }
+	sendPing := func(conn *websocket.Conn) {
+		_ = conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
+	}
+	for name, test := range map[string]struct {
+		replyPending bool
+		send         func(*websocket.Conn)
+	}{
+		"reply stalls":                     {replyPending: true, send: sendMessage},
+		"ping stalls":                      {send: sendMessage},
+		"client sends only protocol pings": {replyPending: true, send: sendPing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
+			hub := NewHub(tickets, hubSessionAuthorizer{})
+			hub.probeTimeout = 500 * time.Millisecond
+			server, listener := startPipeHub(t, hub)
+			ticket, _ := tickets.Issue(context.Background(), "user-1")
+			conn := dialHubPipe(t, listener, ticket.Token)
+			defer stopPipeHub(server, conn)()
+
+			// Nothing reads until the probe ends, so the first write stalls.
+			if test.replyPending {
+				writeHub(t, conn, map[string]any{"type": "ping"})
+			}
+			probed := make(chan struct{})
+			go func() {
+				defer close(probed)
+				hub.dropSilentConnections(context.Background(), "user-1")
+			}()
+			for probing := true; probing; {
+				select {
+				case <-probed:
+					probing = false
+				case <-time.After(50 * time.Millisecond):
+					test.send(conn)
+				}
+			}
+
+			// The downlink recovers: the waiting reply must still arrive.
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			var reply map[string]any
+			if err := conn.ReadJSON(&reply); err != nil || reply["type"] != realtimeTypePong {
+				t.Fatalf("a connection that was still sending was broken: reply = %v, err = %v", reply, err)
+			}
+			hub.mu.Lock()
+			defer hub.mu.Unlock()
+			if hub.userCounts["user-1"] != 1 {
+				t.Fatal("a connection that was still sending was removed")
+			}
+		})
+	}
+}
+
+// TestHub_ClientPingSurvivesStalledDownlink asserts that a pong the client is
+// slow to read neither breaks the connection nor blocks its read loop, and
+// that the newest waiting ping is answered with its own payload.
+func TestHub_ClientPingSurvivesStalledDownlink(t *testing.T) {
 	t.Parallel()
 	tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
 	hub := NewHub(tickets, hubSessionAuthorizer{})
-	hub.probeTimeout = 500 * time.Millisecond
 	server, listener := startPipeHub(t, hub)
 	ticket, _ := tickets.Issue(context.Background(), "user-1")
 	conn := dialHubPipe(t, listener, ticket.Token)
 	defer stopPipeHub(server, conn)()
 
-	// Nothing reads the reply, so the write pump stalls and blocks the ping.
-	writeHub(t, conn, map[string]any{"type": "ping"})
-	probed := make(chan struct{})
-	go func() {
-		defer close(probed)
-		hub.dropSilentConnections(context.Background(), "user-1")
-	}()
-	for probing := true; probing; {
-		select {
-		case <-probed:
-			probing = false
-		case <-time.After(50 * time.Millisecond):
-			_ = conn.WriteJSON(map[string]any{"type": "ping"})
+	// Nothing reads for longer than the library's own one-second pong deadline.
+	for _, payload := range []string{"first", "second", "newest"} {
+		if err := conn.WriteControl(websocket.PingMessage, []byte(payload), time.Now().Add(5*time.Second)); err != nil {
+			t.Fatalf("send ping %q: %v", payload, err)
 		}
 	}
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	if hub.userCounts["user-1"] != 1 {
-		t.Fatal("a connection that was still sending was removed")
+	time.Sleep(1500 * time.Millisecond)
+	writeHub(t, conn, map[string]any{"type": "ping"})
+
+	// The pong and the reply may arrive in either order.
+	newest := make(chan struct{})
+	var pongs atomic.Int32
+	conn.SetPongHandler(func(payload string) error {
+		pongs.Add(1)
+		if payload == "newest" {
+			close(newest)
+		}
+		return nil
+	})
+	replies := make(chan error, 1)
+	go func() {
+		for {
+			_, _, err := conn.ReadMessage()
+			select {
+			case replies <- err:
+			default:
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	timeout := time.After(5 * time.Second)
+	select {
+	case err := <-replies:
+		if err != nil {
+			t.Fatalf("the stalled pong broke the connection: %v", err)
+		}
+	case <-timeout:
+		t.Fatal("no reply after the downlink recovered")
+	}
+	select {
+	case <-newest:
+	case <-timeout:
+		t.Fatal("the newest ping was not answered with its payload")
+	}
+	// At most the pong being written when the downlink stalled, and the newest.
+	if got := pongs.Load(); got > 2 {
+		t.Fatalf("pongs = %d, want the replaced ping left unanswered", got)
 	}
 }

@@ -43,6 +43,8 @@ import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.d
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
+import '../test/helpers/home_server.dart';
+
 /// Wave 5 (US6) visual evidence harness — T043/T046.
 ///
 /// Same off-device rasterization approach as `wave4_visual_capture_test.dart`
@@ -173,14 +175,14 @@ void main() {
       );
     }
 
-    // Home circle-card chevron after the double-mirror fix, in the real
+    // Home card chevron after the double-mirror fix, in the real
     // authenticated shell (navigation bar visible) at RTL.
     await rig.captureShell(
       name: 'home_chevron_rtl_ar_light',
       variant: const _Variant('ar', Brightness.light),
       overrides: _shellCircleOverrides(),
       size: const Size(390, 844),
-      sentinel: find.byKey(const Key('homeCircle-circle-1')),
+      sentinel: find.byKey(const Key('homeJourney')),
       extraSentinels: [find.byKey(const Key('appNavigationBar'))],
     );
 
@@ -401,7 +403,7 @@ Future<void> _runMatrix(
       variant: variant,
       overrides: _shellCircleOverrides(longFixture: textScale),
       size: Size(width, h(844)),
-      sentinel: find.byKey(const Key('homeCircle-circle-1')),
+      sentinel: find.byKey(const Key('homeJourney')),
       extraSentinels: [find.byKey(const Key('appNavigationBar'))],
     );
 
@@ -724,6 +726,7 @@ List<Override> _shellCircleOverrides({bool longFixture = false}) {
     profileControllerProvider.overrideWith((_) => _CaptureProfile()),
     circleDiscoveryControllerProvider
         .overrideWith((_) => _discoveryController(api)),
+    ...homeOverrides(HomeServer(homeExample('student-normal'))),
     createCircleControllerProvider.overrideWith(
       (_) => CreateCircleController(
         apiClient: api,
@@ -853,6 +856,12 @@ class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
 
   @override
   Future<void> clearClosedAccountSession(String sessionId) => logout();
+
+  @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
 
   @override
   Future<void> logout() async {}

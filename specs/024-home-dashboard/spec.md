@@ -131,7 +131,7 @@ students finished reciting a Surah this week, and one Surah with many weak grade
 
 1. **Given** three students past the limit of Q1, **When** Home shows, **Then** they are listed from the longest time, each opening their own progress in that circle. No grade and no rank is shown.
 2. **Given** six ended sessions of the next session's circle, **When** Home shows, **Then** each shows how many attended and how many recited.
-3. **Given** students who finished reciting a Surah in the last 7 days, **Then** the card names at most three and counts the rest.
+3. **Given** students who finished reciting a Surah in the last 7 days with no weak grade left in it, **Then** the card names at most three and counts the rest.
 4. **Given** a Surah with weak grades from at least two students in 30 days, **Then** the card names it and suggests a revision round.
 
 ---
@@ -161,7 +161,7 @@ The web Home lists up to three unread things. The phone keeps them on the bell.
 
 ### Edge Cases
 
-- **Start time passed, not started yet:** the block says it is time. A student has no button; staff get a button that opens Calendar, where Start is.
+- **Start time passed, not started yet:** the block says it is time. A student has no button; staff get only a button that opens Calendar, where Start is.
 - **Unplanned live session:** it shows as live, like a planned one.
 - **Two live sessions, or two at the same time:** the one that started first, then by circle name.
 - **Cancelled, moved or stopped occurrences:** as Calendar shows them.
@@ -170,7 +170,7 @@ The web Home lists up to three unread things. The phone keeps them on the bell.
 - **The countdown:** days when 48 hours or more are left, then hours, then minutes. It moves by itself, and Home reloads when it ends. A wrong clock on the device does not change it.
 - **Nearest milestone:** the Surah already named in the session block is not repeated. A Surah with less than half recited says how many Ayahs were recited, not how many are left. Surahs over 60 Ayahs show a bar instead of one mark per Ayah. A Surah approved as memorised is left out.
 - **A first grade, or a recitation without a grade:** no comparison is made.
-- **A weak grade:** shows until the same passage, or a longer recitation that contains it, gets a grade that is not weak, or for 30 days. Its title says "before tomorrow's session", "before today's session" or "before the next session"; without a planned session, only "Review it".
+- **A weak grade:** shows until the same passage, or a longer recitation that contains it, gets a grade that is not weak, or for 30 days. Its title says "before tomorrow's session", "before today's session" or "before the next session"; without a planned session, or while it is live, only "Review it".
 - **An excuse nobody can answer**, because the session was cancelled or is the person's own: not counted.
 - **A planned session that ended without starting:** Home loads again at its end and shows the next one.
 - **A member without any recitation:** the journey shows the 30 Juz' empty with the promise of the first one, as for a new account. It is the only chart that may be empty.
@@ -214,7 +214,7 @@ The web Home lists up to three unread things. The phone keeps them on the bell.
 - **FR-016**: "Waiting for you" MUST count pending join requests, pending excuses that this person can still answer and, for teachers only, fully recited Surahs waiting for a decision (Q3), with the rule the Surah page uses.
 - **FR-017**: "Who needs you" MUST follow Q1 and list at most three students. On the phone it is the second tile; when nobody is listed, the good news takes its place. It MUST NOT replace or change the support mark (OQ-030).
 - **FR-018**: No list of students MUST be ordered by grade or by amount recited, and no student MUST see another student's facts.
-- **FR-019**: "This week's good news" MUST count a Surah whose last missing Ayahs were recited in the last 7 days.
+- **FR-019**: "This week's good news" MUST count a fully recited Surah in which no Ayah's last grade is weak ("Repeat" or "Needs review"), when that was not yet so 7 days ago. A recitation without a grade counts as recited, but does not make up for a weak grade (Karim, 2027-01-01). Waiting for assessment (FR-016) does not depend on the grade.
 
 **New account and news**
 
@@ -253,6 +253,10 @@ assessments, attendance, join requests, excuses and notifications.
 | Today's Home shows the title of the next session | It shows the circle, not the title, as in the sample | The circle is what people know it by |
 | "Who needs you" rows are 44 high | 48 | FR-023 |
 | Nothing for a session whose time came but has not started | A state of its own | A gap in the sample |
+| A narrow browser window shows the phone's choice of cards | It shows every card of the web page, in the phone's order, and scrolls | The web page has no second place for them; FR-009 is about the phone app |
+| "A Surah needing attention" and news on both | Web only; on the phone news stay on the bell | The phone has no room without scrolling (FR-009), and the sample shows them on the web only |
+| One mark for every student's assignment | The phone draws none for a person with both roles, and neither app above 26 students | The sentence above says the same number, and the marks would not fit |
+| While the session is live, only "Join" shows on the phone; the web page keeps what to prepare beside it | The same. A narrow browser window does as the phone | The wide page has the room, and the phone does not |
 | Nothing for a waiting invitation or join request of a new account | One line above the start options | A gap in the sample |
 
 ## Assumptions

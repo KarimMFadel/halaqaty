@@ -74,7 +74,7 @@ Before that: register a web app in the Firebase project, fill `.env.example`'s v
 - **The mobile app decides behaviour.** Take rules, limits, wording and role checks from `mobile/lib/features/<name>` and the specs. Do not invent fields, endpoints or rules. The layout is the web's own: use the width of a large screen.
 - **Words:** always `t(arabic, english)` with the mobile app's words. Never show server text.
 - **Data:** `useQuery` and `useMutation` with `unwrap(api.GET(...))`. No `useEffect` for loading. Types come from `Schema<'Name'>`; do not write a second copy of a contract type.
-- **Query keys:** `['circles', ...]` lists of circles, `['circle', circleId, part]`, `['session', sessionId, part]`, `['calendar', ...]`, `['progress', ...]`, `['chat', ...]`, `['notifications', ...]`, `['account', ...]`. After a change, invalidate by prefix.
+- **Query keys:** `['home']`, `['circles', ...]` lists of circles, `['circle', circleId, part]`, `['session', sessionId, part]`, `['calendar', ...]`, `['progress', ...]`, `['chat', ...]`, `['notifications', ...]`, `['account', ...]`. After a change, invalidate by prefix.
 - **Every page** has a loading, an empty and a failed state (`Loading`, `EmptyState`, `LoadError`), and works at 360 px and 1440 px, right-to-left and left-to-right, in light and dark.
 - **Direction:** logical classes only (`ms-`, `pe-`, `start-`, `text-start`). An icon that points somewhere takes the class `flip`.
 - **Colours:** token classes only (`bg-surface`, `text-muted`, `bg-primary`).
@@ -87,7 +87,8 @@ Before that: register a web app in the Firebase project, fill `.env.example`'s v
 | Feature | Paths |
 |---|---|
 | account | `/welcome` `/login` `/register` `/password-reset` `/legal/:text` `/account-return` `/account-closed` `/terms` `/complete-profile` `/profile` `/account-closure/*` |
-| circles | `/home` `/circles` `/circles/new` `/circles/join` `/join/:code` `/my-invitations` `/ownership-requests`; inside a circle: index, `members`, `requests`, `invitations`, `manage` |
+| home | `/home` |
+| circles | `/circles` `/circles/new` `/circles/join` `/join/:code` `/my-invitations` `/ownership-requests`; inside a circle: index, `members`, `requests`, `invitations`, `manage` |
 | sessions | `/circles/:circleId/room/:sessionId` (full screen); inside a circle: `sessions` |
 | chat | `/chats` `/chats/:userId`; inside a circle: `chat` |
 | scheduling | `/calendar`; inside a circle: `schedule` |

@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_co
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
 
+import '../../helpers/home_server.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 /// Wave 5 cross-app audit (T044): shell destination order, directional icons,
@@ -54,6 +55,12 @@ class _TestAuthController extends StateNotifier<AuthState>
 
   @override
   Future<void> clearClosedAccountSession(String sessionId) => logout();
+
+  @override
+  Future<void> signOut() => logout();
+
+  @override
+  void forgetEndedSignIn() {}
 
   @override
   Future<void> logout() async {
@@ -118,6 +125,7 @@ Future<void> _pumpShellApp(
   _TestCircleApiClient? circleApiClient,
   String? firebaseToken,
   Locale platformLocale = const Locale('en'),
+  HomeServer? homeServer,
 }) {
   final apiClient = circleApiClient ?? _TestCircleApiClient();
   return tester.pumpWidget(
@@ -142,6 +150,7 @@ Future<void> _pumpShellApp(
             logout: controller.logout,
           ),
         ),
+        if (homeServer != null) ...homeOverrides(homeServer),
       ],
       child: const MyApp(),
     ),
@@ -443,14 +452,17 @@ void main() {
             sessionId: 'session-1',
           ),
         ),
-        circleApiClient: _TestCircleApiClient()..circles = [_circleSummary()],
-        firebaseToken: 'firebase-token',
+        homeServer: HomeServer(homeExample('student-normal')),
         platformLocale: platformLocale,
       );
       await tester.pumpAndSettle();
-      final card = find.byKey(const Key('homeCircle-circle-1'));
+      final card = find.byKey(const Key('homeJourney'));
       await tester.scrollUntilVisible(card, 250);
-      return _trailingIcon(tester, card).icon!;
+      return tester
+          .widgetList<Icon>(
+              find.descendant(of: card, matching: find.byType(Icon)))
+          .last
+          .icon!;
     }
 
     Future<IconData> chatsChevron(
@@ -486,7 +498,7 @@ void main() {
           .icon!;
     }
 
-    testWidgets('Home circle-card chevron is one direction-aware icon',
+    testWidgets('Home card chevron is one direction-aware icon',
         (tester) async {
       final ltr = await homeChevron(tester, platformLocale: const Locale('en'));
       final rtl = await homeChevron(tester, platformLocale: const Locale('ar'));
@@ -627,10 +639,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final card = find.byKey(const Key('homeCircle-circle-1'));
-      await tester.scrollUntilVisible(card, 250);
+      await tester.tap(find.text('الحلقات'));
       await tester.pumpAndSettle();
-      await tester.tap(card);
+      await tester.tap(find.text('Circle'));
       await tester.pumpAndSettle();
 
       final backButton = find.byType(BackButton);
@@ -728,8 +739,10 @@ void main() {
       const name = 'حلقة تلاوة Quran Recitation Circle — جزء عمّ '
           'وأحكام التجويد للمبتدئين الجدد';
       const diacritics = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-      final apiClient = _TestCircleApiClient()
-        ..circles = [_circleSummary(name: name, description: diacritics)];
+      final answer = homeExample('student-weak-grade');
+      final learning = answer['learning'] as Map<String, dynamic>;
+      (learning['session'] as Map<String, dynamic>)['circle_name'] = name;
+      (learning['weak_grade'] as Map<String, dynamic>)['note'] = diacritics;
 
       await _pumpShellApp(
         tester,
@@ -739,40 +752,18 @@ void main() {
             sessionId: 'session-1',
           ),
         ),
-        circleApiClient: apiClient,
-        firebaseToken: 'firebase-token',
+        homeServer: HomeServer(answer),
         platformLocale: const Locale('ar'),
       );
       await tester.pumpAndSettle();
 
       // Any clipped diacritic or overflowing name throws in the test harness.
-      final card = find.byKey(const Key('homeCircle-circle-1'));
-      await tester.scrollUntilVisible(
-        card,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(card, findsOneWidget);
-      final initial = find.byKey(const Key('homeCircleInitial-circle-1'));
-      expect(find.ancestor(of: initial, matching: find.byType(FittedBox)),
-          findsWidgets);
-      final semantics = tester.widget<Semantics>(
-        find.ancestor(
-          of: card,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is Semantics && widget.properties.label == name,
-          ),
-        ),
-      );
-      expect(semantics.properties.button, isTrue);
-
-      // Center the tall tile before tapping so its hit point is in view.
-      await Scrollable.ensureVisible(tester.element(card), alignment: 0.5);
+      expect(find.textContaining('Quran Recitation Circle'), findsOneWidget);
+      expect(find.textContaining(diacritics), findsOneWidget);
+      final open = find.byKey(const Key('homeOpenAssignment'));
+      await tester.ensureVisible(open);
       await tester.pumpAndSettle();
-      expect(card.hitTestable(), findsOneWidget);
-      await tester.tap(card);
-      await tester.pumpAndSettle();
-      expect(find.text('تفاصيل الحلقة'), findsOneWidget);
+      expect(open.hitTestable(), findsOneWidget);
     });
   });
 

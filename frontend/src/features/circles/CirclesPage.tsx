@@ -88,7 +88,7 @@ function MyCircles() {
   )
 }
 
-export function NoCircles() {
+function NoCircles() {
   const { t } = useLocale()
   return (
     <EmptyState

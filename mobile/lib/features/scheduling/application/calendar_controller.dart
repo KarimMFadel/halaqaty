@@ -137,7 +137,7 @@ class CalendarController extends StateNotifier<CalendarState> {
         clearSelectedDay: day == null || day == state.selectedDay,
       );
 
-  /// Whether staff may start recurring occurrence [item] from the calendar:
+  /// Whether staff may start planned session [item] from the calendar:
   /// it is planned, not cancelled, and its start minute has come but not its
   /// end (Karim, 2026-12-23), so a session is never started early.
   bool canStartOccurrence(CalendarItem item) {
@@ -147,10 +147,15 @@ class CalendarController extends StateNotifier<CalendarState> {
   }
 
   static bool _mayStart(CalendarItem item) =>
-      item.scheduleId != null &&
-      item.originalLocalDate != null &&
+      (_isOccurrence(item) || _isOneOff(item)) &&
       item.state == 'scheduled' &&
       (item.viewerRole == 'teacher' || item.viewerRole == 'supervisor');
+
+  static bool _isOccurrence(CalendarItem item) =>
+      item.scheduleId != null && item.originalLocalDate != null;
+
+  static bool _isOneOff(CalendarItem item) =>
+      item.scheduleId == null && item.sessionId != null;
 
   Timer? _startWindowTimer;
 
@@ -184,7 +189,7 @@ class CalendarController extends StateNotifier<CalendarState> {
     super.dispose();
   }
 
-  /// Starts recurring occurrence [item] and returns its live session ID, or
+  /// Starts planned session [item] and returns its live session ID, or
   /// the failure. A retry of the same occurrence reuses its idempotency key.
   Future<({String? sessionId, CalendarFailure? failure})> startOccurrence(
       CalendarItem item) async {
@@ -192,6 +197,15 @@ class CalendarController extends StateNotifier<CalendarState> {
     state = state.copyWith(startingKey: item.occurrenceKey);
     try {
       final credentials = await _credentials();
+      if (_isOneOff(item)) {
+        final plannedSessionId = item.sessionId!;
+        await _api.startOneOff(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          plannedSessionId: plannedSessionId,
+        );
+        return (sessionId: plannedSessionId, failure: null);
+      }
       final key = _startKeys[item.occurrenceKey] ??=
           'occurrence-start-${DateTime.now().toUtc().microsecondsSinceEpoch}-${++_startKeyCounter}';
       final sessionId = await _api.startOccurrence(

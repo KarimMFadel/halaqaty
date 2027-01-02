@@ -104,6 +104,16 @@ light-role changes.
 | **Error** | `#C62828` | `#F0958C` | Failed attempts, connection issues |
 | **Info** | `#0277BD` | `#91B9C2` | Session info, helpful tooltips |
 | **Neutral** | `#616161` | `#C5C9CE` | Disabled state, secondary text |
+| **Care** | `#955010` | `#E5A55C` | What deserves attention without being an error: a weak grade, a student who has not recited for long (Home, F-024) |
+
+### Home's Session Block (F-024)
+From the [approved sample](home-dashboard-sample.html). Text on it is white, or On Surface in dark mode.
+
+| Name | Light | Dark | Usage |
+|------|-------|------|-------|
+| **Session Fill** | `#0F5627` | web `#20352A`, phone `#1B3426` | The block of the next session |
+| **Session Panel** | `#1A6A37` | `#264A36` | What to prepare, inside the block |
+| **Gold on Panel** | `#FFE2B8` | web `#E8D8B1`, phone `#FFE2B8` | Small gold text and marks on the panel |
 
 ### Neutral Palette
 | Name | Light | Dark | Usage |
@@ -112,6 +122,7 @@ light-role changes.
 | **Surface Variant** | `#F5F5F5` | `#383F47` | Secondary surfaces, sections |
 | **Soft Fill** | `#E3EFE6` | `#383F47` | Quiet fill behind icons, chips, and progress tracks (`ColorScheme.softFill`; approved for F-007 on 2026-12-19) |
 | **Background** | `#F8F6F0` | `#191B1E` | App background (light token approved 2026-09-30; dark direction accepted 2026-12-05) |
+| **Neutral Fill** | `#E8E6DF` | `#444B54` | Quiet marks of a chart, a switch, loading shapes |
 | **Outline** | `#79747E` | `#9AA3AC` | Borders, dividers |
 | **Outline Variant** | `#CAC7D0` | `#6A737D` | Secondary borders |
 

@@ -31,6 +31,14 @@
   --info: #0277bd;
   --room: #0f5627;
   --on-room: #ffffff;
+  /* Home (docs/engineering/design/home-dashboard-sample.html). `accent` is the gold of an action or a mark on `room`. */
+  --room-panel: #1a6a37;
+  --accent: #e8c8a0;
+  --on-accent: #3f2e1b;
+  --accent-soft: #ffe2b8;
+  --care: #955010;
+  --on-care: #ffffff;
+  --part: #9fcbad;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -56,6 +64,13 @@
     --info: #91b9c2;
     --room: #20352a;
     --on-room: #f4f5f6;
+    --room-panel: #264a36;
+    --accent: #d6c08a;
+    --on-accent: #302a1f;
+    --accent-soft: #e8d8b1;
+    --care: #e5a55c;
+    --on-care: #241503;
+    --part: #477a57;
   }
 }
 
@@ -82,6 +97,13 @@
   --color-info: var(--info);
   --color-room: var(--room);
   --color-on-room: var(--on-room);
+  --color-room-panel: var(--room-panel);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-care: var(--care);
+  --color-on-care: var(--on-care);
+  --color-part: var(--part);
   --font-sans: Poppins, Cairo, system-ui, sans-serif;
 }
 

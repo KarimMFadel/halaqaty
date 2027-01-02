@@ -212,6 +212,8 @@ class _ReadersMenu extends StatelessWidget {
           ),
       ],
       builder: (context, menu, _) => Semantics(
+        // Its own node, so it does not merge with the message text.
+        container: true,
         button: true,
         label: title,
         child: InkWell(

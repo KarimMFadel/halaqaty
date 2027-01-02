@@ -61,9 +61,9 @@ checks the name, and creates the account. Next time, choosing the account is eno
 2. **Given** an existing account, **When** the person chooses it, **Then** the app opens with no further question.
 3. **Given** "Use another account", **When** it is pressed, **Then** the Google chooser shows every account again, and nothing is left on our server.
 4. **Given** the chooser was closed, **When** the person returns, **Then** the sign-in screen shows no error.
-5. **Given** no internet, a phone without Google services, or a pop-up blocked by the browser, **When** the press fails, **Then** a clear message says so and points to email and password, and for someone whose account has only Google, to "Forgot password", which sets one. On the web, a page opened inside another app also says to open it in the browser.
+5. **Given** no internet, a phone without Google services, or a pop-up blocked by the browser, **When** the press fails, **Then** a clear message says so and points everyone to email and password, with "Forgot password" for anyone who never set one. On the web, a page opened inside another app also says to open it in the browser.
 6. **Given** an invitation link was opened on the web, **When** the person finishes signing in by either way in that tab, **Then** the invitation opens.
-7. **Given** a child uses a parent's phone, **When** the parent's Google account was chosen, **Then** the "Create account" screen shows that email, says that the account is for the person who will recite, and offers another account.
+7. **Given** a child uses a parent's phone, **When** the parent's Google account was chosen, **Then** the "Create account" screen shows that email, says that the account is for the person who will use the app, and offers another account.
 
 ---
 
@@ -83,7 +83,7 @@ in the email, and then creates the account.
 3. **Given** the link was opened, on any device, **When** the person returns to the app, **Then** it goes on by itself to the name step of User Story 1.
 4. **Given** the message did not arrive, **When** the person looks for help, **Then** the screen mentions the spam folder, and "Send again" works once a minute.
 5. **Given** the app or the page was closed in between, **When** the person opens it again on the same device, **Then** the same step shows; on another device they sign in and reach it.
-6. **Given** the link has expired or was used, **When** it is opened, **Then** the page says so, and the screen in the app explains that only the newest message works.
+6. **Given** the link has expired or was used, **When** it is opened, **Then** the page says so, and the screen in the app says to use the newest message, and if its link says it was used, to press "I confirmed it".
 7. **Given** the email was mistyped, **When** the person presses "Use another email", also after a restart, **Then** they start again with an empty form.
 
 ---
@@ -179,6 +179,7 @@ The project can leave Firebase sign-in without searching the whole code.
 | Confirm your email | Email, actions | While checking or sending | Message, keeps the email | Not confirmed yet; too many requests; old link | Goes on by itself |
 | Password to connect | Email, password, "Forgot password" | Locked | Message, keeps the email | Wrong password; could not connect, opens anyway | Opens |
 | Create account | Email, name, notices | Locked | Message, keeps the name | Name too short or long; email in another account | Terms step |
+| Sign out of all devices | What it does, and the lost-phone advice | Locked | Message, try again | Could not be confirmed, safe to repeat | Sign-in screen |
 | Confirm closing | By the connected ways | Locked | Nothing closed, or not certain | Another account chosen | Existing result |
 
 **Confirmed email**
@@ -186,13 +187,13 @@ The project can leave Firebase sign-in without searching the whole code.
 - **FR-010**: The server MUST refuse to create an account, open a session, or restore an account when the email is not confirmed, and MUST have its own answer for it. It reads this from the verified sign-in, never from the app.
 - **FR-011**: The confirmation message MUST be in the language of the app, and may be requested again once a minute. Too many requests, no internet and other failures MUST have their own messages.
 - **FR-012**: The app MUST check again when the person returns to it and when they press "I confirmed it".
-- **FR-013**: When this is released, sessions and push tokens that already exist MUST end once, and accounts whose email was never confirmed MUST be listed and removed or confirmed by hand.
+- **FR-013**: When this is released, sessions and push tokens that already exist MUST end once, and accounts whose email was never confirmed MUST be listed and removed, or confirmed by hand when the owner is known. They MUST NOT confirm by themselves at the next sign-in, since the owner of the email could then land in a stranger's account.
 
 **One person, one account**
 
 - **FR-020**: The same confirmed email MUST lead to the same Halaqaty account by either way.
 - **FR-021**: Connecting Google to a password account whose address Google does not vouch for MUST need the password once.
-- **FR-022**: An unconfirmed registration MUST NOT give its maker access to what the owner of the email later creates: not by the old password, and not by a sign-in obtained before. A Google sign-in whose own email differs from the email of the identity MUST be refused, and so MUST one by a way that is no longer connected.
+- **FR-022**: An unconfirmed registration MUST NOT give its maker access to what the owner of the email later creates: not by the old password, and not by a sign-in obtained before. A Google sign-in whose own email differs from the email of the identity MUST be refused, and so MUST one by a way that is no longer connected. The person is told that the Google address no longer matches, with "Forgot password" and the support address.
 - **FR-023**: Messages MUST NOT reveal to a visitor which way an email signs in. The password reset keeps its single answer (F-001 FR-061).
 
 **Closing and leaving**

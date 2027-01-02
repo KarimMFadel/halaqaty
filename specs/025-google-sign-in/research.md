@@ -22,9 +22,12 @@ that removes the most danger, but not all of it. Two more checks use what the se
 from Firebase at registration and session start (`GetUser` in `VerifyAndCheckRevoked`):
 
 - The way in the token (`sign_in_provider`) is still connected. An old password sign-in that refreshed its token after Google replaced the password is refused.
-- For a Google token, the email of the connected Google account equals the email of the identity. Someone who registered a stranger's email and connected their own Google to it is refused.
+- For a Google token, the email of the connected Google account equals the email of the identity, ignoring letter case and spaces around it, and nothing else. Someone who registered a stranger's email and connected their own Google to it is refused.
 
-Both answer `401`. A person whose Google address really changed uses the password or writes to us.
+The first answers `401`, the second `403` with its own code, since a person whose Google address really
+changed needs to know why. They use the password, or "Forgot password", or write to us. Both are
+refused only where an account is created, opened or restored: the same Firebase read also serves the
+deletion of a closed account, which must never be stopped.
 
 **Left over**: someone registers a stranger's email, and the stranger opens the confirmation link
 without having asked. The maker then knows its password. The message says to ignore
@@ -47,6 +50,8 @@ Flutter. It is one new library.
 **Decision**: Firebase's pop-up, with `prompt: 'select_account'`, in a second Firebase instance that
 is made only when the sign-in or closing page opens. It has the pop-up resolver and keeps nothing
 after the page. The Google credential it returns then signs in the main instance.
+On the closing page it first gets a copy of the signed-in person (`updateCurrentUser`) and uses
+`reauthenticateWithPopup`, so that choosing a wrong account creates nothing in Firebase.
 
 - Browsers block a pop-up that opens too long after the press. Firebase prepares it early on Safari and phones only when the resolver was given at the start ([source](https://github.com/firebase/firebase-js-sdk/blob/main/packages/auth/src/platform_browser/popup_redirect.ts)). Giving it to the main instance would load Google's frame on every page and make the start wait for it, which `frontend/src/lib/firebase.ts` avoids on purpose.
 - Google refuses browsers inside other apps, where shared links often open. The page says to open it in the browser, or use the email.
@@ -72,7 +77,7 @@ step fails the answer is an error; the next sign-in ends the older sessions anyw
 existing rule (F-001 FR-063).
 
 A sign-in that Firebase checked just before, and that is stored just after, would survive. So after
-storing any new session the server reads the revocation time again; if the sign-in is older, or
+storing any new session the server reads the revocation time again; if `auth_time` is before `TokensValidAfter`, as in F-001 FR-063, or
 Firebase cannot answer, the new session is revoked and the request refused. This adds one call to Firebase
 at sign-in. Reading inside the transaction was rejected: F-001 keeps network calls out of it.
 
@@ -103,10 +108,10 @@ Error names, so that moving changes nothing (FR-042):
 | cancelled | Google's `canceled`, `popup-closed-by-user`, `cancelled-popup-request` |
 | popupBlocked | `popup-blocked` |
 | offline | `network-request-failed` |
-| wrongCredentials | `invalid-credential`, `wrong-password`, `user-not-found` where sign-in treats them alike today |
+| wrongCredentials | `invalid-credential`, `invalid-login-credentials`, `wrong-password`, and `user-not-found` at sign-in |
 | invalidEmail, weakPassword, emailInUse, tooManyRequests | the codes of the same name |
-| disabled | `user-disabled`; the reset counts it as sent, sign-in has its own text |
-| ended | `user-token-expired`, `invalid-user-token`, and `user-not-found` for a stored sign-in |
+| disabled | `user-disabled`; the reset counts it as sent, sign-in has its own text, and a stored sign-in counts as ended |
+| ended | `user-token-expired`, `invalid-user-token`, and `user-not-found` for a stored sign-in. The reset counts `user-not-found` as sent |
 | needsPassword | `account-exists-with-different-credential` |
 | otherAccount | `user-mismatch` |
 | unavailable | Google's other errors, no Google services or account |

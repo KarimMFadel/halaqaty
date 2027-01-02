@@ -60,15 +60,15 @@ The web has the same names in `frontend/src/auth/identity.ts`, which takes over 
 
 The checks of FR-041 cover imports and provider error codes. ESLint: one combined `no-restricted-imports` list, since a second
 block would silently replace the LiveKit rule of ADR-015, and a rule for dynamic `import()`. A Dart test reads `lib/`, where
-`FirebaseException` stays allowed for push messaging and `main.dart` only. And a Go test beside the existing boundary tests in `backend/tests/contract/`.
+`FirebaseException` stays allowed for the two push messaging controllers, the push token part of `auth_controller.dart`, and `main.dart` only. And a Go test beside the existing boundary tests in `backend/tests/contract/`.
 
 ## Design: server
 
 - `DecodedToken` and `AuthPrincipal` gain `EmailVerified`, read in `firebase_verifier.go`. Missing means false. `Claims` goes, since nothing uses it.
-- `VerifyAndCheckRevoked` already reads the Firebase user. It also refuses a way that is no longer connected, and a Google account whose email differs from the identity's (FR-022).
-- `Register`, `CreateSession` and `Reactivate` refuse with `ERR_EMAIL_NOT_VERIFIED` after the request is read and before any lookup, in one shared helper.
+- `VerifyAndCheckRevoked` already reads the Firebase user. It also returns whether the way used is still connected and whether the Google email matches (FR-022). It refuses nothing new by itself, because the deletion of a closed account uses it too.
+- `Register`, `CreateSession` and `Reactivate` refuse those two, and an unconfirmed email with `ERR_EMAIL_NOT_VERIFIED`, after the request is read and before any lookup, in one shared helper.
 - "No row" in `lockAccountForSignIn` gets its own error that **wraps** `ErrAccountDeleted`, so that the closed-account deletion and reactivation, which share it, keep their `401`. Only `CreateSession` turns it into `404 ERR_ACCOUNT_NOT_REGISTERED`, after the check of closed emails.
-- After a session is stored, a second read of the revocation time. If the sign-in is older, the session is revoked: `401`. If Firebase cannot answer, it is revoked too: `503`.
+- After a session is stored, a second read of the revocation time. If the sign-in is older, the session is revoked: `401`. If Firebase cannot answer, it is revoked too: `503`. A restore is already stored by then, so the apps go on with a normal session request after that answer.
 - `LogoutAll`, behind `Require`: a one-method interface `RevokeRefreshTokens(ctx, uid)` on the existing Firebase client, then one transaction that locks the identity and the account, revokes all sessions and deletes all push tokens. It runs with `context.WithoutCancel` and a time limit, and tries the transaction again a few times. `204` only after both.
 - `hub.go` checks the session before a command, as it does before a delivery (FR-034).
 - Registration and session start are limited by address only, as today: no user is known yet.
@@ -79,15 +79,15 @@ block would silently replace the LiveKit rule of ADR-015, and a rule for dynamic
 | Screen | Content |
 |---|---|
 | Welcome and sign-in | "المتابعة بحساب Google" as the large button, by Google's rules for its look; under it "الدخول بالبريد وكلمة المرور", which opens today's form with the reset; the notice about the email and the legal links |
-| Confirm your email | The email, "أكدتُ بريدي", "إعادة الإرسال" with a one-minute wait, "استخدام بريد آخر", the spam hint, "only the newest message works" |
+| Confirm your email | The email, "أكدتُ بريدي", "إعادة الإرسال" with a one-minute wait, "استخدام بريد آخر", the spam hint, the advice about the newest message |
 | Password to connect | The email, the password, "نسيت كلمة المرور؟", "استخدام حساب آخر" |
-| Create account | The email, "هذا الحساب لمن سيقرأ بنفسه", the name (from Google or empty), language, both notices, the legal links, "إنشاء الحساب", "استخدام حساب آخر" |
+| Create account | The email, "هذا الحساب لمن سيستخدم التطبيق بنفسه", the name (from Google or empty), language, both notices, the legal links, "إنشاء الحساب", "استخدام حساب آخر" |
 | Close account, last step | The heading "تأكيد هويتك", then the password or "المتابعة بحساب Google", by the connected ways |
 | Profile | "تسجيل الخروج من كل الأجهزة", with a confirmation that says this device is included, and what to do about a lost phone |
 
 - The name leaves the registration form, because both ways now meet in "Create account".
 - Three new states: not confirmed, password needed, no account. They are separate from the existing held ones, with their own routes: the router sends those away from the legal pages, and these must allow them. The states, and the ID each one holds, are in [data-model.md](data-model.md).
-- **Restart**: while registration is unfinished, the ID of the identity is kept on the device. On start, the same ID without a session asks the server again and opens the right step. Without that note, a sign-in with no session is ended as today.
+- **Restart**: while registration is unfinished, the ID of the identity is kept on the device. On start, the same ID without a session asks the server again and opens the right step. Without that note, the app shows the visitor pages and leaves the Firebase sign-in alone, as today, since another tab may be restoring a closed account. "Password to connect" is not kept: it starts again at sign-in.
 - The confirmation screen reloads the identity on return to the app, then asks for a fresh token, since the old one still says "not confirmed".
 - The app never deletes an identity ([research 7](research.md#7-sign-in-identities-without-an-account)). "Use another account" signs out here and clears Google's choice.
 - **Invitation**: the web carries `from` through the new states and back; `guards.tsx` drops it today.
@@ -111,13 +111,15 @@ no service key may ever be: a step on the computer confirms them, only for the I
 
 ## Rollout
 
-The specification and the decisions (T001 to T005) are the first pull request, without code. Then five:
+The specification and the decisions (T001 to T005) are the first pull request, without code. Then:
 
 1. **Boundary** (T006 to T011), after the secure storage change ([PR 150](https://github.com/KarimMFadel/halaqaty/pull/150)) is merged, since both touch `auth_controller.dart`. Nobody sees a difference.
 2. **Server additions** (T012 to T015): signing out everywhere, the `404`, the safer checks. The present apps keep working.
 3. **Both apps** (T016 to T028). Each part works with and without the refusal.
 4. **Refusal of unconfirmed emails**, with the test accounts (T029, T030). Small, and the last switch. Nothing is released to people before it.
-5. **Release parts** (T031 to T036, T038).
+5. **Release parts** (T032 to T036).
+
+The privacy text (T031) has its own, since it waits for the lawyer. T038 is a request to Google, without code.
 
 The exit rehearsal (T037) has its own, and must be done before the public launch.
 

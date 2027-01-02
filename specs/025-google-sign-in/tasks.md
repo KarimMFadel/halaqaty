@@ -9,7 +9,7 @@
 
 - [ ] T001 Record Karim's approval and his answers to Q1 to Q3 in `spec.md`. Add F-025 to `FEATURES.md`; a new decision and amendments to OQ-035, OQ-059 and OQ-079 in `MVP_DECISION_REGISTER.md` and `docs/management/arabic/DECISIONS_AR.md`; T-02, T-03, T-07, the sign-in screen, S-06 and S-07 in `JOURNEY.md` and `JOURNEY_AR.md`
 - [ ] T002 [P] ADR-049: Google and confirmed email, plain Firebase behind a boundary, signing out everywhere, when to look at Supabase again; a note in ADR-009. Correct the "two files" line of `ARCHITECTURE.md` and the 50,000 line of `TECHNOLOGY_AR.md`
-- [ ] T003 Prove every "try" of `research.md` on the emulator, and on the real test project with invented accounts where the emulator differs: each order of the two ways and the ID kept; an old sign-in of an unconfirmed maker after Google took over; a maker who connected their own Google; the reset of a Google-only account and of one whose email was never confirmed; the chooser after signing out; the pop-up in each browser of research 3. Record the results. **Stop and ask Karim** if an order gives a second ID, or an old sign-in survives the server's checks. Needs Karim's console steps 2 and 3
+- [ ] T003 Prove every "try" of `research.md` on the emulator, and on the real test project with invented accounts where the emulator differs: each order of the two ways and the ID kept; an old sign-in of an unconfirmed maker after Google took over; a maker who connected their own Google; the reset of a Google-only account and of one whose email was never confirmed; the chooser after signing out; the pop-up in each browser of research 3. Record the results. **Stop and ask Karim** if an order gives a second ID, or an old sign-in survives the server's checks. Also: a Google address in mixed case, an old and a used confirmation link, a wrong account on the closing page creating nothing. Needs Karim's console steps 2, 3, and 8 for the debug key
 - [ ] T004 [P] A sample in `docs/engineering/design/` with every screen of the plan and every state of FR-008, phone and web, Arabic and English, every sentence, and Google's button by its [rules](https://developers.google.com/identity/branding-guidelines). **Karim approves it before T021**
 - [ ] T005 [P] `contracts/auth.md` into `docs/contracts/openapi.yaml`; `make api-lint`; `npm run api:types`
 
@@ -25,15 +25,15 @@
 ## Phase 3: Server additions (US3, US5)
 
 - [ ] T012 [P] Contract tests: `404` for an unknown identity at session start only; reactivation and closed-account deletion keep `401`; `401` for an erased one; staff-closed email still `403`; `409` without a session for an email of another account; `logout-all` with `204`, `400`, `401`, `503`
-- [ ] T013 [P] Unit and integration tests: a way no longer connected; a Google email that differs; `logout-all` with two devices, an old sign-in tried again, Firebase failing, the transaction failing, the app disconnecting, a repeat with the same token, another person untouched; a sign-in checked before and stored after it; the second check failing; a command on an open connection after its session ended
+- [ ] T013 [P] Unit and integration tests: a way no longer connected; a Google email that differs, and one that differs in letter case only; both still able to delete a closed account; a restore whose second check fails, then a normal session; `logout-all` with two devices, an old sign-in tried again, Firebase failing, the transaction failing, the app disconnecting, a repeat with the same token, another person untouched; a sign-in checked before and stored after it; the second check failing; a command on an open connection after its session ended
 - [ ] T014 The checks in `firebase_verifier.go`; the unknown identity in `account_return.go`; the second read in `service.go`; the session check in `hub.go`; remove the unused claims
 - [ ] T015 `LogoutAll` in service, repository, handler, routes, audit and `main.go`. Guards, server gates with `make coverage`, attack review. Pull request 2
 
 ## Phase 4: Enter with Google, confirmed email, one account (US1, US2, US3)
 
-- [ ] T016 [M] After Karim's console step 8 for the debug key: add `google_sign_in`; the new parts of the boundary with tests: one initialisation, cancelled, no Google services, no Google account, a clearing that fails, the waiting credential used only for its own email and dropped on leaving
+- [ ] T016 [M] Add `google_sign_in`; the new parts of the boundary with tests: one initialisation, cancelled, no Google services, no Google account, a clearing that fails, the waiting credential used only for its own email and dropped on leaving
 - [ ] T017 [P] [W] The same in `identity.ts`, with the second instance that lives only on the sign-in and closing pages
-- [ ] T018 [M] Controller tests, then the three states in `auth_controller.dart`: each scenario of US1 to US3, a double press, a lost connection at each step, a lost answer to "Create account", a restart at each step, a start with a leftover sign-in and no note
+- [ ] T018 [M] Controller tests, then the three states in `auth_controller.dart`: each scenario of US1 to US3, a double press, a lost connection at each step, a lost answer to "Create account", a restart at each step, a start with a leftover sign-in and no note, a restore that answers `503` and then `409`, a changed Google address
 - [ ] T019 [P] [W] The same in `store.ts`, with two tabs of two people at each step
 - [ ] T020 [M] Routes of the three states, legal pages open from each; router tests
 - [ ] T021 [M] Widget tests for every state of FR-008, then the welcome, sign-in, confirmation, connecting and create-account screens. Move the tests of `auth_screens`, `integration_test/` and the visual suites in the same change
@@ -60,7 +60,7 @@
 - [ ] T033 [W] The content policy in `frontend/README.md`, tried with a production build behind it
 - [ ] T034 A confirmed email-and-password account for the store reviewers, with steps in English; Karim keeps its password
 - [ ] T035 The checks of `quickstart.md`, on the emulator and then on a real phone with the release key. Ask Karim before the phone
-- [ ] T036 `$docs-guard`; `FEATURES.md`, `TASK_TRACKER.md` and the technology register with the new library; last attack review of the whole feature after all tests; fix until every role gives 90% or more. Pull request 5
+- [ ] T036 `$docs-guard`; `FEATURES.md`, `TASK_TRACKER.md` and the technology register with the new library; last attack review of the whole feature after all tests, with the questions of plan "Security"; fix until every role gives 90% or more. Pull request 5
 
 ## Phase 8: Before the public launch
 
@@ -71,7 +71,7 @@
 
 - T001 first. T003 before phases 3 and 4. T004 before T021, T022, T024 to T027.
 - Phase 2 waits for PR 150. Phase 3 can run beside phase 2.
-- Phase 4 needs phases 2 and 3. Phase 5 needs phase 4. Phase 6 needs phase 5 merged. T035 needs T030, T032 and T033.
+- Phase 4 needs phases 2 and 3. Phase 5 needs phase 4. Phase 6 needs phase 5 merged. T035 needs T030, T032, T033 and console steps 4 to 8.
 
 ## Requirements and tasks
 

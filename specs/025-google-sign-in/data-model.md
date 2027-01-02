@@ -28,7 +28,8 @@ stateDiagram-v2
     Confirmed --> Held: closed or waiting for deletion (existing screens)
 ```
 
-Each state holds the ID of the identity it is about, and every action checks it first. Another tab
+"Not confirmed" and "No account" hold the ID of the identity they are about, and every action checks it first. "Password needed" has no
+sign-in yet: it holds the email only, and a restart returns to the sign-in screen. Another tab
 may have changed the sign-in.
 
 ## Release step
@@ -37,5 +38,5 @@ Only needed if accounts exist before this feature is released. A written deploym
 
 1. Stop the old server, so that it opens no more sessions.
 2. Revoke every row of `user_sessions` that is not revoked, and delete all of `device_tokens`.
-3. List the accounts whose email Firebase does not show as confirmed. Remove test accounts; the others confirm at their next sign-in.
+3. List the accounts whose email Firebase does not show as confirmed. Remove test accounts. Confirm by hand one whose owner is known. None may stay unconfirmed.
 4. Start the new server.

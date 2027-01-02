@@ -7,7 +7,8 @@ Goes into `docs/contracts/openapi.yaml` first (T005). No WebSocket change.
 | Status | Code | When |
 |---|---|---|
 | `403` | `ERR_EMAIL_NOT_VERIFIED` (new) | The token is valid and its email is missing or not confirmed. Checked after the shape of the request and before any account is looked up, so nothing about the account is said |
-| `401` | `ERR_UNAUTHORIZED` | Also: the way used is no longer connected, a Google email that differs from the identity's, or older sign-ins ended while this one was being stored |
+| `401` | `ERR_UNAUTHORIZED` | Also: the way used is no longer connected, or older sign-ins ended while this one was being stored |
+| `403` | `ERR_GOOGLE_EMAIL_CHANGED` (new) | The Google account used has another email than the identity |
 | `503` | `ERR_SERVICE_UNAVAILABLE` | Firebase did not answer the second check. The new session was revoked |
 
 `POST /auth/sessions` also:
@@ -16,7 +17,8 @@ Goes into `docs/contracts/openapi.yaml` first (T005). No WebSocket change.
 |---|---|---|
 | `404` | `ERR_ACCOUNT_NOT_REGISTERED` (new) | Valid token, confirmed email, and no account for this identity. An email closed by staff keeps `ERR_ACCOUNT_CLOSED_BY_STAFF`; an erased account whose identity still exists keeps `401` |
 
-`POST /auth/reactivation` keeps `401` for an unknown identity. `POST /auth/register` keeps `409` with a session for a repeat, and `409`
+`POST /auth/reactivation` keeps `401` for an unknown identity. After a `503` from it the account may already be open: the app then calls
+`POST /auth/sessions` once, also when a repeat answers `409`. `POST /auth/register` keeps `409` with a session for a repeat, and `409`
 `ERR_CONFLICT` without one when the email belongs to another account.
 
 An older app shows its general error for the new codes. There are no users yet.

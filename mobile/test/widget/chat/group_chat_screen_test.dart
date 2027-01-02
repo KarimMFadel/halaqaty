@@ -8,12 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
-import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/pending_message_store.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
@@ -265,6 +266,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(pins.pinned, isEmpty);
     expect(find.byTooltip('Pin message'), findsOneWidget);
+  });
+
+  testWidgets('a pin by someone else shows after the history is read again',
+      (tester) async {
+    final chat = _SeededChat(
+        _FakeChatApi(),
+        GroupChatControllerState(
+            status: GroupChatStatus.ready, messages: [_message('m1')]));
+    final pins = _PinsApi([]);
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: _FakeChatApi(),
+        controller: chat,
+        myRole: CircleRole.teacher,
+        discovery: _discovery(pins));
+    expect(find.byTooltip('Pin message'), findsOneWidget);
+
+    pins.pinned = ['m1'];
+    chat.show([_message('m1', pinnedAt: DateTime.utc(2026, 9, 3, 13))]);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Unpin message'), findsOneWidget);
+  });
+
+  testWidgets('a deleted message leaves the pinned bar and has no pin button',
+      (tester) async {
+    final chat = _SeededChat(
+        _FakeChatApi(),
+        GroupChatControllerState(
+            status: GroupChatStatus.ready, messages: [_message('m1')]));
+    final pins = _PinsApi(['m1']);
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: _FakeChatApi(),
+        controller: chat,
+        myRole: CircleRole.teacher,
+        discovery: _discovery(pins));
+    expect(find.byType(ChatPinnedBar), findsOneWidget);
+
+    pins.pinned = [];
+    chat.show([_message('m1').copyWith(deletedAt: DateTime.utc(2026, 9, 4))]);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatPinnedBar), findsNothing);
+    expect(find.byTooltip('Pin message'), findsNothing);
+    expect(find.byTooltip('Unpin message'), findsNothing);
   });
 
   testWidgets(
@@ -1351,6 +1396,9 @@ class _SeededChat extends GroupChatController {
         ) {
     state = initialState;
   }
+
+  void show(List<ChatMessage> messages) => state = GroupChatControllerState(
+      status: GroupChatStatus.ready, messages: messages);
 
   void loseAccess() => state =
       const GroupChatControllerState(status: GroupChatStatus.accessLost);

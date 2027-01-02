@@ -131,6 +131,24 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
     }
   }
 
+  /// Reads the pinned list again when the history shows that someone else
+  /// pinned or unpinned a message, or that a pinned one was deleted.
+  void _followPins(List<ChatMessage>? before, List<ChatMessage> after) {
+    final known = {
+      for (final message in before ?? const <ChatMessage>[]) message.id: message
+    };
+    final pins = ref.read(chatDiscoveryControllerProvider(widget.circleId));
+    final isStale = after.any((message) {
+      final old = known[message.id];
+      if (old == null) return false;
+      return (old.pinnedAt == null) != (message.pinnedAt == null) ||
+          (old.deletedAt == null &&
+              message.deletedAt != null &&
+              pins.isPinned(message));
+    });
+    if (isStale) unawaited(_discovery.refreshPins(widget.circleId));
+  }
+
   /// Opens the edit sheet for one terminally failed draft (FR-008): the
   /// controller rotates the idempotency key, so the edited text is a fresh
   /// logical send rather than a key-conflicting replay.
@@ -173,6 +191,10 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(groupChatControllerProvider(widget.circleId));
+    ref.listen(
+        groupChatControllerProvider(widget.circleId)
+            .select((state) => state.messages),
+        _followPins);
     final discovery =
         ref.watch(chatDiscoveryControllerProvider(widget.circleId));
     final currentUserId = ref.watch(authControllerProvider).user?.id;
@@ -274,10 +296,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                 : shown;
                             final terminalError =
                                 state.terminalFailures[message.id];
-                            // The pinned list follows a pin made here; the
-                            // loaded message does not.
-                            final isPinned = discovery.pinnedMessages
-                                .any((pinned) => pinned.id == message.id);
+                            final isPinned = discovery.isPinned(message);
                             return Column(
                               children: [
                                 Builder(
@@ -308,17 +327,18 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                               isTeacher: isTeacher,
                                               now: DateTime.now().toUtc()),
                                       isPinned: isPinned,
-                                      onTogglePin: !canPin
-                                          ? null
-                                          : () => unawaited(
-                                                isPinned
-                                                    ? _discovery.unpin(
-                                                        widget.circleId,
-                                                        message.id)
-                                                    : _discovery.pin(
-                                                        widget.circleId,
-                                                        message.id),
-                                              ),
+                                      onTogglePin:
+                                          !canPin || message.deletedAt != null
+                                              ? null
+                                              : () => unawaited(
+                                                    isPinned
+                                                        ? _discovery.unpin(
+                                                            widget.circleId,
+                                                            message.id)
+                                                        : _discovery.pin(
+                                                            widget.circleId,
+                                                            message.id),
+                                                  ),
                                       onDelete: () => unawaited(_deleteMessage(
                                           moderation, message, isTeacher)),
                                     ),

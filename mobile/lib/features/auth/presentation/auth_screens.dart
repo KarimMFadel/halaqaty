@@ -130,6 +130,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    // An earlier error must not stay beside the new answer.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await ref.read(authControllerProvider.notifier).register(
           email: _emailController.text.trim(),
           password: _passwordController.text,
@@ -397,6 +399,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    // An earlier error must not stay beside the new answer.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await ref.read(authControllerProvider.notifier).signIn(
           email: _emailController.text.trim(),
           password: _passwordController.text,

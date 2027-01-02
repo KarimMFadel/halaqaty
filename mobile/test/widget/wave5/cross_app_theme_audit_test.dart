@@ -30,9 +30,15 @@ double _contrastRatio(Color foreground, Color background) {
 Future<void> _pumpSnackBarHarness(
   WidgetTester tester, {
   TextDirection direction = TextDirection.ltr,
+  bool hasScreenReader = false,
 }) {
   return tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(accessibleNavigation: hasScreenReader),
+        child: ScaffoldMessenger(child: child!),
+      ),
       theme: halaqatyLightTheme(),
       darkTheme: halaqatyDarkTheme(),
       home: Directionality(
@@ -389,6 +395,27 @@ void main() {
       );
     });
   });
+
+  for (final (trigger, notice) in [
+    ('triggerError', 'halaqatyErrorSnackBar'),
+    ('triggerNotice', 'halaqatyUnderImplementationSnackBar'),
+  ]) {
+    for (final hasScreenReader in [false, true]) {
+      testWidgets(
+          '$notice ${hasScreenReader ? 'stays for' : 'leaves by itself without'} '
+          'a screen reader', (tester) async {
+        await _pumpSnackBarHarness(tester, hasScreenReader: hasScreenReader);
+        await tester.tap(find.byKey(Key(trigger)));
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key(notice)), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key(notice)),
+            hasScreenReader ? findsOneWidget : findsNothing);
+      });
+    }
+  }
 
   group('shared notice target size (FR-013/FR-033)', () {
     testWidgets('the notice dismiss action meets 48dp', (tester) async {

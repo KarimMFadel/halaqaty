@@ -23,7 +23,7 @@ export function ReadinessPreparation({ readiness, circleId, hasButton }: { readi
   const label = t('حدّد الواجب', 'Set assignments')
   const title = left.length === 0
     ? t('كل الطلاب لهم واجب', 'Every student has an assignment')
-    : t(`${ready} من ${count('student', students, true)} لهم واجب`, `${ready} of ${count('student', students)} have an assignment`)
+    : t(`${ready} من ${count('student', students, true)} لهم واجب`, `${ready} of ${count('student', students)} ${students === 1 ? 'has' : 'have'} an assignment`)
   const destinations = left.map(({ student_id, display_name }) => ({ id: student_id, label: person(display_name), to: studentPath(circleId, student_id) }))
   return (
     <Preparation title={title} action={hasButton && <OpenOne destinations={destinations} label={label} className={roomButton(true)}>{label}</OpenOne>}>

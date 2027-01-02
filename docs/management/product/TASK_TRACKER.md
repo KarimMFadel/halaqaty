@@ -89,7 +89,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T045 | Pictures of every state for Karim | Blocked: Karim's review of 48 pictures at 320 dp and 200% text (PR 73) | none | Karim reviews |
+| Follow-up | At 200% text on a 320 dp phone, a name in the participants list breaks inside a word ("المعلم / ة"). Seen in the pictures Karim accepted (T045) | Open | none | Names break only between words |
 | T067 | Lock-screen notification on phones | In part, 2027-01-01: [results](../../engineering/development/phone-tests-2027-01-01/README.md#the-lock-screen-notification-f-020-t067) | none | The steps marked "not tried" there |
 
 ## F-021 Next assignment
@@ -139,7 +139,7 @@ What still stands between `main` and a first release, in order. Checked in the c
 | 8 | Closing owner and staff accounts (F-001 T140), after T137 and working notifications on the real server | `EnableStaffClosure` is not called in `backend/cmd/api/main.go` | Karim's approval |
 | 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions. In the profile, "Help & support" only answers "not available yet" | F-001 T138, T139, T153–T155; `profile_screen.dart` | Karim: app email, legal review |
 
-Not needed before the closed trial: the rest of F-006 T067 and F-020 T045 (Karim's look at the pictures). iPhone checks come after the first Android release.
+Not needed before the closed trial: the rest of F-006 T067. iPhone checks come after the first Android release.
 
 ## Real tests left
 

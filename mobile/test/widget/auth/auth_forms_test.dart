@@ -28,7 +28,7 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
       : super(const AuthState(status: AuthStatus.unauthenticated));
 
   /// When set, register/signIn finish unauthenticated with this message.
-  final String? submitError;
+  String? submitError;
 
   /// When true, register/signIn hold `isLoading` forever (loading state).
   final bool hangSubmit;
@@ -847,6 +847,36 @@ void main() {
       expect(
           _field(tester, const Key('emailField')).controller?.text, 'a@b.com');
     });
+
+    for (final isRegistration in [false, true]) {
+      testWidgets(
+          'an accepted ${isRegistration ? 'registration' : 'sign-in'} takes the '
+          'earlier error away', (tester) async {
+        final stub = _StubAuthNotifier(submitError: 'invalid-credential');
+        await tester.pumpWidget(isRegistration
+            ? _buildRegisterScreen(stub)
+            : _buildLoginScreen(stub));
+        if (isRegistration) {
+          await tester.enterText(
+              find.byKey(const Key('displayNameField')), 'Ahmad');
+        }
+        await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+        await tester.enterText(
+            find.byKey(const Key('passwordField')), 'password123');
+        await tester.tap(find.byKey(const Key('submitButton')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('halaqatyErrorSnackBar')), findsOneWidget);
+
+        stub.submitError = null;
+        // The error may cover the button of the longer form.
+        await tester.showKeyboard(find.byKey(const Key('passwordField')));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        // Long before the error would leave by itself.
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(const Key('halaqatyErrorSnackBar')), findsNothing);
+      });
+    }
 
     testWidgets('Arabic RTL renders localized labels and validation copy',
         (WidgetTester tester) async {

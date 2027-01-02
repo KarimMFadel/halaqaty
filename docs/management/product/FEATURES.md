@@ -116,7 +116,7 @@ On 2027-01-01 Karim and a script tried more on the same two phones, marked "2027
 | F-011 | First part | 2027-01-01: shared to WhatsApp in Arabic and English, and read there | Nothing for the first part |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes | The teacher's and student's room, in Arabic. 2027-01-01: opening the microphone from the lock screen, and about 9 minutes locked with it open | Karim's look at the pictures (T045), and the rest of the lock-screen steps (T067) |
+| F-020 | Yes | The teacher's and student's room, in Arabic. 2027-01-01: opening the microphone from the lock screen, and about 9 minutes locked with it open | The rest of the lock-screen steps (T067) |
 | F-021 | Yes | 2027-01-01: the main path, in Arabic, by a teacher and a student | The smaller paths and English on a phone; see the [results](../../engineering/development/phone-tests-2027-01-01/README.md#not-tested-and-why) |
 | F-022 | Built; merge approved by Karim on 2026-12-24 | 2027-01-01: reports, a warning, closing, the closed person's page, and reversal, in Arabic | `CLOSED_EMAIL_KEY` and the first app staff account on the server, and a support email address |
 | F-023 | Yes, not published | Not in a phone's browser; tried in desktop Chrome with a simulated microphone | The [web tests](TASK_TRACKER.md#on-the-web-app-f-023), and the publishing steps in F-023 below |
@@ -987,7 +987,8 @@ This records completed implementation and acceptance work; it does not claim a p
 The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21 and approved its behaviour changes the same day, in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
 
 **Status — 🟠 In Progress:** Built and merged in PR 45, and used by a teacher and a student on two
-Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
+Android phones on 2026-12-23. Karim accepted the pictures on 2027-01-02
+(T045). It is not Done until the lock-screen steps are finished (T067).
 Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
 On 2026-12-24 a voice was heard from a locked Galaxy J7. The same day Karim approved a lock-screen notification that
 shows the person's turn and opens or closes the microphone after the unlock. On 2027-01-01 opening from it passed on both phones; closing from it and the smaller

@@ -583,6 +583,13 @@ describe('the circles side', () => {
     expect(where()).toBe(student('24000000-0000-4000-8000-000000000028'))
   })
 
+  it('says that one student has an assignment or not, in the singular', async () => {
+    inEnglish()
+    const readiness = staff().circles!.readiness!
+    await showHome(staff({ readiness: { ...readiness, student_count: 1, without_assignment: readiness.without_assignment.slice(0, 1) } }))
+    expect(page()).toContain('0 of 1 student has an assignment')
+  })
+
   it.each([[26, 26], [27, 0]])('marks the readiness of %i students with %i marks', async (student_count, marks) => {
     await showHome(staff({ readiness: { ...staff().circles!.readiness!, student_count } }))
     expect(document.querySelectorAll('main i.rounded-full')).toHaveLength(marks)

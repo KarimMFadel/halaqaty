@@ -19,7 +19,7 @@ For product managers, stakeholders, and business decision-makers.
 - **[Planning](./management/planning/)** — Project plan & timeline
   - [`PROJECT_PLAN.md`](./management/planning/PROJECT_PLAN.md) — 12-month master project plan
 
-- **[Business](./management/business/)** — Market analysis & research
+- **[Business](./management/business/README.md)** — Market analysis & research; lists every study of similar apps
   - [`QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md`](./management/business/QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md) — Competitive landscape
 
 - **[Arabic Documentation](./management/arabic/)** — العربية
